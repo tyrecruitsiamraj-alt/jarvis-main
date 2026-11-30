@@ -124,9 +124,16 @@ export const JOB_SUBTYPE_UNSET = '__unset__';
 
 export type SiamrajJobSubtypeFilter = 'all' | string;
 
-export function extractJobSubtypeKey(job: JobRequest): string {
+/**
+ * ลักษณะงานย่อยของใบ — ERP ช่อง 2 (`job_description_code_2`) · ว่าง/"ไม่ระบุ" = ใช้ลักษณะงาน (ช่อง 1) แทน
+ * (เจ้าของ 30 พ.ย. 2569 Choice "ใช้ลักษณะงานแทน": LBA/LM ใส่ตำแหน่งจริงไว้ที่ช่อง 1 เช่น ประชาสัมพันธ์ · คนสวน
+ * แล้วช่อง 2 ใน ERP เป็น "ไม่ระบุ" เกือบทุกใบ — วัด 30 พ.ย.: LBA 48/53 · LM 24/27) · ไม่มีทั้งสองช่อง = ไม่ระบุ
+ */
+export function extractJobSubtypeKey(job: Pick<JobRequest, 'job_description_code_1' | 'job_description_code_2'>): string {
   const v = job.job_description_code_2?.trim();
-  return v || JOB_SUBTYPE_UNSET;
+  if (v && v !== 'ไม่ระบุ') return v;
+  const main = job.job_description_code_1?.trim();
+  return main && main !== 'ไม่ระบุ' ? main : JOB_SUBTYPE_UNSET;
 }
 
 export function formatJobSubtypeLabel(key: string): string {

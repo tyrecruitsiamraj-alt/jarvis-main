@@ -57,6 +57,8 @@ import {
   scrapReasonLabel,
 } from '@/lib/scrapCandidates';
 import { scrapVirtualStatus, type ScrapWorkRow } from '@/lib/scrapApplicants';
+import NewBadge from '@/components/common/NewBadge';
+import { isNewSince } from '@/lib/newBadge';
 
 /**
  * ผลประเมินของ So Scraping บนแท็บ Scrap (25 พ.ย. 2569) — ป้ายผล (คำ ไม่ใช่สีอย่างเดียว) · เหตุผล · เว็บ ·
@@ -517,6 +519,8 @@ const RmTable: React.FC<{
                           >
                             <span className="line-clamp-2 min-w-14 break-words font-medium">{dashIfEmpty(firstName)}</span>
                           </Button>
+                          {/* กรอกเข้ามาใน 24 ชม. (30 พ.ย. 2569 · `newBadge.ts`) */}
+                          {isNewSince(r.created_at, now) ? <NewBadge className="ml-0 w-fit" /> : null}
                           {(() => {
                             // เก็บไปโทรแล้วหรือยัง — ทุกแถวมีเสมอ (17 พ.ย. 2569)
                             const kept = rmKeptLine(r, holdByRef[r.id]);

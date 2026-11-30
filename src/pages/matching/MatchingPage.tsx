@@ -168,6 +168,8 @@ import {
   type LumosJobCallSummaryRow,
   type LumosNextAction,
 } from '@/lib/lumosDispatchApi';
+import NewBadge from '@/components/common/NewBadge';
+import { isNewRequestDate } from '@/lib/newBadge';
 
 /**
  * คีย์ของ `holdByRef` — person_ref เต็มตัวตาม source ให้ตรงกับ boardPersonRef/irecruitPersonRef
@@ -3761,6 +3763,7 @@ const MatchingPage: React.FC<{ embedded?: boolean; lockedJob?: JobRequest | null
                     {/* ชื่อ/ตำแหน่ง/บรรทัดรอง — ตัวเดียวกับการ์ดโพสต์ประกาศ (BoardJobCard) */}
                     <h2 className="line-clamp-2 text-lg font-medium text-foreground group-hover:text-primary">
                       {jobBoardCardTitle(j)}
+                      {isNewRequestDate(j.request_date) ? <NewBadge /> : null}
                     </h2>
                     <p className="line-clamp-1 text-base font-medium text-primary">{publicJobTitle(j)}</p>
                   </div>

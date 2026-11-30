@@ -23,6 +23,8 @@ import { isUnitRequestWorkStatus, UNIT_REQUEST_WORK_STATUS_LABELS } from '@/lib/
 import { releaseSkipText, type JobReleaseSkip } from '@/lib/jobReleaseSkips';
 import type { JobRelease } from '@/lib/jobPublicReleaseApi';
 import { formatYmdTh, toYmdBangkok } from '@/lib/dateTh';
+import NewBadge from '@/components/common/NewBadge';
+import { isNewRequestDate } from '@/lib/newBadge';
 
 /**
  * ═══ การ์ดใบขอบนกล่องงาน — ฝั่งเจ้าหน้าที่ (แบบ A · 27 ก.ย. 2569 → กระชับแบบ C · 5 ต.ค. 2569) ═══
@@ -119,6 +121,8 @@ const BoardJobCard: React.FC<BoardJobCardProps> = ({ job, readiness, applicants,
           <PrequestBadge job={job} />
           <h2 className="line-clamp-2 text-lg font-medium text-foreground group-hover:text-primary">
             {jobBoardCardTitle(job)}
+            {/* ใบขอที่กรอกวันนี้/เมื่อวาน (30 พ.ย. 2569 · `newBadge.ts`) */}
+            {isNewRequestDate(job.request_date) ? <NewBadge /> : null}
           </h2>
           {/* ตำแหน่ง — ตัวเดียวกับหน้า /apply (ขับรถบอกชนิด) · ชื่อคู่สัญญาถอด (5 ต.ค. 2569: การ์ดต้องเห็นเหมือนหน้า /apply) */}
           <p className="line-clamp-1 text-base font-medium text-primary">{publicJobTitle(job)}</p>
