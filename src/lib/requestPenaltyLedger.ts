@@ -95,6 +95,8 @@ export type PenaltyInform = {
   startYmd: string;
   /** วันคีย์แจ้งเข้า */
   recordYmd: string;
+  /** วันแจ้งเข้า (`st_inform_head.inform_date`) — Dashboard นับหาได้ตามวันนี้ (เจ้าของ 30 พ.ย. 2569) · ไม่ส่ง = ใช้วันเริ่มงาน */
+  informYmd?: string;
   qty: number;
 };
 

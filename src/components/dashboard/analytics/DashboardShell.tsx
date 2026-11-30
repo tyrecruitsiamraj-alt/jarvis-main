@@ -451,6 +451,10 @@ const DashboardShell: React.FC<Props> = ({
                                 · {(remain.secondaryCount ?? 0).toLocaleString('th-TH')} ใบขอ
                               </span>
                             </span>
+                            {/* สมการของกล่อง (30 พ.ย. 2569 "บวกลบไม่ลงตัวปะ") — ใบขอทั้งหมด − ปิดแล้ว − ยกเลิก = เหลือหา */}
+                            {remain.description ? (
+                              <span className="mt-1 block text-xs text-slate-600 dark:text-slate-400">{remain.description}</span>
+                            ) : null}
                           </Button>
                           {/* แถบแบ่งสองท่อนตามสัดส่วน ถึงวันแล้ว | ล่วงหน้า */}
                           <div className="flex h-1.5 overflow-hidden rounded-full bg-slate-900/10 dark:bg-white/10" aria-hidden>

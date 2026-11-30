@@ -30,6 +30,7 @@ import { isPrequestJob } from '@/lib/publicJobVisibility';
 import { LEAD_AMOUNT_LABEL, NO_STATUS_LABEL, buildCohortLeadPanel, buildStatusLeadPanel, filterLeadPanel } from '@/lib/dashboard/statusLeadPanel';
 import { WORK_STATUS_ADVANCE_ID, WORK_STATUS_DUE_ID, advanceStatusBoxId, isAdvanceStatusBoxId, jobInWorkStatusBox, parseWorkDoneBoxId, parseWorkTopTotalId } from '@/lib/dashboard/workStatusBox';
 import { buildWorkMonths, isAdvanceNotDueRecord } from '@/lib/dashboard/throughput';
+import { scopeWorkFlowRows, workFlowAdvanceOf, workFlowDrillRecords, WORK_FLOW_DRILL_RANGE, type WorkFlowRow } from '@/lib/dashboard/workFlow';
 import { toYmdBangkok } from '@/lib/dateTh';
 import {
   buildLeadKindBreakdown,
@@ -78,6 +79,7 @@ import {
   fetchAllUnitAssignees,
   fetchSiamrajThroughput,
   fetchSiamrajDoneEvents,
+  fetchDashboardWorkFlow,
   type SiamrajDoneEvents,
   fetchSiamrajClosedRequests,
 } from '@/lib/siamrajUnitRequestsApi';
@@ -142,6 +144,8 @@ const SupervisorDashboard: React.FC = () => {
   const [throughputRecords, setThroughputRecords] = useState<ThroughputRecord[]>([]);
   /** ปิดแล้ว/ยกเลิกตามวันเหตุการณ์ + แจ้งเข้า (30 พ.ย. 2569) — key = ช่วงที่โหลด · null = ยังไม่มี/โหลดไม่ขึ้น (กล่องใช้แบบเดิม) */
   const [doneEvents, setDoneEvents] = useState<{ key: string; data: SiamrajDoneEvents } | null>(null);
+  /** สมการเดียวของสถานะทำงาน (30 พ.ย. 2569) — แถวรายใบของช่วง · null = ยังไม่มี/โหลดไม่ขึ้น (ถอยไป doneEvents) */
+  const [workFlow, setWorkFlow] = useState<{ key: string; rows: WorkFlowRow[] } | null>(null);
   /** throughput ช่วงกว้าง (ช่วงเดียวกับโหมดทั้งหมด) — แท่งเข้ามารายเดือนบน hero ตอนเลือกงวด · null = ยังไม่ได้โหลด */
   const [heroRecords, setHeroRecords] = useState<{ key: string; records: ThroughputRecord[] } | null>(null);
   /** throughput ช่วงก่อนหน้า — ลูกศรแนวโน้มบนการ์ด 4 ใบ (`kpiTrend.ts`) · null = ยังไม่มี/โหลดไม่ได้ = ไม่มีลูกศร */
@@ -256,7 +260,26 @@ const SupervisorDashboard: React.FC = () => {
    * กล่อง "ปิดแล้ว"/"ยกเลิก" นับตามวันแจ้งเข้า/วันยกเลิก (เจ้าของ 30 พ.ย. 2569) — โหลดเฉพาะโหมดมีงวด
    * ทางถอย: `?done=cohort` = นับตามวันที่ต้องการคนแบบเดิม · โหลดไม่ขึ้น = แบบเดิม (ไม่โชว์ 0 ปลอม)
    */
-  const doneByCohort = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('done') === 'cohort';
+  const doneParam = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('done') : null;
+  const doneByCohort = doneParam === 'cohort';
+  /**
+   * สถานะทำงานแบบสมการเดียว ยกมา + ขอใหม่ − ปิดแล้ว − ยกเลิก = เหลือหา (เจ้าของ 30 พ.ย. 2569 ค่ำ) — ค่าเริ่ม
+   * ทางถอย: `?done=event` = ปิดแล้ว/ยกเลิกตามวันเหตุการณ์ (บ่าย 30 พ.ย.) · `?done=cohort` = แบบเดิม · โหลดไม่ขึ้น = ถอยตามลำดับ
+   */
+  const flowOn = !doneByCohort && doneParam !== 'event';
+  useEffect(() => {
+    if (DEMO_MODE || !period || !flowOn || !(siamrajPrimary && dbSource === 'sqlserver')) return;
+    const key = `${period.from}|${period.to}`;
+    let cancelled = false;
+    void fetchDashboardWorkFlow(period.from, period.to)
+      .then((rows) => {
+        if (!cancelled) setWorkFlow({ key, rows });
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [period, flowOn, siamrajPrimary, dbSource, sideRev]);
   useEffect(() => {
     if (DEMO_MODE || !period || doneByCohort || !(siamrajPrimary && dbSource === 'sqlserver')) return;
     const key = `${period.from}|${period.to}`;
@@ -584,6 +607,12 @@ const SupervisorDashboard: React.FC = () => {
     return { records, informs };
   }, [period, doneByCohort, doneEvents, unitFilters.departmentFilter, cohortScope.allowed]);
 
+  /** สมการเดียว — ตัวกรอง BU/ใบชุดเดียวกับ `cohortScope` · null = ใช้ doneEvents/แบบเดิม */
+  const flowScope = useMemo(() => {
+    if (!period || !flowOn || !workFlow || workFlow.key !== `${period.from}|${period.to}`) return null;
+    return scopeWorkFlowRows(workFlow.rows, unitFilters.departmentFilter, cohortScope.allowed);
+  }, [period, flowOn, workFlow, unitFilters.departmentFilter, cohortScope.allowed]);
+
   /**
    * ช่วงก่อนต้องผ่านตัวกรองชุดเดียวกับ `cohortScope` — ไม่งั้นลูกศรเทียบของคนละกอง
    * กรองระดับใบ (หน่วยงาน/สถานะ/โน้ต ฯลฯ) ทำกับช่วงก่อนไม่ได้ เพราะไม่ได้โหลดใบปิดของช่วงก่อน → ไม่มีลูกศร
@@ -660,6 +689,7 @@ const SupervisorDashboard: React.FC = () => {
         throughputRecords: cohortScope.records,
         previousThroughputRecords: previousCohortRecords,
         doneEvents: doneScope,
+        workFlow: flowScope,
       },
       scopedClosedJobs,
       jobsWithoutAgeFilter,
@@ -680,7 +710,7 @@ const SupervisorDashboard: React.FC = () => {
       // โหมดทั้งหมด: ทับด้วยชุดที่รวมใบปิดที่โหลด on-demand แล้ว (ถ้ายังไม่โหลดก็ใช้ของเดิม)
       recruiterOverview: recruiterOverviewAllMode ?? built.recruiterOverview,
     };
-  }, [scopedJobs, period, filters, sortKey, sortDir, jobs, siamrajPrimary, unitFilters, cohortScope, previousCohortRecords, doneScope, scopedClosedJobs, jobsWithoutAgeFilter, trendMeta, recruiterOverviewAllMode, dbSource, sideFailed.throughput, throughputRecords.length]);
+  }, [scopedJobs, period, filters, sortKey, sortDir, jobs, siamrajPrimary, unitFilters, cohortScope, previousCohortRecords, doneScope, flowScope, scopedClosedJobs, jobsWithoutAgeFilter, trendMeta, recruiterOverviewAllMode, dbSource, sideFailed.throughput, throughputRecords.length]);
 
   const handleSort = useCallback(
     (key: DashboardSortKey) => {
@@ -933,17 +963,25 @@ const SupervisorDashboard: React.FC = () => {
     // ปิดแล้ว/ยกเลิก = รายการชุดเดียวกับการ์ด หาได้แล้ว/ยกเลิก · ชุดหลัก = ทุกใบ · ชุดล่วงหน้า = เฉพาะใบที่ยังไม่ถึงวันต้องการ
     const done = parseWorkDoneBoxId(kpiId);
     if (done) {
-      const { from, to } = cohortScope;
-      // ตามวันเหตุการณ์ (30 พ.ย. 2569): วันอ้างอิงของแถว = วันแจ้งเข้าคนสุดท้าย/วันยกเลิก — ชุดเดียวกับเลขบนกล่อง
-      const records = doneScope ? doneScope.records.map((r) => ({ ...r, requestDate: r.closureDate ?? r.requestDate })) : cohortScope.records;
       const todayYmd = toYmdBangkok(new Date());
       const cohortKind = done.kind === 'filled' ? 'closed' : 'cancelled';
-      const drill = buildCohortDrillDown(
-        done.advance ? records.filter((r) => isAdvanceNotDueRecord(r, todayYmd)) : records,
-        from,
-        to,
-        cohortKind,
-      );
+      let drill: ReturnType<typeof buildCohortDrillDown>;
+      if (flowScope) {
+        // สมการเดียว: รายการ = ใบที่มีอัตราหาได้/ยกเลิกในช่วง ชุดเดียวกับเลขบนกล่อง · ล่วงหน้าใช้ตัวตัดสินเดียวกับกล่อง
+        const advanceOf = workFlowAdvanceOf(jobsWithoutAgeFilter, new Date(), todayYmd);
+        const rows = done.advance ? flowScope.filter(advanceOf) : flowScope;
+        drill = buildCohortDrillDown(workFlowDrillRecords(rows, done.kind), WORK_FLOW_DRILL_RANGE.from, WORK_FLOW_DRILL_RANGE.to, cohortKind);
+      } else {
+        const { from, to } = cohortScope;
+        // ตามวันเหตุการณ์ (30 พ.ย. 2569): วันอ้างอิงของแถว = วันแจ้งเข้าคนสุดท้าย/วันยกเลิก — ชุดเดียวกับเลขบนกล่อง
+        const records = doneScope ? doneScope.records.map((r) => ({ ...r, requestDate: r.closureDate ?? r.requestDate })) : cohortScope.records;
+        drill = buildCohortDrillDown(
+          done.advance ? records.filter((r) => isAdvanceNotDueRecord(r, todayYmd)) : records,
+          from,
+          to,
+          cohortKind,
+        );
+      }
       const panel = buildCohortLeadPanel(drill.rows, (row) => {
         const feedJob = (row.jobId ? jobById.get(row.jobId) : undefined) ?? jobById.get(row.requestNo);
         if (feedJob && !isPrequestJob(feedJob)) return { job: feedJob, inFeed: true };
@@ -956,7 +994,11 @@ const SupervisorDashboard: React.FC = () => {
     const cohortKpi = statusFromCohort ? 'remaining' : COHORT_KPI_IDS.find((k) => k === kpiId);
     if (cohortKpi && (cohortKpi !== 'remaining' || period)) {
       const { from, to, records } = cohortScope;
-      const drill = buildCohortDrillDown(records, from, to, cohortKpi);
+      // สมการเดียว: เหลือหา = ใบที่ยังต้องหา ณ ปลายช่วงจากชุดเดียวกับเลขบนกล่อง
+      const drill =
+        flowScope && statusFromCohort
+          ? buildCohortDrillDown(workFlowDrillRecords(flowScope, 'remaining'), WORK_FLOW_DRILL_RANGE.from, WORK_FLOW_DRILL_RANGE.to, 'remaining')
+          : buildCohortDrillDown(records, from, to, cohortKpi);
       const full = buildCohortLeadPanel(drill.rows, (row) => {
         // คีย์ด้วย id เต็มก่อน — เลขที่ใบเปล่าอาจชี้ไปใบขอชั่วคราวเลขเดียวกัน
         const feedJob = (row.jobId ? jobById.get(row.jobId) : undefined) ?? jobById.get(row.requestNo);
@@ -983,7 +1025,7 @@ const SupervisorDashboard: React.FC = () => {
           })();
     const pickLabel = !(kpiId in WORK_STATUS_OF_KPI) ? label : isAdvanceStatusBoxId(kpiId) ? `ล่วงหน้า · ${label}` : `สถานะ ${label}`;
     return { kpiId, label: pickLabel, panel: buildStatusLeadPanel(jobs), amountLabel: LEAD_AMOUNT_LABEL.remaining, note: null };
-  }, [statusPick, period, dateRange, jobsWithoutAgeFilter, cohortScope, doneScope, jobById]);
+  }, [statusPick, period, dateRange, jobsWithoutAgeFilter, cohortScope, doneScope, flowScope, jobById]);
 
   const handleKpiClick = useCallback(
     (kpiId: string, label: string, expectedRequests?: number | null) => {

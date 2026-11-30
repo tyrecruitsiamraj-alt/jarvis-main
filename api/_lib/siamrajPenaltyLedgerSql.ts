@@ -78,7 +78,7 @@ type ReqSqlRow = {
   replace_window: string | null;
   ended_full: number | null;
 };
-type InformSqlRow = { request_no: string; start_ymd: string | null; record_ymd: string | null; qty: number | null };
+type InformSqlRow = { request_no: string; start_ymd: string | null; record_ymd: string | null; inform_ymd: string | null; qty: number | null };
 type FineSqlRow = { ymd: string; site_code: string; amount: number; receipts: number };
 
 export async function loadPenaltyLedgerRaw(scope: DepartmentScope): Promise<PenaltyLedgerRaw> {
@@ -151,6 +151,7 @@ export async function loadPenaltyLedgerRaw(scope: DepartmentScope): Promise<Pena
       `SELECT RTRIM(IH.request_no) AS request_no,
               CONVERT(varchar(10), COALESCE(D.begin_date, IH.inform_date), 120) AS start_ymd,
               CONVERT(varchar(10), IH.record_date, 120) AS record_ymd,
+              CONVERT(varchar(10), IH.inform_date, 120) AS inform_ymd,
               ISNULL(D.inform_qty, 1) AS qty
          FROM st_inform_head IH
          LEFT JOIN st_inform_detail D ON D.inform_no = IH.inform_no
@@ -247,6 +248,7 @@ export async function loadPenaltyLedgerRaw(scope: DepartmentScope): Promise<Pena
       requestNo: i.request_no,
       startYmd: i.start_ymd as string,
       recordYmd: i.record_ymd ?? (i.start_ymd as string),
+      informYmd: i.inform_ymd ?? i.record_ymd ?? (i.start_ymd as string),
       qty: Number(i.qty) || 1,
     }));
   const customerFines: CustomerFineDay[] = fineRows.map((f) => ({

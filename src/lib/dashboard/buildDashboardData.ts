@@ -91,6 +91,7 @@ import {
   UNIT_REQUEST_WORK_STATUS_LABELS,
   type UnitRequestWorkStatus,
 } from '@/lib/unitRequestWorkStatus';
+import { sumWorkFlow, workFlowAdvanceOf, workFlowRemainingByKey, type WorkFlowRow, type WorkFlowTotals } from '@/lib/dashboard/workFlow';
 import { WORK_DONE_LABEL, WORK_OPEN_LABEL, WORK_TOP_TOTAL_LABEL, workDoneBoxId, workTopTotalId, WORK_STATUS_ADVANCE_HINT, WORK_STATUS_ADVANCE_ID, WORK_STATUS_ADVANCE_LABEL, advanceStatusBoxId, isAdvanceStatusBoxId, workStatusBoxIdOf } from '@/lib/dashboard/workStatusBox';
 import {
   jobToRequestControlRecord,
@@ -711,6 +712,54 @@ function buildWorkStatusKpis(
   return { main: mainKpis, advance: advanceKpis };
 }
 
+const thn = (v: number) => v.toLocaleString('th-TH');
+/** ใบขอทั้งหมด − ปิดแล้ว − ยกเลิก = เหลือหา — บรรทัดเล็กของกล่องเหลือหา (ทั้งสองหน่วย) */
+function flowRemainLine(t: WorkFlowTotals): string {
+  const total = t.carryIn + t.newPositions;
+  const totalReq = t.carryRequests + t.newRequests;
+  return `${thn(total)} − ${thn(t.filled)} − ${thn(t.cancelled)} = ${thn(t.remaining)} อัตรา · ${thn(totalReq)} − ${thn(t.closedRequests)} − ${thn(t.cancelledRequests)} = ${thn(t.openRequests)} ใบ`;
+}
+function withFlowRemainLines(rows: { main: DashboardKpi[]; advance: DashboardKpi[] }, flow: { main: WorkFlowTotals; advance: WorkFlowTotals }): void {
+  if (rows.main[0]) rows.main[0] = { ...rows.main[0], description: flowRemainLine(flow.main) };
+  if (rows.advance[0]) rows.advance[0] = { ...rows.advance[0], description: flowRemainLine(flow.advance) };
+}
+
+/** แถวบนของสมการเดียว: ใบขอทั้งหมด (ยกมา + ขอใหม่) · ปิดแล้ว (หาได้แล้ว) · ยกเลิก — ชื่อกล่องเดิม (เจ้าของ "ไม่เปลี่ยนชื่อ") */
+function flowTopKpis(t: WorkFlowTotals, advance: boolean): DashboardKpi[] {
+  const total = t.carryIn + t.newPositions;
+  const totalReq = t.carryRequests + t.newRequests;
+  const from = (n: number, req: number) => (n === req ? '' : ` จาก ${thn(n)} ใบ`);
+  return [
+    {
+      id: workTopTotalId(advance),
+      label: WORK_TOP_TOTAL_LABEL,
+      value: total,
+      secondaryCount: totalReq,
+      secondaryLabel: 'ใบขอ',
+      description: `ยกมา ${thn(t.carryIn)} + ขอใหม่ ${thn(t.newPositions)} = ${thn(total)} อัตรา · ยกมา ${thn(t.carryRequests)} + ขอใหม่ ${thn(t.newRequests)} = ${thn(totalReq)} ใบ`,
+      trendPercent: null,
+    },
+    {
+      id: workDoneBoxId('filled', advance),
+      label: WORK_DONE_LABEL.filled,
+      value: t.filled,
+      secondaryCount: t.closedRequests,
+      secondaryLabel: 'ใบขอ',
+      description: `ตามวันแจ้งเข้า · หาได้แล้ว ${thn(t.filled)} อัตรา${from(t.filledFrom, t.closedRequests)} · ปิดแล้ว ${thn(t.closedRequests)} ใบ`,
+      trendPercent: null,
+    },
+    {
+      id: workDoneBoxId('cancelled', advance),
+      label: WORK_DONE_LABEL.cancelled,
+      value: t.cancelled,
+      secondaryCount: t.cancelledRequests,
+      secondaryLabel: 'ใบขอ',
+      description: `ตามวันที่ยกเลิก · ${thn(t.cancelled)} อัตรา${from(t.cancelledFrom, t.cancelledRequests)} · ${thn(t.cancelledRequests)} ใบ`,
+      trendPercent: null,
+    },
+  ];
+}
+
 /**
  * แถวบนสุดของสถานะทำงาน: ใบขอทั้งหมด · ปิดแล้ว · ยกเลิก (เจ้าของ 23 พ.ย. 2569) — ชุดหลัก = ทุกใบ (รวมล่วงหน้า) · ชุดล่วงหน้า = เฉพาะแถวล่วงหน้า
  * ใบขอทั้งหมด = "ทั้งหมด"/"ล่วงหน้า" ของแถวสถานะ (ยังต้องหา) + ปิดแล้ว + ยกเลิก · ปิดแล้ว/ยกเลิก = ยอดตามช่วงตัวเดียวกับการ์ดด้านบนของหน้า
@@ -722,8 +771,11 @@ function buildWorkTopKpis(
   scopeHint: string,
   /** ปิดแล้ว/ยกเลิกตามวันเหตุการณ์ (30 พ.ย. 2569) — มี = กล่องปิดแล้ว/ยกเลิกใช้ชุดนี้ · ใบขอทั้งหมดยังเป็น cohort วันต้องการคน */
   byEvent?: DoneEventSplit | null,
+  /** สมการเดียว (30 พ.ย. 2569 ค่ำ) — มี = ทั้งแถวมาจากสมุดใบขอ ยกมา + ขอใหม่ − ปิดแล้ว − ยกเลิก = เหลือหา · ชนะ `byEvent` */
+  flow?: { main: WorkFlowTotals; advance: WorkFlowTotals } | null,
 ): { main: DashboardKpi[]; advance: DashboardKpi[] } {
   const n = (v: number) => v.toLocaleString('th-TH');
+  if (flow) return { main: flowTopKpis(flow.main, false), advance: flowTopKpis(flow.advance, true) };
   const doneOf = (src: CohortDoneSplit, kind: 'filled' | 'cancelled', advance: boolean) =>
     advance
       ? src[kind].advance
@@ -1155,6 +1207,11 @@ export type BuildDashboardTrendInput = {
    * มี = กล่อง "ปิดแล้ว"/"ยกเลิก" ของสถานะทำงานนับตามวันแจ้งเข้า/วันยกเลิก · ไม่มี (โหลดไม่ขึ้น/ปิดด้วย `?done=cohort`) = แบบเดิม
    */
   doneEvents?: { records: ThroughputRecord[]; informs: DoneEventInform[] } | null;
+  /**
+   * สมการเดียวของสถานะทำงาน (เจ้าของ 30 พ.ย. 2569 · `?flow=1` · กรองชุดเดียวกับ throughput) — มี = ใบขอทั้งหมด/ปิดแล้ว/ยกเลิก/เหลือหา
+   * นับตามวันที่เกิดเรื่องจากสมุดใบขอ (ยกมา + ขอใหม่ − ปิดแล้ว − ยกเลิก = เหลือหา) · ไม่มี = ถอยไป `doneEvents` / แบบเดิม
+   */
+  workFlow?: WorkFlowRow[] | null;
 };
 
 function buildAgeDaysBreakdown(jobs: JobRequest[], today: Date) {
@@ -1361,18 +1418,28 @@ export function buildDashboardData(
       : stockKpis;
 
   // โหมดมีงวด: กล่องสถานะแยกจากใบชุดเดียวกับยอด "ทั้งหมด" (cohort) · ใบใน cohort ที่ไม่อยู่ใน feed = ไม่มีสถานะ
-  const cohortUnits = period && cohortStock ? cohortRemainingByRequest(throughputRecords, periodFrom, periodTo) : undefined;
+  const todayYmd = toYmdBangkok(today);
+  // สมการเดียว (30 พ.ย. 2569): เหลือหา = ยังต้องหา ณ ปลายช่วงจากสมุดใบขอ · กล่องสถานะแยกจากชุดเดียวกัน
+  const flowRows = period && trend?.workFlow ? trend.workFlow : null;
+  const flowSplit = flowRows ? sumWorkFlow(flowRows, workFlowAdvanceOf(openJobSet, today, todayYmd)) : null;
+  const cohortUnits = flowRows
+    ? workFlowRemainingByKey(flowRows)
+    : period && cohortStock
+      ? cohortRemainingByRequest(throughputRecords, periodFrom, periodTo)
+      : undefined;
   const workStatusRows = buildWorkStatusKpis(
     cohortUnits ? openJobSet : openRemainingJobs,
     period?.label ?? null,
-    period && cohortStock
-      ? { positions: cohortStock.remainingPositions, requests: cohortStock.remainingRequestCount }
-      : undefined,
+    flowSplit
+      ? { positions: flowSplit.main.remaining, requests: flowSplit.main.openRequests }
+      : period && cohortStock
+        ? { positions: cohortStock.remainingPositions, requests: cohortStock.remainingRequestCount }
+        : undefined,
     today,
     cohortUnits,
   );
+  if (flowSplit) withFlowRemainLines(workStatusRows, flowSplit);
   // แถวบนสุด ใบขอทั้งหมด · ปิดแล้ว · ยกเลิก (23 พ.ย. 2569) — ใบนับไม่ซ้ำ: ใบเปิด ∪ ใบที่จบในช่วง · โหมดมีงวด = ใบของช่วง
-  const todayYmd = toYmdBangkok(today);
   const doneKeys = cohortDoneRequestKeys(throughputRecords, periodFrom, periodTo, todayYmd);
   const statusTotal = workStatusRows.main[0];
   const advanceRest = workStatusRows.advance[0];
@@ -1390,6 +1457,7 @@ export function buildDashboardData(
     },
     period ? 'ต้องการคนในช่วงที่เลือก' : 'ต้องการคนในช่วงแนวโน้ม',
     period && trend?.doneEvents ? sumDoneByEvent(trend.doneEvents.records, trend.doneEvents.informs, periodFrom, periodTo, todayYmd) : null,
+    flowSplit,
   );
   const remainingBridge =
     !period && cohortStock

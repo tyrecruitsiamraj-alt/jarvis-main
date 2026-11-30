@@ -32,6 +32,7 @@ import { logInfo, logWarn } from '../_lib/logger.js';
 import { enrichJobsWithUrgency } from '@/lib/jobUrgency';
 import { canSeeDrawRate, hideDrawRateOnLines, hideDrawRateOnRequests } from '../_lib/drawRateVisibility.js';
 import { listPrequestThroughput } from '../_lib/siamrajPrequestThroughput.js';
+import { listDashboardWorkFlow } from '../_lib/dashboardWorkFlow.js';
 
 function getQuery(req: AuthedReq, key: string): string {
   const v = req.query?.[key];
@@ -459,6 +460,17 @@ async function handler(req: AuthedReq, res: ApiRes) {
         return sendError(res, 400, 'Bad request', 'ต้องระบุ from และ to เป็น YYYY-MM-DD');
       }
       return res.status(200).json(await listSiamrajDoneEvents({ from, to, departmentScope }));
+    }
+
+    // สถานะทำงานของ Dashboard แบบสมการเดียว (30 พ.ย. 2569) — แถวรายใบจากสมุดใบขอชุดเดียวกับหน้าหลัก
+    if (getQuery(req, 'flow') === '1') {
+      const from = getQuery(req, 'from');
+      const to = getQuery(req, 'to');
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to)) {
+        return sendError(res, 400, 'Bad request', 'ต้องระบุ from และ to เป็น YYYY-MM-DD');
+      }
+      if (getSiamrajDbSource() !== 'sqlserver') return res.status(200).json({ rows: [] });
+      return res.status(200).json(await listDashboardWorkFlow({ from, to, departmentScope }));
     }
 
     if (getQuery(req, 'closed') === '1') {

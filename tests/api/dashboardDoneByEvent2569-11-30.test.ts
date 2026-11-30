@@ -117,7 +117,7 @@ describe('ต่อสายครบ + ทางถอย', () => {
   it('เส้นใหม่ ?done=1 แยกจาก throughput เดิม · หน้า Dashboard ถอยได้ด้วย ?done=cohort · รายการใบของกล่องใช้ชุดเดียวกับเลข', () => {
     expect(read('api/_handlers/siamraj-unit-requests.ts')).toContain("getQuery(req, 'done') === '1'");
     const page = read('src/pages/dashboard/SupervisorDashboard.tsx');
-    expect(page).toContain("get('done') === 'cohort'");
+    expect(page).toContain("const doneByCohort = doneParam === 'cohort';");
     expect(page).toContain('doneEvents: doneScope,');
     expect(page).toContain('requestDate: r.closureDate ?? r.requestDate');
     // ใบแจ้งเข้าที่ถูกยกเลิกไม่นับ
