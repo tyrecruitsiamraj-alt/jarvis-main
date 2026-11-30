@@ -16,7 +16,7 @@ import { applicantClientIp, lockAndFindRepeat } from '../../_lib/applicationRepe
 import { repeatPublicMessage } from '../../../src/lib/applicationRepeat.js';
 import { recordApplicationConsent } from '../../_lib/applicationConsent.js';
 import { appBaseUrlOfRequest, getLineBotConfig, notifyLineBotApplicationCreated, verifyLineUser } from '../../_lib/lineBotSoWork.js';
-import { applyFieldsOfPosting } from '../../_lib/applyForms.js';
+import { applyFieldsOfPosting, noAiCallOfPosting } from '../../_lib/applyForms.js';
 import { sanitizeApplyExtra } from '../../../src/lib/applyForms.js';
 
 /** คอลัมน์ที่ยังไม่ถูก migrate — pg ตอบ 42703 */
@@ -33,7 +33,7 @@ const tbl = tableInAppSchema('public_job_applications');
  */
 function logPublicApply(
   req: ApiReq,
-  action: 'public_application.submit' | 'public_application.repeat_rejected' | 'public_application.line_sig_invalid',
+  action: 'public_application.submit' | 'public_application.repeat_rejected' | 'public_application.line_sig_invalid' | 'public_application.no_ai_form',
   entityId: string,
   v: { jobId: string | null; postingId: string | null },
   extra: Record<string, unknown> = {},
@@ -289,8 +289,11 @@ export default async function handler(req: ApiReq, res: ApiRes) {
       try {
         // ซ้ำกับ iRecruit ภายใน 14 วัน = ไม่ส่งเอง ติดป้าย "ซ้ำ iRecruit" ให้คนเลือก (143 · เจ้าของ 12 ต.ค. 2569)
         // อ่าน iRecruit ไม่ได้ = ส่งตามเดิม (เพดาน 3 วิ — ผู้สมัครรอหน้าเว็บอยู่)
-        const { dups } = v.jobId ? await splitIrecruitDuplicates([{ id, phone: v.phone, created_at: new Date() }]) : { dups: [] };
-        if (v.jobId && dups.length === 0) {
+        // ฟอร์มของลิงก์ตั้ง "ไม่ส่ง AI โทร" (202 · เจ้าของ 30 พ.ย. 2569 "ฟอร์มนี้ไม่ต้องส่ง Ai") = ไม่เข้าคิว ใบยังอยู่ให้คนโทรเอง
+        const noAi = await noAiCallOfPosting(v.postingId);
+        if (noAi) logPublicApply(req, 'public_application.no_ai_form', id, v, { posting_id: v.postingId ?? null });
+        const { dups } = v.jobId && !noAi ? await splitIrecruitDuplicates([{ id, phone: v.phone, created_at: new Date() }]) : { dups: [] };
+        if (v.jobId && !noAi && dups.length === 0) {
           await enqueueLumosInterviewForApplications(v.jobId, [
             {
               id,

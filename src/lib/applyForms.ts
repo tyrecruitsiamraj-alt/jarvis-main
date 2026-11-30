@@ -9,7 +9,7 @@
  * ไฟล์ล้วน ใช้ทั้งหน้าเว็บและหลังบ้าน (`api/_lib/applyForms.ts`) · เทสต์ `tests/api/applyForms2569-11-27.test.ts`
  */
 
-export type ApplyFormField = 'university' | 'faculty' | 'major' | 'salary' | 'position';
+export type ApplyFormField = 'university' | 'faculty' | 'major' | 'salary' | 'position' | 'attachment';
 
 export const APPLY_FORM_FIELDS: ReadonlyArray<{ key: ApplyFormField; label: string; placeholder: string }> = [
   { key: 'university', label: 'มหาวิทยาลัย', placeholder: 'เช่น มหาวิทยาลัยเกษตรศาสตร์' },
@@ -17,7 +17,12 @@ export const APPLY_FORM_FIELDS: ReadonlyArray<{ key: ApplyFormField; label: stri
   { key: 'major', label: 'สาขา', placeholder: 'เช่น คอมพิวเตอร์' },
   { key: 'salary', label: 'เงินเดือนที่ต้องการ', placeholder: '' },
   { key: 'position', label: 'ตำแหน่งที่สนใจ', placeholder: 'เช่น เจ้าหน้าที่ไอที' },
+  // ช่องแนบเอกสาร (30 พ.ย. 2569) — ใช้ช่องแนบเดิมของหน้าสมัคร (ไฟล์เข้ารหัส · เจ้าหน้าที่เปิดดูจากใบสมัคร) ไม่ใช่คำตอบข้อความ
+  { key: 'attachment', label: 'แนบเอกสาร', placeholder: '' },
 ];
+
+/** ช่องที่เป็นคำตอบข้อความ (เก็บใน extra_answers) — ไม่รวมช่องแนบเอกสาร */
+export const isTextApplyField = (k: ApplyFormField): boolean => k !== 'attachment';
 
 export const STANDARD_APPLY_FORM_NAME = 'ฟอร์มมาตรฐาน';
 
@@ -28,6 +33,8 @@ export type ApplyForm = {
   departmentCodes: string[];
   fields: ApplyFormField[];
   active: boolean;
+  /** ใบที่กรอกผ่านลิงก์ของฟอร์มนี้ไม่เข้าคิว AI โทรอัตโนมัติ (migration 202 · เจ้าของ 30 พ.ย. 2569) */
+  noAiCall: boolean;
   /** จำนวนประกาศ (ลิงก์ที่ Gen) ที่ใช้ฟอร์มนี้ — มี = ลบไม่ได้ เลิกใช้แทน */
   linkCount: number;
 };

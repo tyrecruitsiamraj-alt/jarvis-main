@@ -21,6 +21,7 @@ type Row = {
   department_codes: string[] | null;
   fields: string[] | null;
   is_active: boolean;
+  no_ai_call?: boolean | null;
   link_count: string | number | null;
 };
 type Actor = { id: string | null; name: string | null };
@@ -36,21 +37,28 @@ const mapRow = (r: Row): ApplyForm => ({
   departmentCodes: cleanDepartmentCodes(r.department_codes ?? []),
   fields: cleanApplyFormFields(r.fields ?? []),
   active: r.is_active === true,
+  noAiCall: r.no_ai_call === true,
   linkCount: Number(r.link_count) || 0,
 });
 
+const listSql = (withNoAi: boolean) =>
+  `select f.id, f.name, f.department_codes, f.fields, f.is_active,${withNoAi ? ' f.no_ai_call,' : ''}
+          (select count(*) from ${POSTINGS} p where p.apply_form_id = f.id) as link_count
+     from ${FORMS} f
+    order by f.is_active desc, lower(f.name)`;
+
 export async function listApplyForms(): Promise<ApplyForm[]> {
   try {
-    const { rows } = await dbQuery<Row>(
-      `select f.id, f.name, f.department_codes, f.fields, f.is_active,
-              (select count(*) from ${POSTINGS} p where p.apply_form_id = f.id) as link_count
-         from ${FORMS} f
-        order by f.is_active desc, lower(f.name)`,
-    );
-    return rows.map(mapRow);
+    return (await dbQuery<Row>(listSql(true))).rows.map(mapRow);
   } catch (e) {
-    if (isUndefinedTableOrColumn(e)) return [];
-    throw e;
+    if (!isUndefinedTableOrColumn(e)) throw e;
+    // ยังไม่รัน 202 (ไม่มี no_ai_call) = อ่านแบบเดิม ทุกฟอร์มส่ง AI ตามเดิม · ยังไม่รัน 201 = รายการว่าง
+    try {
+      return (await dbQuery<Row>(listSql(false))).rows.map(mapRow);
+    } catch (e2) {
+      if (isUndefinedTableOrColumn(e2)) return [];
+      throw e2;
+    }
   }
 }
 
@@ -75,14 +83,17 @@ function isUniqueViolation(e: unknown): boolean {
   return typeof e === 'object' && e !== null && 'code' in e && (e as { code: string }).code === '23505';
 }
 
-export async function createApplyForm(input: { name: unknown; departmentCodes: unknown; fields: unknown }, actor: Actor): Promise<ApplyForm> {
+export async function createApplyForm(
+  input: { name: unknown; departmentCodes: unknown; fields: unknown; noAiCall?: unknown },
+  actor: Actor,
+): Promise<ApplyForm> {
   const name = cleanName(input.name);
   const fields = cleanFieldsOrThrow(input.fields);
   try {
     const { rows } = await dbQuery<{ id: number }>(
-      `insert into ${FORMS} (name, department_codes, fields, created_by, created_by_name, updated_by, updated_by_name)
-       values ($1, $2::text[], $3::text[], $4, $5, $4, $5) returning id`,
-      [name, cleanDepartmentCodes(input.departmentCodes), fields, actor.id, actor.name],
+      `insert into ${FORMS} (name, department_codes, fields, no_ai_call, created_by, created_by_name, updated_by, updated_by_name)
+       values ($1, $2::text[], $3::text[], $4, $5, $6, $5, $6) returning id`,
+      [name, cleanDepartmentCodes(input.departmentCodes), fields, input.noAiCall === true, actor.id, actor.name],
     );
     return (await getApplyForm(rows[0].id))!;
   } catch (e) {
@@ -93,7 +104,7 @@ export async function createApplyForm(input: { name: unknown; departmentCodes: u
 
 export async function updateApplyForm(
   id: number,
-  patch: { name?: unknown; departmentCodes?: unknown; fields?: unknown; active?: unknown },
+  patch: { name?: unknown; departmentCodes?: unknown; fields?: unknown; active?: unknown; noAiCall?: unknown },
   actor: Actor,
 ): Promise<{ before: ApplyForm; after: ApplyForm } | null> {
   const before = await getApplyForm(id);
@@ -102,13 +113,14 @@ export async function updateApplyForm(
   const fields = patch.fields === undefined ? before.fields : cleanFieldsOrThrow(patch.fields);
   const depts = patch.departmentCodes === undefined ? before.departmentCodes : cleanDepartmentCodes(patch.departmentCodes);
   const active = typeof patch.active === 'boolean' ? patch.active : before.active;
+  const noAiCall = typeof patch.noAiCall === 'boolean' ? patch.noAiCall : before.noAiCall;
   try {
     await dbQuery(
       `update ${FORMS}
-          set name = $2, department_codes = $3::text[], fields = $4::text[], is_active = $5,
+          set name = $2, department_codes = $3::text[], fields = $4::text[], is_active = $5, no_ai_call = $8,
               updated_by = $6, updated_by_name = $7, updated_at = now()
         where id = $1`,
-      [id, name, depts, fields, active, actor.id, actor.name],
+      [id, name, depts, fields, active, actor.id, actor.name, noAiCall],
     );
   } catch (e) {
     if (isUniqueViolation(e)) throw new Error('มีฟอร์มชื่อนี้แล้ว');
@@ -157,6 +169,24 @@ export async function applyFieldsOfPosting(postingId: string | null | undefined)
     return cleanApplyFormFields(rows[0]?.fields ?? []);
   } catch (e) {
     if (isUndefinedTableOrColumn(e)) return [];
+    throw e;
+  }
+}
+
+/**
+ * ฟอร์มของประกาศตั้ง "ไม่ส่ง AI โทร" ไหม (migration 202 · เจ้าของ 30 พ.ย. 2569)
+ * อ่านไม่ได้ (ยังไม่รัน 202 / ฐานสะดุด) = false ส่งตามเดิม — ห้ามทำให้ใบสมัครล้ม
+ */
+export async function noAiCallOfPosting(postingId: string | null | undefined): Promise<boolean> {
+  if (!postingId) return false;
+  try {
+    const { rows } = await dbQuery<{ no_ai_call: boolean | null }>(
+      `select f.no_ai_call from ${POSTINGS} p join ${FORMS} f on f.id = p.apply_form_id where p.id::text = $1 limit 1`,
+      [postingId],
+    );
+    return rows[0]?.no_ai_call === true;
+  } catch (e) {
+    if (isUndefinedTableOrColumn(e)) return false;
     throw e;
   }
 }

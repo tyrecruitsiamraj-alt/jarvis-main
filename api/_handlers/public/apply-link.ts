@@ -47,6 +47,11 @@ export default async function handler(req: ApiReq, res: ApiRes) {
         logWarn('public-apply-link: โหลดใบงานไม่ขึ้น', { error: e instanceof Error ? e.message : String(e) });
       }
     }
+    // อ่านไม่ได้ = ฟอร์มมาตรฐาน — ห้ามทำให้ลิงก์ล่ม (คนจริงกำลังจะสมัคร)
+    const applyFields = await applyFieldsOfPosting(posting.id).catch((e: unknown) => {
+      logWarn('public-apply-link: อ่านฟอร์มไม่ขึ้น', { error: e instanceof Error ? e.message : String(e) });
+      return [] as Awaited<ReturnType<typeof applyFieldsOfPosting>>;
+    });
     return res.status(200).json({
       job,
       postingId: posting.id,
@@ -60,14 +65,11 @@ export default async function handler(req: ApiReq, res: ApiRes) {
       contactPhone: posting.contactPhone,
       status,
       channelLabel: link.channelLabel,
-      // ฟอร์มมีช่องแนบเอกสาร — เลือกตอน Gen link (เจ้าของ 23 พ.ย. 2569 "ต้องมีให้เลือกตอน Gen ว่าแนบเอกสารไหม") · ค่าเก่า/ไม่เลือก = ไม่มีช่อง
-      attachDocuments: posting.formType === 'global',
+      // ฟอร์มมีช่องแนบเอกสาร — เลือกตอน Gen link (เจ้าของ 23 พ.ย. 2569 "ต้องมีให้เลือกตอน Gen ว่าแนบเอกสารไหม")
+      // หรือฟอร์มของลิงก์ติ๊ก "แนบเอกสาร" (เจ้าของ 30 พ.ย. 2569 · ลิงก์เดิมที่ใช้ฟอร์มนั้นได้ช่องแนบทันที) · ค่าเก่า/ไม่เลือก = ไม่มีช่อง
+      attachDocuments: posting.formType === 'global' || applyFields.includes('attachment'),
       // ช่องเสริมของฟอร์มที่เลือกตอน Gen link (27 พ.ย. 2569 · `applyForms.ts`) · [] = ฟอร์มมาตรฐาน
-      // อ่านไม่ได้ = ฟอร์มมาตรฐาน — ห้ามทำให้ลิงก์ล่ม (คนจริงกำลังจะสมัคร)
-      applyFields: await applyFieldsOfPosting(posting.id).catch((e: unknown) => {
-        logWarn('public-apply-link: อ่านฟอร์มไม่ขึ้น', { error: e instanceof Error ? e.message : String(e) });
-        return [];
-      }),
+      applyFields,
     });
   } catch (e) {
     return handleApiError(res, e, 'public-apply-link');

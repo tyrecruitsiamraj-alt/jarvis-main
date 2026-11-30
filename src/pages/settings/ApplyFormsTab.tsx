@@ -31,8 +31,8 @@ import { cn } from '@/lib/utils';
 import { APPLY_FORM_FIELDS, STANDARD_APPLY_FORM_NAME, type ApplyForm, type ApplyFormField } from '@/lib/applyForms';
 import { createApplyForm, deleteApplyForm, updateApplyForm, useApplyForms } from '@/lib/applyFormsApi';
 
-type Draft = { id: number | null; name: string; departmentCodes: string[]; fields: ApplyFormField[] };
-const EMPTY: Draft = { id: null, name: '', departmentCodes: [], fields: APPLY_FORM_FIELDS.map((f) => f.key) };
+type Draft = { id: number | null; name: string; departmentCodes: string[]; fields: ApplyFormField[]; noAiCall: boolean };
+const EMPTY: Draft = { id: null, name: '', departmentCodes: [], fields: APPLY_FORM_FIELDS.map((f) => f.key), noAiCall: false };
 const FIELD_LABEL = new Map(APPLY_FORM_FIELDS.map((f) => [f.key, f.label]));
 
 const ApplyFormsTab: React.FC = () => {
@@ -64,7 +64,7 @@ const ApplyFormsTab: React.FC = () => {
     setDialogError(null);
     setBusy(true);
     try {
-      const input = { name: draft.name, departmentCodes: draft.departmentCodes, fields: draft.fields };
+      const input = { name: draft.name, departmentCodes: draft.departmentCodes, fields: draft.fields, noAiCall: draft.noAiCall };
       if (draft.id === null) await createApplyForm(input);
       else await updateApplyForm(draft.id, input);
       await reload();
@@ -109,6 +109,7 @@ const ApplyFormsTab: React.FC = () => {
               <TableHead className="text-xs">ฟอร์ม</TableHead>
               <TableHead className="text-xs">ใช้กับ BU</TableHead>
               <TableHead className="text-xs">ช่องเสริม</TableHead>
+              <TableHead className="text-xs">AI โทร</TableHead>
               <TableHead className="text-right text-xs">ลิงก์ที่ใช้</TableHead>
               <TableHead className="text-xs" />
             </TableRow>
@@ -118,12 +119,13 @@ const ApplyFormsTab: React.FC = () => {
               <TableCell className="text-sm font-medium">{STANDARD_APPLY_FORM_NAME}</TableCell>
               <TableCell className="text-sm text-muted-foreground">ทุก BU</TableCell>
               <TableCell className="text-sm text-muted-foreground">ไม่มี</TableCell>
+              <TableCell className="text-sm text-muted-foreground">ส่ง</TableCell>
               <TableCell className="text-right text-sm text-muted-foreground">—</TableCell>
               <TableCell className="text-sm text-muted-foreground">ลบไม่ได้</TableCell>
             </TableRow>
             {forms === null ? (
               <TableRow>
-                <TableCell colSpan={5} className="py-4 text-center text-sm text-muted-foreground">
+                <TableCell colSpan={6} className="py-4 text-center text-sm text-muted-foreground">
                   กำลังโหลด…
                 </TableCell>
               </TableRow>
@@ -160,6 +162,15 @@ const ApplyFormsTab: React.FC = () => {
                     ))}
                   </div>
                 </TableCell>
+                <TableCell className="text-sm">
+                  {f.noAiCall ? (
+                    <Badge variant="secondary" className="font-normal">
+                      ไม่ส่ง
+                    </Badge>
+                  ) : (
+                    <span className="text-muted-foreground">ส่ง</span>
+                  )}
+                </TableCell>
                 <TableCell className="text-right text-sm tabular-nums">{f.linkCount.toLocaleString('th-TH')}</TableCell>
                 <TableCell className="whitespace-nowrap text-right">
                   <div className="flex justify-end gap-1">
@@ -170,7 +181,7 @@ const ApplyFormsTab: React.FC = () => {
                       disabled={busy}
                       onClick={() => {
                         setDialogError(null);
-                        setDraft({ id: f.id, name: f.name, departmentCodes: f.departmentCodes, fields: f.fields });
+                        setDraft({ id: f.id, name: f.name, departmentCodes: f.departmentCodes, fields: f.fields, noAiCall: f.noAiCall });
                       }}
                     >
                       แก้ไข
@@ -248,6 +259,14 @@ const ApplyFormsTab: React.FC = () => {
                   ))}
                 </div>
               </div>
+              <label className="flex items-center gap-2 text-sm" data-testid="apply-form-no-ai">
+                <Checkbox
+                  checked={draft.noAiCall}
+                  onCheckedChange={(v) => setDraft({ ...draft, noAiCall: v === true })}
+                  aria-label="ไม่ส่ง AI โทร"
+                />
+                ไม่ส่ง AI โทร
+              </label>
               <p className={cn('min-h-5 text-sm', TONE.danger.value)} role="alert">
                 {dialogError}
               </p>

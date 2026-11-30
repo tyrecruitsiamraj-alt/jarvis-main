@@ -27,7 +27,7 @@ import { CheckCircle2, ClipboardList, Loader2, Lock, MapPin, Paperclip, PhoneCal
 import { LINE_BOT_CHANNEL, LINE_BOT_CHANNEL_LABEL, referralSourceOfChannel } from '@/lib/referralChannel';
 import PdpaConsentCheck from '@/components/shared/PdpaConsentCheck';
 import { PDPA_CONSENT_REQUIRED_MESSAGE, PDPA_CONSENT_TEXT_APPLICANT } from '@/lib/pdpaConsent';
-import { APPLY_FORM_FIELDS, type ApplyFormField } from '@/lib/applyForms';
+import { APPLY_FORM_FIELDS, isTextApplyField, type ApplyFormField } from '@/lib/applyForms';
 
 const MAX_DOC_MB = 3;
 const DOC_ACCEPT = '.pdf,.jpg,.jpeg,.png';
@@ -601,7 +601,7 @@ const PublicApplyDialog: React.FC<PublicApplyDialogProps> = ({ open, job, onClos
                 </Field>
 
                 {/* ช่องเสริมของฟอร์ม (27 พ.ย. 2569 · ตั้งค่า › แบบฟอร์มใบสมัคร) — ไม่บังคับกรอก · ลิงก์ฟอร์มมาตรฐานไม่มีส่วนนี้ */}
-                {APPLY_FORM_FIELDS.filter((f) => extraFields.has(f.key)).map((f) =>
+                {APPLY_FORM_FIELDS.filter((f) => extraFields.has(f.key) && isTextApplyField(f.key)).map((f) =>
                   f.key === 'salary' ? (
                     <Field key={f.key} label={`${f.label} (บาท)`}>
                       <div className="grid grid-cols-2 gap-2">

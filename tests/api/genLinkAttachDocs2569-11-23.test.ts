@@ -31,7 +31,8 @@ describe('Gen link — เลือกแนบเอกสาร', () => {
 
   it('ลิงก์ที่เลือกแนบเอกสาร = หน้าสมัครมีช่องแนบ · ลิงก์เก่า/ไม่เลือก = ไม่มีช่อง', () => {
     const api = readFileSync('api/_handlers/public/apply-link.ts', 'utf8');
-    expect(api).toContain("attachDocuments: posting.formType === 'global',");
+    // Gen link เลือกแนบเอกสาร หรือฟอร์มของลิงก์ติ๊ก "แนบเอกสาร" (30 พ.ย. 2569)
+    expect(api).toContain("attachDocuments: posting.formType === 'global' || applyFields.includes('attachment'),");
     const page = readFileSync('src/pages/public/PublicPostingApplyPage.tsx', 'utf8');
     expect(page).toContain('attachDocuments: info.attachDocuments === true,');
     const form = readFileSync('src/components/jobs/PublicApplyDialog.tsx', 'utf8');

@@ -1,8 +1,8 @@
 /**
  * /api/apply-forms — แบบฟอร์มใบสมัครหลายแบบ (เจ้าของ 27 พ.ย. 2569 · migration 201 · ตรรกะ `api/_lib/applyForms.ts`)
  * GET                                          → { forms } ทุกฟอร์ม (รวมที่เลิกใช้) — ป๊อป Gen link กรองตาม BU เอง
- * POST   { name, departmentCodes, fields }     → เพิ่มฟอร์ม (Supervisor ขึ้นไป)
- * PATCH  { id, name?, departmentCodes?, fields?, active? } → แก้ / เลิกใช้ / กลับมาใช้ (Supervisor ขึ้นไป)
+ * POST   { name, departmentCodes, fields, noAiCall? } → เพิ่มฟอร์ม (Supervisor ขึ้นไป)
+ * PATCH  { id, name?, departmentCodes?, fields?, active?, noAiCall? } → แก้ / เลิกใช้ / กลับมาใช้ / ไม่ส่ง AI โทร (Supervisor ขึ้นไป)
  * DELETE ?id=                                  → ลบได้เฉพาะฟอร์มที่ยังไม่มีลิงก์ใช้ · มีแล้ว = 409 ให้กดเลิกใช้แทน
  * ทุกการเปลี่ยนจด audit_logs
  */
@@ -38,7 +38,7 @@ async function handler(req: AuthedReq, res: ApiRes) {
     const body = await readJsonBody(req);
     if (!isObj(body)) return sendError(res, 400, 'Bad request', 'Invalid JSON body');
     if (method === 'POST') {
-      const item = await createApplyForm({ name: body.name, departmentCodes: body.departmentCodes, fields: body.fields }, actorOf(req));
+      const item = await createApplyForm({ name: body.name, departmentCodes: body.departmentCodes, fields: body.fields, noAiCall: body.noAiCall }, actorOf(req));
       await auditFromAuthed(req, { action: 'apply_form.create', entityType: 'apply_form', entityId: String(item.id), after: item });
       return res.status(200).json({ item });
     }
@@ -47,7 +47,7 @@ async function handler(req: AuthedReq, res: ApiRes) {
       if (!Number.isInteger(id)) return sendError(res, 400, 'Bad request', 'ต้องระบุ id');
       const r = await updateApplyForm(
         id,
-        { name: body.name, departmentCodes: body.departmentCodes, fields: body.fields, active: body.active },
+        { name: body.name, departmentCodes: body.departmentCodes, fields: body.fields, active: body.active, noAiCall: body.noAiCall },
         actorOf(req),
       );
       if (!r) return sendError(res, 404, 'Not found', 'ไม่พบฟอร์มนี้');

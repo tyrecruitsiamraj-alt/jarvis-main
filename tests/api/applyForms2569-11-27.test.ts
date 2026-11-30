@@ -11,13 +11,16 @@ import {
 } from '@/lib/applyForms';
 
 /** แบบฟอร์มใบสมัครหลายแบบ (เจ้าของ 27 พ.ย. 2569) — ช่องเสริมไม่บังคับ · ผูก BU · หน้าสาธารณะไม่เชื่อช่องที่ส่งมา */
-const booth: ApplyForm = { id: 3, name: 'ฟอร์มออกบูธ', departmentCodes: ['DS', 'LBA'], fields: ['university', 'faculty', 'major', 'salary', 'position'], active: true, linkCount: 0 };
-const allBu: ApplyForm = { id: 4, name: 'ฟอร์มทุก BU', departmentCodes: [], fields: ['position'], active: true, linkCount: 2 };
-const retired: ApplyForm = { id: 5, name: 'ฟอร์มเก่า', departmentCodes: ['DS'], fields: ['major'], active: false, linkCount: 7 };
+const booth: ApplyForm = { id: 3, name: 'ฟอร์มออกบูธ', departmentCodes: ['DS', 'LBA'], fields: ['university', 'faculty', 'major', 'salary', 'position'], active: true, noAiCall: false, linkCount: 0 };
+const allBu: ApplyForm = { id: 4, name: 'ฟอร์มทุก BU', departmentCodes: [], fields: ['position'], active: true, noAiCall: false, linkCount: 2 };
+const retired: ApplyForm = { id: 5, name: 'ฟอร์มเก่า', departmentCodes: ['DS'], fields: ['major'], active: false, noAiCall: false, linkCount: 7 };
 
 describe('แบบฟอร์มใบสมัคร (27 พ.ย. 2569)', () => {
-  it('ช่องเสริมมี 5 ช่องตามที่ตกลง · ค่าแปลก/ซ้ำทิ้ง เรียงตามลำดับกลาง', () => {
-    expect(APPLY_FORM_FIELDS.map((f) => f.key)).toEqual(['university', 'faculty', 'major', 'salary', 'position']);
+  it('ช่องเสริมมี 6 ช่อง (30 พ.ย. เพิ่มแนบเอกสาร) · ค่าแปลก/ซ้ำทิ้ง เรียงตามลำดับกลาง', () => {
+    expect(APPLY_FORM_FIELDS.map((f) => f.key)).toEqual(['university', 'faculty', 'major', 'salary', 'position', 'attachment']);
+    expect(cleanApplyFormFields(['attachment', 'major'])).toEqual(['major', 'attachment']);
+    // แนบเอกสารไม่ใช่คำตอบข้อความ — ไม่เข้า extra_answers
+    expect(sanitizeApplyExtra({ attachment: 'x', major: 'คอม' }, ['major', 'attachment'])).toEqual({ major: 'คอม' });
     expect(cleanApplyFormFields(['position', 'hack', 'university', 'position'])).toEqual(['university', 'position']);
     expect(cleanApplyFormFields('university')).toEqual([]);
     expect(cleanDepartmentCodes([' lba', 'DS', 'ds', '', 'x y'])).toEqual(['DS', 'LBA']);
@@ -57,7 +60,7 @@ describe('แบบฟอร์มใบสมัคร (27 พ.ย. 2569)', () 
   it('สายไฟครบ: Gen link ส่ง applyFormId · server ตรวจ BU · หน้าสมัครส่ง extra · ตัวรับกรองด้วยช่องของลิงก์', () => {
     expect(readFileSync('src/components/jobs/GenApplyLinkDialog.tsx', 'utf8')).toContain('applyFormId:');
     expect(readFileSync('api/_handlers/recruit-postings.ts', 'utf8')).toContain('resolveApplyFormForBu(body.applyFormId');
-    expect(readFileSync('api/_handlers/public/apply-link.ts', 'utf8')).toContain('applyFields: await applyFieldsOfPosting(posting.id)');
+    expect(readFileSync('api/_handlers/public/apply-link.ts', 'utf8')).toContain('const applyFields = await applyFieldsOfPosting(posting.id)');
     expect(readFileSync('src/components/jobs/PublicApplyDialog.tsx', 'utf8')).toContain('{ extra }');
     expect(readFileSync('api/_handlers/public/apply.ts', 'utf8')).toContain('sanitizeApplyExtra(rawBody.extra, await applyFieldsOfPosting(v.postingId))');
     expect(readFileSync('api/_handlers/registry.ts', 'utf8')).toContain("'/api/apply-forms': applyFormsHandler");

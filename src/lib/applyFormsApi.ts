@@ -14,7 +14,7 @@ export async function fetchApplyForms(): Promise<ApplyForm[]> {
   return ((await r.json()) as { forms: ApplyForm[] }).forms ?? [];
 }
 
-export type ApplyFormInput = { name: string; departmentCodes: string[]; fields: ApplyFormField[] };
+export type ApplyFormInput = { name: string; departmentCodes: string[]; fields: ApplyFormField[]; noAiCall?: boolean };
 
 export async function createApplyForm(input: ApplyFormInput): Promise<ApplyForm> {
   const r = await apiFetch('/api/apply-forms', { method: 'POST', body: JSON.stringify(input) });
