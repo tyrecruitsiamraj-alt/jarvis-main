@@ -16,6 +16,16 @@ export type ReferralSourceKey = 'facebook' | 'tiktok' | 'instagram' | 'flyer' | 
  */
 export const LINE_BOT_CHANNEL = { parent: 'Tiktok', name: 'Tiktok Live' } as const;
 export const LINE_BOT_CHANNEL_LABEL = `${LINE_BOT_CHANNEL.parent} · ${LINE_BOT_CHANNEL.name}`;
+/**
+ * ลิงก์บอทที่ส่งทาง Broadcast ของ LINE OA (ทีมบอทต่อท้าย `&src=broadcast` หลัง lid/lsig · มีผล 30 พ.ย. 2569)
+ * = ช่องทางรอง "LINE Broadcast" ใต้ Tiktok (เจ้าของ Choice 30 พ.ย. 2569) — ยอด TikTok รวมเท่าเดิม แต่แยกดูได้
+ * ลิงก์จากแชตคุยกับบอทปกติไม่มี src = Tiktok Live เหมือนเดิม
+ */
+export const LINE_BROADCAST_CHANNEL = { parent: 'Tiktok', name: 'LINE Broadcast' } as const;
+export const LINE_BROADCAST_CHANNEL_LABEL = `${LINE_BROADCAST_CHANNEL.parent} · ${LINE_BROADCAST_CHANNEL.name}`;
+/** ช่องทางของลิงก์บอท LINE ตาม src ในลิงก์ */
+export const lineBotChannelOf = (src: string | null | undefined) =>
+  (src ?? '').trim().toLowerCase() === 'broadcast' ? LINE_BROADCAST_CHANNEL : LINE_BOT_CHANNEL;
 
 /** ชื่อช่องทางของลิงก์ → ค่าในใบสมัคร · ไม่มีชื่อช่องทาง = null (ไม่ล็อก) */
 export function referralSourceOfChannel(label: string | null | undefined): ReferralSourceKey | null {

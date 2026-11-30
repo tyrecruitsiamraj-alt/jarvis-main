@@ -1,6 +1,6 @@
 import { dbQuery, dbTransaction } from '../../_lib/postgres.js';
 import { encryptAttachment } from '../../_lib/piiCipher.js';
-import { LINE_BOT_CHANNEL, LINE_BOT_CHANNEL_LABEL, referralSourceOfChannel } from '../../../src/lib/referralChannel.js';
+import { lineBotChannelOf, referralSourceOfChannel } from '../../../src/lib/referralChannel.js';
 import { sendError, handleApiError, type ApiReq, type ApiRes } from '../../_lib/http.js';
 import { isRequestClosedForApply, REQUEST_CLOSED_APPLY_MESSAGE } from '../../_lib/requestClosedForApply.js';
 import { readJsonBody } from '../../_lib/body.js';
@@ -133,17 +133,19 @@ export default async function handler(req: ApiReq, res: ApiRes) {
     }
 
     // มาจาก LINE Bot (ลายเซ็นตรง) = referral 'line_oa' ตามที่ทีมบอทขอ · ลิงก์ที่ล็อกช่องทางยังชนะ
-    // ช่องทาง = TikTok Live เสมอ ไม่เชื่อที่หน้าเว็บส่งมา (เจ้าของ 9 พ.ย. 2569 · `LINE_BOT_CHANNEL`) · หาแถวไม่เจอ = ป้ายชื่อเฉย ๆ
+    // ช่องทาง = TikTok Live (เจ้าของ 9 พ.ย. 2569 · `LINE_BOT_CHANNEL`) หรือ LINE Broadcast เมื่อลิงก์มี src=broadcast · ไม่เชื่อช่องที่หน้าเว็บเลือก · หาแถวไม่เจอ = ป้ายชื่อเฉย ๆ
     if (lineUserId && !lockedByLink) {
       v.referralSource = 'line_oa';
-      channelLabel = LINE_BOT_CHANNEL_LABEL;
+      // Broadcast ของ LINE OA (`src=broadcast` · 30 พ.ย. 2569) = Tiktok · LINE Broadcast · แชตปกติ = Tiktok Live
+      const lineCh = lineBotChannelOf(typeof rawBody?.src === 'string' ? rawBody.src : null);
+      channelLabel = `${lineCh.parent} · ${lineCh.name}`;
       channelId = null;
       try {
         const { rows } = await dbQuery<{ id: string }>(
           `select c.id::text from ${tableInAppSchema('recruit_channels')} c
              join ${tableInAppSchema('recruit_channels')} p on p.id = c.parent_id
             where c.name = $1 and p.name = $2 limit 1`,
-          [LINE_BOT_CHANNEL.name, LINE_BOT_CHANNEL.parent],
+          [lineCh.name, lineCh.parent],
         );
         channelId = rows[0]?.id ?? null;
       } catch {

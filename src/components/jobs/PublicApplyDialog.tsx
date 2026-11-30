@@ -24,7 +24,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { CheckCircle2, ClipboardList, Loader2, Lock, MapPin, Paperclip, PhoneCall, Send, UserRound, X } from 'lucide-react';
-import { LINE_BOT_CHANNEL, LINE_BOT_CHANNEL_LABEL, referralSourceOfChannel } from '@/lib/referralChannel';
+import { lineBotChannelOf, referralSourceOfChannel } from '@/lib/referralChannel';
 import PdpaConsentCheck from '@/components/shared/PdpaConsentCheck';
 import { PDPA_CONSENT_REQUIRED_MESSAGE, PDPA_CONSENT_TEXT_APPLICANT } from '@/lib/pdpaConsent';
 import { APPLY_FORM_FIELDS, isTextApplyField, type ApplyFormField } from '@/lib/applyForms';
@@ -130,7 +130,9 @@ const PublicApplyDialog: React.FC<PublicApplyDialogProps> = ({ open, job, onClos
    * ลิงก์จากบอท LINE (มี lid + lsig) = ล็อก TikTok Live (เจ้าของ 9 พ.ย. 2569) · ลิงก์ที่ Gen ยังชนะ · ฝั่ง API ตัดสินจริงจากลายเซ็น
    */
   const fromLineBot = Boolean(searchParams.get('lid') && searchParams.get('lsig'));
-  const lockedChannel = posting?.channelLabel?.trim() || (fromLineBot ? LINE_BOT_CHANNEL_LABEL : null);
+  // Broadcast ของ LINE OA (`src=broadcast` · 30 พ.ย. 2569) = Tiktok · LINE Broadcast · แชตปกติ = Tiktok Live
+  const lineCh = lineBotChannelOf(searchParams.get('src'));
+  const lockedChannel = posting?.channelLabel?.trim() || (fromLineBot ? `${lineCh.parent} · ${lineCh.name}` : null);
   const lockedSource = referralSourceOfChannel(lockedChannel);
   const channelRequired = !lockedChannel && channels.length > 0;
   const [file, setFile] = useState<File | null>(null);
@@ -273,11 +275,12 @@ const PublicApplyDialog: React.FC<PublicApplyDialogProps> = ({ open, job, onClos
           channel_id: posting?.channelLabel?.trim()
             ? null
             : fromLineBot
-              ? (channels.find((c) => c.name === LINE_BOT_CHANNEL.parent)?.children.find((k) => k.name === LINE_BOT_CHANNEL.name)?.id ?? null)
+              ? (channels.find((c) => c.name === lineCh.parent)?.children.find((k) => k.name === lineCh.name)?.id ?? null)
               : referralSource || null,
           // ลิงก์จาก LINE Bot So Work (28 ต.ค. 2569) — ส่งต่อให้ API ตรวจลายเซ็นเอง (หน้าเว็บไม่รู้ secret)
           lid: searchParams.get('lid'),
           lsig: searchParams.get('lsig'),
+          src: searchParams.get('src'),
           document,
           job_id: job?.id ?? posting?.jobId ?? null,
           /**
