@@ -7,9 +7,13 @@
  * ตัวคิดรายใบ = `requestFlowRole` ของสมุดใบขอ (ตัวเดียวกับหน้าหลัก) ⇒ ลงตัวทั้งอัตราและใบ ทุกช่วง (เทสต์คุม)
  * ต่างจากหน้าหลักที่เดียว: หน้าหลักนับหาได้ตามวันเริ่มงาน · Dashboard ตามวันแจ้งเข้า (เจ้าของสั่ง 30 พ.ย. 2569)
  * ใบที่ ERP หยุดด้วยเหตุผล "ได้คนแล้ว" = ปิดแล้ว (ธงจาก `withCancelReasonTags` ชุดเดียวกับหน้าหลัก)
+ * ⊕ คนแทน (เจ้าของ 30 พ.ย. 2569 ค่ำ "แต่ lbd เขาบอกเริ่มงานร้อยกว่าคนเลยนะ" · Choice "นับทุกคน รวมคนแทน"):
+ *   คนที่แจ้งเข้าในช่วงแต่ไม่ได้ลดเหลือหาของใบ (ใบที่ ERP ปิดไปก่อนช่วง / เกินจำนวนที่ขอ) = **ขอคนแทน** ฝั่งความต้องการ
+ *   + **หาได้แล้ว** ฝั่งที่ได้ ⇒ ยกมา + ขอใหม่ + ขอคนแทน − หาได้แล้ว − ยกเลิก = เหลือหา · หน่วยใบไม่เปลี่ยน
+ *   (LBD พ.ย. 173 + 133 + 48 − 106 − 33 = 215 · ใบที่คนแทนเข้าถูกนับปิดไปแล้วในเดือนที่ ERP ปิด ห้ามนับปิดซ้ำ)
  * ไฟล์นี้ pure — ตัวโหลดอยู่ `api/_lib/dashboardWorkFlow.ts` · เทสต์ `tests/api/dashboardWorkFlow2569-11-30.test.ts`
  */
-import { ledgerJobIdOf, requestFlowRole, type LedgerRequest, type PenaltyInform } from '@/lib/requestPenaltyLedger';
+import { filledBy, ledgerJobIdOf, requestFlowRole, type LedgerRequest, type PenaltyInform } from '@/lib/requestPenaltyLedger';
 import type { RequestLeadKind } from '@/lib/requestLeadKind';
 import { isAdvanceNotDueRecord, throughputKeysOfJob, type ThroughputRecord } from '@/lib/dashboard/throughput';
 import { isAdvanceStatusBoxId, workStatusBoxIdOf } from '@/lib/dashboard/workStatusBox';
@@ -41,6 +45,8 @@ export type WorkFlowRow = {
   closed: boolean;
   cancelledReq: boolean;
   open: boolean;
+  /** คนแทน: แจ้งเข้าในช่วงแต่ไม่ได้ลดเหลือหาของใบ — นับทั้งขอคนแทนและหาได้แล้ว (หน่วยอัตรา) */
+  replacement: number;
 };
 
 /** หาได้นับตามวันแจ้งเข้า — แทนวันเริ่มงานด้วยวันแจ้งเข้าก่อนส่งเข้าสมุด (ไม่มีวันแจ้งเข้า = ใช้วันเริ่มงานเดิม) */
@@ -48,7 +54,13 @@ export function informsByInformDate(informs: readonly PenaltyInform[]): PenaltyI
   return informs.map((i) => (i.informYmd ? { ...i, startYmd: i.informYmd } : i));
 }
 
-/** ใบในสมุด → แถวของช่วง [from, to] · ใบที่ไม่เกี่ยวช่วงหรือไม่มีบทบาทเลย = ตัดทิ้ง */
+const DAY_MS = 86_400_000;
+const dayBefore = (ymd: string) => new Date(Date.parse(`${ymd}T00:00:00Z`) - DAY_MS).toISOString().slice(0, 10);
+
+/**
+ * ใบในสมุด → แถวของช่วง [from, to] · ใบที่ไม่เกี่ยวช่วงหรือไม่มีบทบาทเลย = ตัดทิ้ง
+ * `informs` (ชุดที่ส่งเข้าสมุด — วันแจ้งเข้าแล้ว) = นับคนแทน · ไม่ส่ง = ไม่มีคนแทน
+ */
 export function workFlowRowsOf(
   requests: readonly LedgerRequest[],
   from: string,
@@ -58,12 +70,25 @@ export function workFlowRowsOf(
     leadKindOf: (r: LedgerRequest) => RequestLeadKind | null;
     displayOf?: (r: LedgerRequest) => string;
   },
+  informs?: readonly PenaltyInform[],
 ): WorkFlowRow[] {
+  // คนที่แจ้งเข้าในช่วงต่อใบ (ทุกใบแจ้งเข้าที่ไม่ถูกยกเลิก · ไม่ตัดตามจำนวนที่ขอ)
+  const informIn = new Map<string, number>();
+  for (const i of informs ?? []) {
+    if (i.startYmd < from || i.startYmd > to) continue;
+    const no = i.requestNo.trim();
+    informIn.set(no, (informIn.get(no) ?? 0) + Math.max(1, Math.round(i.qty) || 1));
+  }
+  const before = dayBefore(from);
   const out: WorkFlowRow[] = [];
   for (const r of requests) {
     const x = requestFlowRole(r, from, to);
-    if (!x.relevant) continue;
-    if (!x.carry && !x.isNew && !x.closed && !x.cancelledReq && !x.open && x.filled + x.cancelled === 0) continue;
+    const informed = informIn.get(r.requestNo.trim()) ?? 0;
+    // ส่วนของหาได้ในช่วงที่มาจากแจ้งเข้า (เพดาน = หาได้ของใบ) · ที่เกิน = คนแทน
+    const absorbed = x.relevant ? Math.min(x.filled, Math.max(0, filledBy(r.starts, to) - filledBy(r.starts, before))) : 0;
+    const replacement = r.keyYmd <= to ? Math.max(0, informed - absorbed) : 0;
+    if (!x.relevant && replacement === 0) continue;
+    if (!x.carry && !x.isNew && !x.closed && !x.cancelledReq && !x.open && x.filled + x.cancelled + replacement === 0) continue;
     out.push({
       requestNo: r.requestNo.trim(),
       jobId: ledgerJobIdOf(r),
@@ -87,15 +112,19 @@ export function workFlowRowsOf(
       closed: x.closed,
       cancelledReq: x.cancelledReq,
       open: x.open,
+      replacement,
     });
   }
   return out;
 }
 
 export type WorkFlowTotals = {
-  /** หน่วยอัตรา: ยกมา + ขอใหม่ − หาได้แล้ว − ยกเลิก = เหลือหา */
+  /** หน่วยอัตรา: ยกมา + ขอใหม่ + ขอคนแทน − หาได้แล้ว − ยกเลิก = เหลือหา (หาได้แล้ว = `filled` + `replacement`) */
   carryIn: number;
   newPositions: number;
+  /** คนแทน — อยู่ทั้งฝั่งขอ (ขอคนแทน) และฝั่งได้ (รวมในหาได้แล้ว) */
+  replacement: number;
+  /** หาได้แล้วที่ลดเหลือหาของใบ (ไม่รวมคนแทน) */
   filled: number;
   cancelled: number;
   remaining: number;
@@ -105,14 +134,16 @@ export type WorkFlowTotals = {
   closedRequests: number;
   cancelledRequests: number;
   openRequests: number;
-  /** ใบที่มีอัตราหาได้ / ยกเลิกในช่วง (รายการตอนกดกล่อง) */
+  /** ใบที่มีอัตราหาได้ (รวมคนแทน) / ยกเลิกในช่วง (รายการตอนกดกล่อง) · ใบที่มีคนแทน */
   filledFrom: number;
   cancelledFrom: number;
+  replacementFrom: number;
 };
 
 export const emptyWorkFlowTotals = (): WorkFlowTotals => ({
   carryIn: 0,
   newPositions: 0,
+  replacement: 0,
   filled: 0,
   cancelled: 0,
   remaining: 0,
@@ -123,11 +154,13 @@ export const emptyWorkFlowTotals = (): WorkFlowTotals => ({
   openRequests: 0,
   filledFrom: 0,
   cancelledFrom: 0,
+  replacementFrom: 0,
 });
 
 function addRow(t: WorkFlowTotals, r: WorkFlowRow): void {
   t.carryIn += r.carryIn;
   t.newPositions += r.newPositions;
+  t.replacement += r.replacement;
   t.filled += r.filled;
   t.cancelled += r.cancelled;
   t.remaining += r.remaining;
@@ -136,8 +169,9 @@ function addRow(t: WorkFlowTotals, r: WorkFlowRow): void {
   t.closedRequests += r.closed ? 1 : 0;
   t.cancelledRequests += r.cancelledReq ? 1 : 0;
   t.openRequests += r.open ? 1 : 0;
-  t.filledFrom += r.filled > 0 ? 1 : 0;
+  t.filledFrom += r.filled + r.replacement > 0 ? 1 : 0;
   t.cancelledFrom += r.cancelled > 0 ? 1 : 0;
+  t.replacementFrom += r.replacement > 0 ? 1 : 0;
 }
 
 /** ชุดหลัก = ทุกใบ (รวมล่วงหน้า) · ชุดล่วงหน้า = เฉพาะใบที่ `isAdvance` บอก */
@@ -169,7 +203,13 @@ export function workFlowDrillRecords(rows: readonly WorkFlowRow[], bucket: WorkF
   const out: ThroughputRecord[] = [];
   for (const r of rows) {
     const units =
-      bucket === 'total' ? r.carryIn + r.newPositions : bucket === 'filled' ? r.filled : bucket === 'cancelled' ? r.cancelled : r.remaining;
+      bucket === 'total'
+        ? r.carryIn + r.newPositions + r.replacement
+        : bucket === 'filled'
+          ? r.filled + r.replacement
+          : bucket === 'cancelled'
+            ? r.cancelled
+            : r.remaining;
     if (units <= 0) continue;
     out.push({
       requestNo: r.requestNo,
@@ -191,6 +231,12 @@ export function workFlowDrillRecords(rows: readonly WorkFlowRow[], bucket: WorkF
     });
   }
   return out;
+}
+
+/** ป้ายสถานะในรายการตอนกดกล่องปิดแล้ว — แยกให้เห็นว่าใครเป็นคนแทน · null = ใช้ป้ายเดิม */
+export function workFlowFilledLabel(r: Pick<WorkFlowRow, 'filled' | 'replacement'>): string | null {
+  if (r.replacement <= 0) return null;
+  return r.filled > 0 ? `ปิดแล้ว + คนแทน ${r.replacement}` : 'คนแทน';
 }
 
 /** ตัวกรอง BU / ใบ ชุดเดียวกับ throughput ของ Dashboard (`filterThroughputByDepartment` + คีย์ใบที่ผ่านตัวกรองอื่น) */

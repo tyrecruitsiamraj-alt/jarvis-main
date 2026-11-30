@@ -715,9 +715,9 @@ function buildWorkStatusKpis(
 const thn = (v: number) => v.toLocaleString('th-TH');
 /** ใบขอทั้งหมด − ปิดแล้ว − ยกเลิก = เหลือหา — บรรทัดเล็กของกล่องเหลือหา (ทั้งสองหน่วย) */
 function flowRemainLine(t: WorkFlowTotals): string {
-  const total = t.carryIn + t.newPositions;
+  const total = t.carryIn + t.newPositions + t.replacement;
   const totalReq = t.carryRequests + t.newRequests;
-  return `${thn(total)} − ${thn(t.filled)} − ${thn(t.cancelled)} = ${thn(t.remaining)} อัตรา · ${thn(totalReq)} − ${thn(t.closedRequests)} − ${thn(t.cancelledRequests)} = ${thn(t.openRequests)} ใบ`;
+  return `${thn(total)} − ${thn(t.filled + t.replacement)} − ${thn(t.cancelled)} = ${thn(t.remaining)} อัตรา · ${thn(totalReq)} − ${thn(t.closedRequests)} − ${thn(t.cancelledRequests)} = ${thn(t.openRequests)} ใบ`;
 }
 function withFlowRemainLines(rows: { main: DashboardKpi[]; advance: DashboardKpi[] }, flow: { main: WorkFlowTotals; advance: WorkFlowTotals }): void {
   if (rows.main[0]) rows.main[0] = { ...rows.main[0], description: flowRemainLine(flow.main) };
@@ -726,7 +726,8 @@ function withFlowRemainLines(rows: { main: DashboardKpi[]; advance: DashboardKpi
 
 /** แถวบนของสมการเดียว: ใบขอทั้งหมด (ยกมา + ขอใหม่) · ปิดแล้ว (หาได้แล้ว) · ยกเลิก — ชื่อกล่องเดิม (เจ้าของ "ไม่เปลี่ยนชื่อ") */
 function flowTopKpis(t: WorkFlowTotals, advance: boolean): DashboardKpi[] {
-  const total = t.carryIn + t.newPositions;
+  const total = t.carryIn + t.newPositions + t.replacement;
+  const found = t.filled + t.replacement;
   const totalReq = t.carryRequests + t.newRequests;
   const from = (n: number, req: number) => (n === req ? '' : ` จาก ${thn(n)} ใบ`);
   return [
@@ -736,16 +737,16 @@ function flowTopKpis(t: WorkFlowTotals, advance: boolean): DashboardKpi[] {
       value: total,
       secondaryCount: totalReq,
       secondaryLabel: 'ใบขอ',
-      description: `ยกมา ${thn(t.carryIn)} + ขอใหม่ ${thn(t.newPositions)} = ${thn(total)} อัตรา · ยกมา ${thn(t.carryRequests)} + ขอใหม่ ${thn(t.newRequests)} = ${thn(totalReq)} ใบ`,
+      description: `ยกมา ${thn(t.carryIn)} + ขอใหม่ ${thn(t.newPositions)} + ขอคนแทน ${thn(t.replacement)} = ${thn(total)} อัตรา · ยกมา ${thn(t.carryRequests)} + ขอใหม่ ${thn(t.newRequests)} = ${thn(totalReq)} ใบ`,
       trendPercent: null,
     },
     {
       id: workDoneBoxId('filled', advance),
       label: WORK_DONE_LABEL.filled,
-      value: t.filled,
+      value: found,
       secondaryCount: t.closedRequests,
       secondaryLabel: 'ใบขอ',
-      description: `ตามวันแจ้งเข้า · หาได้แล้ว ${thn(t.filled)} อัตรา${from(t.filledFrom, t.closedRequests)} · ปิดแล้ว ${thn(t.closedRequests)} ใบ`,
+      description: `ตามวันแจ้งเข้า · หาได้แล้ว ${thn(found)} อัตรา (คนแทน ${thn(t.replacement)})${from(t.filledFrom, t.closedRequests)} · ปิดแล้ว ${thn(t.closedRequests)} ใบ`,
       trendPercent: null,
     },
     {

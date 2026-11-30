@@ -30,7 +30,7 @@ import { isPrequestJob } from '@/lib/publicJobVisibility';
 import { LEAD_AMOUNT_LABEL, NO_STATUS_LABEL, buildCohortLeadPanel, buildStatusLeadPanel, filterLeadPanel } from '@/lib/dashboard/statusLeadPanel';
 import { WORK_STATUS_ADVANCE_ID, WORK_STATUS_DUE_ID, advanceStatusBoxId, isAdvanceStatusBoxId, jobInWorkStatusBox, parseWorkDoneBoxId, parseWorkTopTotalId } from '@/lib/dashboard/workStatusBox';
 import { buildWorkMonths, isAdvanceNotDueRecord } from '@/lib/dashboard/throughput';
-import { scopeWorkFlowRows, workFlowAdvanceOf, workFlowDrillRecords, WORK_FLOW_DRILL_RANGE, type WorkFlowRow } from '@/lib/dashboard/workFlow';
+import { scopeWorkFlowRows, workFlowAdvanceOf, workFlowDrillRecords, workFlowFilledLabel, WORK_FLOW_DRILL_RANGE, type WorkFlowRow } from '@/lib/dashboard/workFlow';
 import { toYmdBangkok } from '@/lib/dateTh';
 import {
   buildLeadKindBreakdown,
@@ -982,11 +982,19 @@ const SupervisorDashboard: React.FC = () => {
           cohortKind,
         );
       }
-      const panel = buildCohortLeadPanel(drill.rows, (row) => {
+      let panel = buildCohortLeadPanel(drill.rows, (row) => {
         const feedJob = (row.jobId ? jobById.get(row.jobId) : undefined) ?? jobById.get(row.requestNo);
         if (feedJob && !isPrequestJob(feedJob)) return { job: feedJob, inFeed: true };
         return { job: row.jobId ? ({ id: row.jobId, externalId: row.requestNo, source: 'siamraj' } as JobRequest) : null, inFeed: false };
       });
+      // คนแทน (30 พ.ย. 2569 ค่ำ "นับทุกคน รวมคนแทน") — แยกให้เห็นในคอลัมน์สถานะว่าใบไหนเป็นคนแทน
+      if (flowScope && done.kind === 'filled') {
+        const labelOf = new Map(flowScope.map((r) => [r.requestNo, workFlowFilledLabel(r)]));
+        panel = filterLeadPanel(
+          { ...panel, rows: panel.rows.map((row) => ({ ...row, status: labelOf.get(row.rawRequestNo) ?? row.status })) },
+          () => true,
+        );
+      }
       const note = drill.positionsWithoutRequestNo > 0 ? `ไม่มีเลขที่ใบ ${drill.positionsWithoutRequestNo.toLocaleString('th-TH')} อัตรา` : null;
       return { kpiId, label: done.advance ? `ล่วงหน้า · ${label}` : label, panel, amountLabel: LEAD_AMOUNT_LABEL[cohortKind], note };
     }

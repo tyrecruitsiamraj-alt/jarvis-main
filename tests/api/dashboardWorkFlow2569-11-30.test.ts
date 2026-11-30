@@ -13,6 +13,7 @@ import {
   sumWorkFlow,
   workFlowDrillRecords,
   workFlowRowsOf,
+  workFlowFilledLabel,
   WORK_FLOW_DRILL_RANGE,
   type WorkFlowRow,
 } from '@/lib/dashboard/workFlow';
@@ -62,17 +63,17 @@ const informs: PenaltyInform[] = [
 ];
 const meta = { departmentOf: (r: { bu: string | null }) => r.bu, leadKindOf: (r: { needYmd: string | null; keyYmd: string }) => (r.needYmd && r.needYmd > r.keyYmd && r.needYmd >= '2026-12-01' ? ('advance' as const) : ('urgent' as const)) };
 const flowOf = (range: { from: string; to: string }, inf = informsByInformDate(informs)): WorkFlowRow[] =>
-  workFlowRowsOf(buildPenaltyLedger(rows, inf, TODAY, { from: range.from, to: TODAY }).requests, range.from, range.to, meta);
+  workFlowRowsOf(buildPenaltyLedger(rows, inf, TODAY, { from: range.from, to: TODAY }).requests, range.from, range.to, meta, inf);
 const notAdvance = () => false;
 const eq = (t: ReturnType<typeof sumWorkFlow>['main']) => [
-  t.carryIn + t.newPositions - t.filled - t.cancelled === t.remaining,
+  t.carryIn + t.newPositions + t.replacement - (t.filled + t.replacement) - t.cancelled === t.remaining,
   t.carryRequests + t.newRequests - t.closedRequests - t.cancelledRequests === t.openRequests,
 ];
 
 describe('สมการเดียว ลงตัวทั้งอัตราและใบ', () => {
-  it('พ.ย.: ยกมา 3 + ขอใหม่ 8 − หาได้ 5 − ยกเลิก 1 = เหลือหา 5 อัตรา · ใบ 2 + 3 − 2 − 1 = 2', () => {
+  it('พ.ย.: ยกมา 3 + ขอใหม่ 8 + ขอคนแทน 1 − หาได้ 6 − ยกเลิก 1 = เหลือหา 5 อัตรา · ใบ 2 + 3 − 2 − 1 = 2', () => {
     const t = sumWorkFlow(flowOf(NOV), notAdvance).main;
-    expect([t.carryIn, t.newPositions, t.filled, t.cancelled, t.remaining]).toEqual([3, 8, 5, 1, 5]);
+    expect([t.carryIn, t.newPositions, t.replacement, t.filled + t.replacement, t.cancelled, t.remaining]).toEqual([3, 8, 1, 6, 1, 5]);
     expect([t.carryRequests, t.newRequests, t.closedRequests, t.cancelledRequests, t.openRequests]).toEqual([2, 3, 2, 1, 2]);
     expect(eq(t)).toEqual([true, true]);
   });
@@ -82,8 +83,21 @@ describe('สมการเดียว ลงตัวทั้งอัตร
     expect(sumWorkFlow(flowOf(NOV, informs), notAdvance).main.filled).toBe(4);
   });
 
-  it('ใบที่ ERP ปิดก่อนช่วงแล้วมีคนแทนแจ้งเข้าในช่วง ไม่นับเป็นปิดแล้วของช่วงนี้', () => {
-    expect(flowOf(NOV).some((r) => r.requestNo === 'OPL6907119')).toBe(false);
+  it('คนแทน: ใบที่ ERP ปิดก่อนช่วงแล้วมีคนแจ้งเข้าในช่วง = ขอคนแทน + หาได้แล้ว · ไม่นับเป็นใบปิดซ้ำ (เจ้าของ "นับทุกคน รวมคนแทน")', () => {
+    const r = flowOf(NOV).find((x) => x.requestNo === 'OPL6907119');
+    expect(r && [r.replacement, r.filled, r.closed, r.carry, r.isNew, r.open]).toEqual([1, 0, false, false, false, false]);
+    expect(workFlowFilledLabel(r!)).toBe('คนแทน');
+    expect(workFlowFilledLabel({ filled: 2, replacement: 1 })).toBe('ปิดแล้ว + คนแทน 1');
+    expect(workFlowFilledLabel({ filled: 2, replacement: 0 })).toBeNull();
+    // ต.ค. ไม่มีคนแทน (แจ้งเข้า 13 พ.ย.)
+    expect(flowOf(OCT).some((x) => x.requestNo === 'OPL6907119')).toBe(false);
+  });
+
+  it('แจ้งเข้าเกินจำนวนที่ขอในใบที่ยังเปิด = คนแทน (ทุกคนที่แจ้งเข้านับครบ)', () => {
+    const extra: PenaltyInform[] = [...informs, { requestNo: 'OPL6911005', startYmd: '2026-11-20', recordYmd: '2026-11-18', informYmd: '2026-11-18', qty: 1 }];
+    const t = sumWorkFlow(flowOf(NOV, informsByInformDate(extra)), notAdvance).main;
+    expect([t.replacement, t.filled + t.replacement]).toEqual([2, 7]);
+    expect(eq(t)).toEqual([true, true]);
   });
 
   it('เหลือหาปลาย ต.ค. = ยกมาของ พ.ย. (ทั้งสองหน่วย) · ทุกช่วงลงตัว รวมวันเดียว', () => {
@@ -107,7 +121,7 @@ describe('สมการเดียว ลงตัวทั้งอัตร
     const t = sumWorkFlow(all, notAdvance).main;
     const drill = (b: 'filled' | 'cancelled' | 'remaining', k: 'closed' | 'cancelled' | 'remaining') =>
       buildCohortDrillDown(workFlowDrillRecords(all, b), WORK_FLOW_DRILL_RANGE.from, WORK_FLOW_DRILL_RANGE.to, k);
-    expect([drill('filled', 'closed').positions, drill('filled', 'closed').requestCount]).toEqual([t.filled, t.filledFrom]);
+    expect([drill('filled', 'closed').positions, drill('filled', 'closed').requestCount]).toEqual([t.filled + t.replacement, t.filledFrom]);
     expect([drill('cancelled', 'cancelled').positions, drill('cancelled', 'cancelled').requestCount]).toEqual([t.cancelled, t.cancelledFrom]);
     expect([drill('remaining', 'remaining').positions, drill('remaining', 'remaining').requestCount]).toEqual([t.remaining, t.openRequests]);
   });
@@ -129,8 +143,8 @@ describe('กล่องบน Dashboard (ชื่อเดิม · ค่า
 
   it('ใบขอทั้งหมด = ยกมา + ขอใหม่ · ปิดแล้ว = หาได้แล้ว · ยกเลิก · เหลือหา — ชื่อกล่องเดิม', () => {
     expect(top.map((k) => [k.label, k.value, k.secondaryCount])).toEqual([
-      ['ใบขอทั้งหมด', 11, 5],
-      ['ปิดแล้ว', 5, 2],
+      ['ใบขอทั้งหมด', 12, 5],
+      ['ปิดแล้ว', 6, 2],
       ['ยกเลิก', 1, 1],
     ]);
     expect([remain?.value, remain?.secondaryCount]).toEqual([5, 2]);
@@ -139,10 +153,10 @@ describe('กล่องบน Dashboard (ชื่อเดิม · ค่า
   });
 
   it('บรรทัดเล็กใต้เลขบอกสมการทั้งสองหน่วย', () => {
-    expect(top[0].description).toBe('ยกมา 3 + ขอใหม่ 8 = 11 อัตรา · ยกมา 2 + ขอใหม่ 3 = 5 ใบ');
-    expect(top[1].description).toBe('ตามวันแจ้งเข้า · หาได้แล้ว 5 อัตรา จาก 3 ใบ · ปิดแล้ว 2 ใบ');
+    expect(top[0].description).toBe('ยกมา 3 + ขอใหม่ 8 + ขอคนแทน 1 = 12 อัตรา · ยกมา 2 + ขอใหม่ 3 = 5 ใบ');
+    expect(top[1].description).toBe('ตามวันแจ้งเข้า · หาได้แล้ว 6 อัตรา (คนแทน 1) จาก 4 ใบ · ปิดแล้ว 2 ใบ');
     expect(top[2].description).toBe('ตามวันที่ยกเลิก · 1 อัตรา · 1 ใบ');
-    expect(remain?.description).toBe('11 − 5 − 1 = 5 อัตรา · 5 − 2 − 1 = 2 ใบ');
+    expect(remain?.description).toBe('12 − 6 − 1 = 5 อัตรา · 5 − 2 − 1 = 2 ใบ');
   });
 
   it('แถวล่วงหน้าลงตัวในตัวเอง · เหลือหาล่วงหน้า = กล่องสถานะแถวล่วงหน้า', () => {
@@ -150,6 +164,7 @@ describe('กล่องบน Dashboard (ชื่อเดิม · ค่า
     const advRemain = data.workStatusAdvanceKpis?.[0];
     expect([advRemain?.value, advRemain?.secondaryCount]).toEqual([4, 1]);
     expect(advRemain?.description).toBe('4 − 0 − 0 = 4 อัตรา · 1 − 0 − 0 = 1 ใบ');
+    expect(adv[0].description).toBe('ยกมา 0 + ขอใหม่ 4 + ขอคนแทน 0 = 4 อัตรา · ยกมา 0 + ขอใหม่ 1 = 1 ใบ');
   });
 
   it('กล่องสถานะ (ถึงวันแล้ว) แยกจากชุดเดียวกับเหลือหา', () => {
@@ -165,6 +180,7 @@ describe('ต่อสายครบ + ทางถอย', () => {
     expect(lib).toContain('loadPenaltyLedgerRaw(options.departmentScope)');
     expect(lib).toContain('withCancelReasonTags(raw.rows)');
     expect(lib).toContain('informsByInformDate(raw.informs)');
+    expect(lib).toContain('}, informs);');
     expect(read('api/_lib/siamrajPenaltyLedgerSql.ts')).toContain('IH.inform_date, 120) AS inform_ymd');
   });
   it('หน้า Dashboard: ค่าเริ่ม = สมการเดียว · ?done=event = ปิดแล้วตามวันเหตุการณ์ · ?done=cohort = แบบเดิม', () => {
@@ -172,6 +188,7 @@ describe('ต่อสายครบ + ทางถอย', () => {
     expect(page).toContain("const flowOn = !doneByCohort && doneParam !== 'event';");
     expect(page).toContain('workFlow: flowScope,');
     expect(page).toContain("workFlowDrillRecords(flowScope, 'remaining')");
+    expect(page).toContain('labelOf.get(row.rawRequestNo) ?? row.status');
     expect(read('src/components/dashboard/analytics/DashboardShell.tsx')).toContain('{remain.description}');
   });
 });

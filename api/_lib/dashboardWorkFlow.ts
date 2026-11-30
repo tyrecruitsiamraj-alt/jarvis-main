@@ -19,12 +19,13 @@ export async function listDashboardWorkFlow(options: { from: string; to: string;
   const raw = await loadPenaltyLedgerRaw(options.departmentScope);
   const [tagged, overrides] = await Promise.all([withCancelReasonTags(raw.rows), getLeadRulesOverrideMap()]);
   const to = options.to > today ? today : options.to;
-  const { requests } = buildPenaltyLedger(tagged, informsByInformDate(raw.informs), today, { from: options.from, to });
+  const informs = informsByInformDate(raw.informs);
+  const { requests } = buildPenaltyLedger(tagged, informs, today, { from: options.from, to });
   const rows = workFlowRowsOf(requests, options.from, options.to, {
     departmentOf: (r) => normalizeTrendBu(r.bu),
     leadKindOf: (r) => (r.needYmd ? requestLeadKindFromYmd(r.keyYmd, r.needYmd, resolveRequestLeadRules(overrides.get(r.requestNo.trim()))) : null),
     displayOf: (r) =>
       r.prequest ? r.requestNo.trim() : normalizeSiamrajRequestNoForDisplay(r.requestNo.trim(), { siteCode: r.site, departmentCode: normalizeTrendBu(r.bu) }),
-  });
+  }, informs);
   return { rows };
 }
