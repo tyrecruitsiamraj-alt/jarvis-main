@@ -37,6 +37,11 @@ describe('ลักษณะงานย่อย: ERP ช่อง 2 ว่า�
     expect(extractJobSubtypeKey(job('ประชาสัมพันธ์', 'ไม่ระบุ'))).toBe('ประชาสัมพันธ์');
     expect(extractJobSubtypeKey(job('คนสวน', ''))).toBe('คนสวน');
   });
+  it('ใบขับรถ LBD ที่ไม่ระบุชนิดรถ = คง "ไม่ระบุ" (ทีมต้องถามชนิดรถ) · ธุรการ/ผู้ประสานงาน LBD ใช้ลักษณะงาน', () => {
+    expect(extractJobSubtypeKey(job('ขับรถ', 'ไม่ระบุ'))).toBe(JOB_SUBTYPE_UNSET);
+    expect(extractJobSubtypeKey(job('พนักงานขับรถ แรงงานสำรอง', 'ไม่ระบุ'))).toBe(JOB_SUBTYPE_UNSET);
+    expect(extractJobSubtypeKey(job('ธุรการ', 'ไม่ระบุ'))).toBe('ธุรการ');
+  });
   it('ไม่มีทั้งสองช่อง = ไม่ระบุ', () => {
     expect(extractJobSubtypeKey(job(undefined, 'ไม่ระบุ'))).toBe(JOB_SUBTYPE_UNSET);
     expect(extractJobSubtypeLabel(job('', '') as JobRequest)).toBe('ไม่ระบุ');
