@@ -75,7 +75,9 @@ describe('ล็อกเก็บไปโทร + ผลโทร (27 พ.ย.
   });
   it('อ่านล็อกจากฐาน + หน้าจอกรองคนที่เพิ่งกดเก็บทันที', () => {
     const src = read27('api/_lib/boardAvailability.ts', 'utf8');
-    expect(src).toContain("result_outcome in ('declined', 'no_answer', 'wrong_person')");
+    // 30 พ.ย. 2569: อ่านผลทุกแบบ (คน + AI) แล้วตัดสินที่ buildBoardContactBlocks ที่เดียว
+    expect(src).toContain('or result_outcome is not null');
+    expect(src).toContain('buildBoardContactBlocks(events');
     expect(read27('src/pages/matching/MatchingPage.tsx', 'utf8')).toContain('.filter((r) => !r.heldBy)');
   });
 });
