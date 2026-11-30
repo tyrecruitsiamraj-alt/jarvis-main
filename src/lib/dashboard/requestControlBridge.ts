@@ -157,7 +157,7 @@ export function stateToRequestControlRecord(state: RequestComputedState): Reques
 
 export function resolutionStatusLabel(status: RequestResolutionStatus): string {
   if (status === 'fully_fulfilled' || status === 'cancelled_full' || status === 'partially_fulfilled_cancelled_remaining') {
-    return status === 'fully_fulfilled' ? 'ปิดครบใบขอ' : RESOLUTION_STATUS_LABELS[status];
+    return status === 'fully_fulfilled' ? 'ปิดแล้ว' : RESOLUTION_STATUS_LABELS[status];
   }
   if (stateIsResolved(status)) return 'จบงานแล้ว';
   return RESOLUTION_STATUS_LABELS[status];

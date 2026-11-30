@@ -238,7 +238,7 @@ export function buildFullyClosedCohortSummary(
     },
     {
       id: 'total_fully_closed_this_period' as const,
-      label: 'รวมปิดครบใบขอเดือนนี้',
+      label: 'รวมปิดแล้วเดือนนี้',
       requestCount: closedInPeriod.length,
       positionCount: sumPositions(closedInPeriod, (r) => r.requestPositions),
     },
@@ -399,7 +399,7 @@ export function buildLifecycleInsights(
   }
 
   if (totals.filled > 0 && totals.fullyClosed < totals.filled) {
-    insights.push('หาได้แล้วเยอะ แต่ปิดครบใบขอยังน้อย — มีงานหาได้บางส่วนค้าง');
+    insights.push('หาได้แล้วเยอะ แต่ใบที่ปิดแล้วยังน้อย — มีงานหาได้บางส่วนค้าง');
   }
 
   if (totals.filled > totals.requested && totals.requested > 0) {
@@ -476,7 +476,7 @@ export function buildExecutiveInsights(
 
   if (summary.filledPositionsThisPeriod > 0) {
     sentences.push(
-      `ทีมหาได้แล้ว ${summary.filledPositionsThisPeriod.toLocaleString('th-TH')} อัตรา แต่ปิดครบใบขอได้เพียง ${summary.fullyClosedRequestsThisPeriod.toLocaleString('th-TH')} ใบ`,
+      `ทีมหาได้แล้ว ${summary.filledPositionsThisPeriod.toLocaleString('th-TH')} อัตรา แต่ปิดแล้วได้เพียง ${summary.fullyClosedRequestsThisPeriod.toLocaleString('th-TH')} ใบ`,
     );
   }
 
@@ -486,7 +486,7 @@ export function buildExecutiveInsights(
   }
 
   if (summary.fillRatePercent > 40 && summary.fullClosureRatePercent < 30) {
-    sentences.push('หาได้แล้วเยอะ แต่ปิดครบใบขอยังน้อย — มีงานหาได้บางส่วนค้าง');
+    sentences.push('หาได้แล้วเยอะ แต่ใบที่ปิดแล้วยังน้อย — มีงานหาได้บางส่วนค้าง');
   }
 
   if (summary.netBacklogChange > 0 && summary.filledPositionsThisPeriod > summary.newRequestPositions) {

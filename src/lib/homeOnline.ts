@@ -19,7 +19,7 @@ export type OnlineRequestState = 'open' | 'fullyClosed' | 'cancelledAll' | 'part
 
 export const ONLINE_REQUEST_STATES: ReadonlyArray<{ key: OnlineRequestState; label: string }> = [
   { key: 'open', label: 'เปิดอยู่' },
-  { key: 'fullyClosed', label: 'ปิดครบใบขอ' },
+  { key: 'fullyClosed', label: 'ปิดแล้ว' },
   { key: 'cancelledAll', label: 'ยกเลิกทั้งใบ' },
   { key: 'partialCancelled', label: 'หาได้บางส่วน ที่เหลือยกเลิก' },
 ];

@@ -458,7 +458,7 @@ function RequestsByBu({
   );
 }
 
-const STATE_LABEL: Record<string, string> = { open: 'ยังเปิด', filled: 'ปิดครบใบขอ', cancelled: 'ยกเลิกใบขอ' };
+const STATE_LABEL: Record<string, string> = { open: 'ยังเปิด', filled: 'ปิดแล้ว', cancelled: 'ยกเลิกใบขอ' };
 
 /** ใบขอทีละ 10 — รายละเอียดแบบหน้าใบขอ: ค้างกี่วัน · หน่วยงาน · ตำแหน่ง · พื้นที่ · ผู้รับผิดชอบ · ประกาศ · คนสมัคร · อัตรา · ทางไปหน้าใบขอจริง */
 function RequestList({ rows, page, onPage, onPublish }: { rows: readonly StuckRequest[]; page: number; onPage?: (p: number) => void; onPublish?: (jobId: string) => void }) {

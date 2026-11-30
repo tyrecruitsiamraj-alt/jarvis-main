@@ -228,7 +228,7 @@ export function resolveResolutionStatus(
 export const RESOLUTION_STATUS_LABELS: Record<RequestResolutionStatus, string> = {
   open: 'รอดำเนินการ',
   partial: 'หาได้บางส่วน',
-  fully_fulfilled: 'ปิดครบใบขอ',
+  fully_fulfilled: 'ปิดแล้ว',
   cancelled_full: 'ยกเลิกทั้งใบ',
   partially_fulfilled_cancelled_remaining: 'หาได้บางส่วน + ยกเลิกส่วนที่เหลือ',
   resolved_other: 'จบงานแล้ว',

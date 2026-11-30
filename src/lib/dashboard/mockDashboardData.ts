@@ -117,7 +117,7 @@ export const MOCK_DASHBOARD_DATA: DashboardData = {
     sentences: [
       'งานค้างเพิ่มขึ้น 1 อัตรา เทียบต้นงวด',
       'ใบขอลาออกคิดเป็น 34.6% ของความต้องการรวมเดือนนี้',
-      'ทีมหาได้แล้ว 24 อัตรา แต่ปิดครบใบขอได้เพียง 9 ใบ',
+      'ทีมหาได้แล้ว 24 อัตรา แต่ปิดแล้วเพียง 9 ใบ',
       'การหางานค้างเก่าช่วย 25% ของการหาได้ในงวดนี้',
       'หน่วยงานที่เกิน SLA มากที่สุด: ศูนย์การค้าเซ็นทรัล (2 ใบ)',
     ],
@@ -133,7 +133,7 @@ export const MOCK_DASHBOARD_DATA: DashboardData = {
   fulfillmentBreakdown: { filledSamePeriod: 18, filledBacklog: 6, fullyClosedSamePeriod: 6, fullyClosedBacklog: 3 },
   closedBreakdown: { samePeriod: 18, backlog: 6 },
   slaSummary: { onTrack: 12, atRisk: 4, breached: 3, closedOnTime: 7, closedLate: 2, breachRatePercent: 20 },
-  lifecycleInsights: ['% ลาออกต่อใบขอรวม 34.6%', 'ปิดได้เยอะ แต่ปิดครบใบขอยังน้อย — มี Partial ค้าง'],
+  lifecycleInsights: ['% ลาออกต่อใบขอรวม 34.6%', 'ปิดได้เยอะ แต่ใบที่ปิดแล้วยังน้อย — มี Partial ค้าง'],
   lifecycleBoard: {
     rows: [
       {

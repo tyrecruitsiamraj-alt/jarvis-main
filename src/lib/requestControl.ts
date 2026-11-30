@@ -150,7 +150,7 @@ export function resolveRequestControlStatus(b: PositionBreakdown): RequestContro
 }
 
 export const REQUEST_CONTROL_STATUS_LABELS: Record<RequestControlStatus, string> = {
-  fully_closed: 'ปิดครบใบขอ',
+  fully_closed: 'ปิดแล้ว',
   partial: 'Partial Closed / ยังไม่จบ',
   cancelled_full: 'ยกเลิกทั้งใบ',
   partially_filled_cancelled_remaining: 'ปิดบางส่วน + ยกเลิกส่วนที่เหลือ',
