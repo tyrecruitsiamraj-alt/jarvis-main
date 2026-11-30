@@ -47,7 +47,11 @@ export type ApplyExtraAnswers = {
   salaryMin?: number;
   salaryMax?: number;
   position?: string;
+  /** คำตอบฟอร์มกล่อง (203 · `boxForm.ts`) */
+  box?: import('./boxForm').BoxAnswer[];
 };
+
+import { boxAnswerLines } from './boxForm';
 
 const FIELD_KEYS = new Set<string>(APPLY_FORM_FIELDS.map((f) => f.key));
 const MAX_TEXT = 120;
@@ -118,7 +122,7 @@ const money = (n: number) => n.toLocaleString('th-TH');
 /** บรรทัดที่ขึ้นในป๊อปผู้สมัคร (ป้าย = คำเดียวกับหน้าสมัคร) — ช่องที่ไม่ได้กรอกไม่ขึ้น */
 export function applyExtraLines(ans: ApplyExtraAnswers | null | undefined): Array<{ label: string; value: string }> {
   if (!ans) return [];
-  const lines: Array<{ label: string; value: string }> = [];
+  const lines: Array<{ label: string; value: string }> = [...boxAnswerLines(ans.box)];
   if (ans.university) lines.push({ label: 'มหาวิทยาลัย', value: ans.university });
   if (ans.faculty) lines.push({ label: 'คณะ', value: ans.faculty });
   if (ans.major) lines.push({ label: 'สาขา', value: ans.major });

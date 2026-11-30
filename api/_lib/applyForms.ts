@@ -14,6 +14,8 @@ import {
 
 const FORMS = tableInAppSchema('apply_forms');
 const POSTINGS = tableInAppSchema('recruit_postings');
+/** กล่องลอย — ตั้ง "ให้ AI โทร" ที่กล่อง (203 · 30 พ.ย. 2569) */
+const KINDS = tableInAppSchema('recruit_posting_kinds');
 
 type Row = {
   id: number;
@@ -178,7 +180,8 @@ export async function applyFieldsOfPosting(postingId: string | null | undefined)
  * (เจ้าของ 30 พ.ย. 2569 "ฟอร์มนี้ไม่ต้องส่ง Ai" · เทสจริงพบตัวส่งซ้ำ/บททักทายของใบไม่ผูกใบขอยังโทร)
  */
 export const notNoAiFormSql = (a = 'a') =>
-  `not exists (select 1 from ${POSTINGS} nf_p join ${FORMS} nf_f on nf_f.id = nf_p.apply_form_id where nf_p.id = ${a}.posting_id and nf_f.no_ai_call)`;
+  `not exists (select 1 from ${POSTINGS} nf_p join ${FORMS} nf_f on nf_f.id = nf_p.apply_form_id where nf_p.id = ${a}.posting_id and nf_f.no_ai_call)
+   and not exists (select 1 from ${POSTINGS} nk_p join ${KINDS} nk_k on nk_k.code = nk_p.standalone_kind where nk_p.id = ${a}.posting_id and nk_p.job_id is null and nk_k.no_ai_call)`;
 
 /**
  * ฟอร์มของประกาศตั้ง "ไม่ส่ง AI โทร" ไหม (migration 202 · เจ้าของ 30 พ.ย. 2569)

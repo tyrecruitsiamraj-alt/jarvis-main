@@ -7,18 +7,29 @@ import { randomBytes } from 'node:crypto';
 import { dbQuery, isPgUndefinedTable } from './postgres.js';
 import { tableInAppSchema } from './schema.js';
 import { STANDALONE_POSTING_KINDS, type RecruitPostingKind } from '../../src/lib/recruitPostings.js';
+import { cleanBoxQuestions, type BoxQuestion } from '../../src/lib/boxForm.js';
 
 const kindsTable = tableInAppSchema('recruit_posting_kinds');
+/** ยังไม่รัน migration (ไม่มีตาราง/คอลัมน์) */
+const isUndefinedTableOrColumn = (e: unknown): boolean => {
+  const code = typeof e === 'object' && e !== null && 'code' in e ? (e as { code: string }).code : '';
+  return code === '42P01' || code === '42703';
+};
 const MAX_LABEL = 80;
 
-type KindRow = { code: string; label: string; sort_order: number; is_active: boolean };
+type KindRow = { code: string; label: string; sort_order: number; is_active: boolean; form_questions?: unknown; no_ai_call?: boolean | null };
 
 const map = (r: KindRow): RecruitPostingKind => ({
   code: r.code,
   label: r.label,
   sortOrder: Number(r.sort_order) || 0,
   isActive: !!r.is_active,
+  questions: cleanBoxQuestions(r.form_questions),
+  noAiCall: r.no_ai_call === true,
 });
+/** คอลัมน์ฟอร์มกล่อง (203) — ยังไม่รัน = อ่านแบบเดิม */
+const COLS = 'code, label, sort_order, is_active, form_questions, no_ai_call';
+const COLS_OLD = 'code, label, sort_order, is_active';
 
 const FALLBACK: RecruitPostingKind[] = STANDALONE_POSTING_KINDS.map((k, i) => ({
   code: k.code,
@@ -35,14 +46,34 @@ function cleanLabel(v: unknown): string {
 
 export async function listRecruitPostingKinds(opts: { includeInactive?: boolean } = {}): Promise<RecruitPostingKind[]> {
   try {
-    const { rows } = await dbQuery<KindRow>(
-      `select code, label, sort_order, is_active from ${kindsTable}
+    const sql = (cols: string) => `select ${cols} from ${kindsTable}
         ${opts.includeInactive ? '' : 'where is_active = true'}
-        order by sort_order, created_at`,
-    );
+        order by sort_order, created_at`;
+    const { rows } = await dbQuery<KindRow>(sql(COLS)).catch((e: unknown) => {
+      if (isUndefinedTableOrColumn(e) && !isPgUndefinedTable(e)) return dbQuery<KindRow>(sql(COLS_OLD));
+      throw e;
+    });
     return rows.map(map);
   } catch (e) {
     if (isPgUndefinedTable(e)) return FALLBACK;
+    throw e;
+  }
+}
+
+/** ฟอร์มของกล่องที่ประกาศนี้อยู่ (ประกาศลอยเท่านั้น) · ไม่มีกล่อง/อ่านไม่ได้ = null (ฟอร์มมาตรฐาน · ส่ง AI ตามเดิม) */
+export async function boxFormOfPosting(postingId: string | null | undefined): Promise<{ questions: BoxQuestion[]; noAiCall: boolean } | null> {
+  if (!postingId) return null;
+  try {
+    const { rows } = await dbQuery<{ form_questions: unknown; no_ai_call: boolean | null }>(
+      `select k.form_questions, k.no_ai_call from ${tableInAppSchema('recruit_postings')} p
+         join ${kindsTable} k on k.code = p.standalone_kind
+        where p.id = $1 and p.job_id is null`,
+      [postingId],
+    );
+    if (!rows[0]) return null;
+    return { questions: cleanBoxQuestions(rows[0].form_questions), noAiCall: rows[0].no_ai_call === true };
+  } catch (e) {
+    if (isUndefinedTableOrColumn(e)) return null;
     throw e;
   }
 }
@@ -62,7 +93,7 @@ export async function createRecruitPostingKind(input: { label: unknown }, actor:
   const sort = existing.reduce((m, k) => Math.max(m, k.sortOrder), 0) + 10;
   const { rows } = await dbQuery<KindRow>(
     `insert into ${kindsTable} (code, label, sort_order, updated_by_name) values ($1, $2, $3, $4)
-     returning code, label, sort_order, is_active`,
+     returning ${COLS_OLD}`,
     [code, label, sort, actor],
   );
   return map(rows[0]);
@@ -70,7 +101,7 @@ export async function createRecruitPostingKind(input: { label: unknown }, actor:
 
 export async function updateRecruitPostingKind(
   code: string,
-  patch: { label?: unknown; isActive?: unknown },
+  patch: { label?: unknown; isActive?: unknown; questions?: unknown; noAiCall?: unknown },
   actor: string | null,
 ): Promise<RecruitPostingKind | null> {
   const sets: string[] = [];
@@ -86,11 +117,20 @@ export async function updateRecruitPostingKind(
     params.push(patch.isActive);
     sets.push(`is_active = $${params.length}`);
   }
+  // ฟอร์มของกล่อง (203 · 30 พ.ย. 2569) — ส่งมาทั้งชุด แทนที่ทั้งชุด
+  if (patch.questions !== undefined) {
+    params.push(JSON.stringify(cleanBoxQuestions(patch.questions)));
+    sets.push(`form_questions = $${params.length}::jsonb`);
+  }
+  if (typeof patch.noAiCall === 'boolean') {
+    params.push(patch.noAiCall);
+    sets.push(`no_ai_call = $${params.length}`);
+  }
   if (sets.length === 0) throw new Error('ไม่มีอะไรให้แก้');
   params.push(actor);
   const { rows } = await dbQuery<KindRow>(
     `update ${kindsTable} set ${sets.join(', ')}, updated_at = now(), updated_by_name = $${params.length}
-      where code = $1 returning code, label, sort_order, is_active`,
+      where code = $1 returning ${patch.questions !== undefined || patch.noAiCall !== undefined ? COLS : COLS_OLD}`,
     params,
   );
   return rows[0] ? map(rows[0]) : null;

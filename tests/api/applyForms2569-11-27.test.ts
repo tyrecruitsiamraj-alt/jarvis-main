@@ -58,11 +58,12 @@ describe('แบบฟอร์มใบสมัคร (27 พ.ย. 2569)', () 
   });
 
   it('สายไฟครบ: Gen link ส่ง applyFormId · server ตรวจ BU · หน้าสมัครส่ง extra · ตัวรับกรองด้วยช่องของลิงก์', () => {
-    expect(readFileSync('src/components/jobs/GenApplyLinkDialog.tsx', 'utf8')).toContain('applyFormId:');
+    // 30 พ.ย. 2569 ถอดตัวเลือกฟอร์มจาก Gen link (ตั้งฟอร์มที่กล่องแทน) · ประกาศเก่าที่มีฟอร์มยังอ่านช่องเสริมได้
+    expect(readFileSync('src/components/jobs/GenApplyLinkDialog.tsx', 'utf8')).not.toContain('applyFormId:');
     expect(readFileSync('api/_handlers/recruit-postings.ts', 'utf8')).toContain('resolveApplyFormForBu(body.applyFormId');
     expect(readFileSync('api/_handlers/public/apply-link.ts', 'utf8')).toContain('const applyFields = await applyFieldsOfPosting(posting.id)');
     expect(readFileSync('src/components/jobs/PublicApplyDialog.tsx', 'utf8')).toContain('{ extra }');
-    expect(readFileSync('api/_handlers/public/apply.ts', 'utf8')).toContain('sanitizeApplyExtra(rawBody.extra, await applyFieldsOfPosting(v.postingId))');
+    expect(readFileSync('api/_handlers/public/apply.ts', 'utf8')).toContain('sanitizeApplyExtra(rawBody?.extra, await applyFieldsOfPosting(v.postingId))');
     expect(readFileSync('api/_handlers/registry.ts', 'utf8')).toContain("'/api/apply-forms': applyFormsHandler");
   });
 });

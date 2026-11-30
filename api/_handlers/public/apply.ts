@@ -18,6 +18,8 @@ import { recordApplicationConsent } from '../../_lib/applicationConsent.js';
 import { appBaseUrlOfRequest, getLineBotConfig, notifyLineBotApplicationCreated, verifyLineUser } from '../../_lib/lineBotSoWork.js';
 import { applyFieldsOfPosting, noAiCallOfPosting } from '../../_lib/applyForms.js';
 import { sanitizeApplyExtra } from '../../../src/lib/applyForms.js';
+import { boxFormOfPosting } from '../../_lib/recruitPostingKinds.js';
+import { sanitizeBoxAnswers, type BoxAnswer } from '../../../src/lib/boxForm.js';
 
 /** คอลัมน์ที่ยังไม่ถูก migrate — pg ตอบ 42703 */
 function isUndefinedColumn(e: unknown): boolean {
@@ -149,6 +151,18 @@ export default async function handler(req: ApiReq, res: ApiRes) {
       }
     }
 
+    /**
+     * ฟอร์มของกล่อง แบบ Google Form (203 · เจ้าของ 30 พ.ย. 2569) — ข้อบังคับที่ไม่ตอบ = ไม่รับใบ (หน้าเว็บกันไว้แล้ว นี่กันยิงตรง)
+     * อ่านฟอร์มไม่ได้ = รับใบตามเดิม ไม่เก็บคำตอบ (ห้ามทำใบสมัครล่มเพราะข้อมูลเสริม)
+     */
+    const box = await boxFormOfPosting(v.postingId).catch(() => null);
+    let boxAnswers: BoxAnswer[] = [];
+    if (box && box.questions.length > 0) {
+      const r = sanitizeBoxAnswers(rawBody?.box, box.questions, !!v.document, v.document?.filename ?? null);
+      if (r.missing.length) return sendError(res, 400, 'Bad request', `กรุณาตอบ: ${r.missing.join(', ')}`);
+      boxAnswers = r.answers;
+    }
+
     // เก็บไฟล์แนบแบบเข้ารหัส (24 พ.ย. 2569) — ถอดที่ `job-application-document` ตอนเจ้าหน้าที่เปิดดู
     const docBytes = v.document ? encryptAttachment(Buffer.from(v.document.base64, 'base64')) : null;
     // จำแผนกเจ้าของงานไว้กับใบ — ใบขอปิดแล้วรายชื่อต้องยังอยู่ในคลังกลาง (migration 082)
@@ -241,9 +255,11 @@ export default async function handler(req: ApiReq, res: ApiRes) {
     logPublicApply(req, 'public_application.submit', id, v);
     // ช่องเสริมของฟอร์ม (27 พ.ย. 2569 · `applyForms.ts`) — เก็บเฉพาะช่องที่ฟอร์มของลิงก์มีจริง
     // ทำหลังใบบันทึกแล้ว · พลาด = จด log ใบสมัครต้องไม่ล้ม
-    if (v.postingId && rawBody?.extra != null) {
+    if (v.postingId && (rawBody?.extra != null || boxAnswers.length > 0)) {
       try {
-        const extra = sanitizeApplyExtra(rawBody.extra, await applyFieldsOfPosting(v.postingId));
+        // กล่องที่ตั้งคำถามเอง (203) ใช้คำถามของกล่อง ไม่ใช้ช่องเสริมของฟอร์มเดิม
+        const old = boxAnswers.length > 0 ? null : sanitizeApplyExtra(rawBody?.extra, await applyFieldsOfPosting(v.postingId));
+        const extra = boxAnswers.length > 0 ? { box: boxAnswers } : old;
         if (extra) await dbQuery(`update ${tbl} set extra_answers = $2::jsonb where id = $1`, [id, JSON.stringify(extra)]);
       } catch (e) {
         logWarn('public_apply.extra_failed', { applicationId: id, message: e instanceof Error ? e.message : String(e) });
@@ -290,7 +306,7 @@ export default async function handler(req: ApiReq, res: ApiRes) {
         // ซ้ำกับ iRecruit ภายใน 14 วัน = ไม่ส่งเอง ติดป้าย "ซ้ำ iRecruit" ให้คนเลือก (143 · เจ้าของ 12 ต.ค. 2569)
         // อ่าน iRecruit ไม่ได้ = ส่งตามเดิม (เพดาน 3 วิ — ผู้สมัครรอหน้าเว็บอยู่)
         // ฟอร์มของลิงก์ตั้ง "ไม่ส่ง AI โทร" (202 · เจ้าของ 30 พ.ย. 2569 "ฟอร์มนี้ไม่ต้องส่ง Ai") = ไม่เข้าคิว ใบยังอยู่ให้คนโทรเอง
-        const noAi = await noAiCallOfPosting(v.postingId);
+        const noAi = box?.noAiCall === true || (await noAiCallOfPosting(v.postingId));
         if (noAi) logPublicApply(req, 'public_application.no_ai_form', id, v, { posting_id: v.postingId ?? null });
         const { dups } = v.jobId && !noAi ? await splitIrecruitDuplicates([{ id, phone: v.phone, created_at: new Date() }]) : { dups: [] };
         if (v.jobId && !noAi && dups.length === 0) {

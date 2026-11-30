@@ -253,6 +253,8 @@ export type PublicPostingInfo = {
   attachDocuments?: boolean;
   /** ช่องเสริมของฟอร์มที่เลือกตอน Gen link (27 พ.ย. 2569) · [] = ฟอร์มมาตรฐาน */
   applyFields?: import('./applyForms').ApplyFormField[];
+  /** คำถามของกล่อง แบบ Google Form (203 · 30 พ.ย. 2569) */
+  boxQuestions?: import('./boxForm').BoxQuestion[];
   /** ใบงานรูปเดียวกับการ์ดหน้า /apply (6 ต.ค. 2569) · null = ใบไม่ผ่านด่าน/ไม่มีใบ ⇒ ใช้การ์ดประกาศ */
   job?: JobRequest | null;
 };

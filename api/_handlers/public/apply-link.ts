@@ -6,6 +6,8 @@ import { isSignedInViewer } from '../../_lib/auth.js';
 import { getLinkedPublicJob } from './jobs.js';
 import { isRequestClosedForApply } from '../../_lib/requestClosedForApply.js';
 import { applyFieldsOfPosting } from '../../_lib/applyForms.js';
+import { boxFormOfPosting } from '../../_lib/recruitPostingKinds.js';
+import { boxFileQuestion } from '../../../src/lib/boxForm.js';
 
 function getQuery(req: ApiReq, key: string): string {
   const v = (req as { query?: Record<string, unknown> }).query?.[key];
@@ -52,6 +54,10 @@ export default async function handler(req: ApiReq, res: ApiRes) {
       logWarn('public-apply-link: อ่านฟอร์มไม่ขึ้น', { error: e instanceof Error ? e.message : String(e) });
       return [] as Awaited<ReturnType<typeof applyFieldsOfPosting>>;
     });
+    // ฟอร์มของกล่อง แบบ Google Form (203 · 30 พ.ย. 2569) — มีคำถาม = ใช้แทนช่องเสริมของฟอร์มเดิม · อ่านไม่ได้ = ฟอร์มมาตรฐาน
+    const box = await boxFormOfPosting(posting.id).catch(() => null);
+    const boxQuestions = box?.questions ?? [];
+    const fileQ = boxFileQuestion(boxQuestions);
     return res.status(200).json({
       job,
       postingId: posting.id,
@@ -67,9 +73,10 @@ export default async function handler(req: ApiReq, res: ApiRes) {
       channelLabel: link.channelLabel,
       // ฟอร์มมีช่องแนบเอกสาร — เลือกตอน Gen link (เจ้าของ 23 พ.ย. 2569 "ต้องมีให้เลือกตอน Gen ว่าแนบเอกสารไหม")
       // หรือฟอร์มของลิงก์ติ๊ก "แนบเอกสาร" (เจ้าของ 30 พ.ย. 2569 · ลิงก์เดิมที่ใช้ฟอร์มนั้นได้ช่องแนบทันที) · ค่าเก่า/ไม่เลือก = ไม่มีช่อง
-      attachDocuments: posting.formType === 'global' || applyFields.includes('attachment'),
-      // ช่องเสริมของฟอร์มที่เลือกตอน Gen link (27 พ.ย. 2569 · `applyForms.ts`) · [] = ฟอร์มมาตรฐาน
-      applyFields,
+      attachDocuments: boxQuestions.length > 0 ? !!fileQ : posting.formType === 'global' || applyFields.includes('attachment'),
+      // ช่องเสริมของฟอร์มที่เลือกตอน Gen link (27 พ.ย. 2569 · `applyForms.ts`) · [] = ฟอร์มมาตรฐาน · กล่องมีคำถามเอง = ไม่ใช้
+      applyFields: boxQuestions.length > 0 ? [] : applyFields,
+      boxQuestions,
     });
   } catch (e) {
     return handleApiError(res, e, 'public-apply-link');

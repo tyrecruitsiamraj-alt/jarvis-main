@@ -34,7 +34,7 @@ export async function createRecruitPostingKind(label: string): Promise<RecruitPo
 
 export async function updateRecruitPostingKind(
   code: string,
-  patch: { label?: string; isActive?: boolean },
+  patch: { label?: string; isActive?: boolean; questions?: import('./boxForm').BoxQuestion[]; noAiCall?: boolean },
 ): Promise<RecruitPostingKind> {
   const r = await apiFetch('/api/recruit/posting-kinds', {
     method: 'PATCH',

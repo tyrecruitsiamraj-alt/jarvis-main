@@ -23,7 +23,16 @@ export const STANDALONE_POSTING_KINDS = [
 export type StandalonePostingKind = string;
 
 /** ประเภทกล่องหนึ่งแถว (master `recruit_posting_kinds`) */
-export type RecruitPostingKind = { code: string; label: string; sortOrder: number; isActive: boolean };
+export type RecruitPostingKind = {
+  code: string;
+  label: string;
+  sortOrder: number;
+  isActive: boolean;
+  /** คำถามของฟอร์มกล่อง แบบ Google Form (203 · 30 พ.ย. 2569 · `boxForm.ts`) — ไม่มี = ฟอร์มมาตรฐาน */
+  questions?: import('./boxForm').BoxQuestion[];
+  /** true = ใบจากลิงก์ของกล่องนี้ AI ไม่โทร */
+  noAiCall?: boolean;
+};
 
 /** รูปรหัสที่รับ — ตรวจว่ามีจริง/เปิดอยู่ที่ฝั่ง API (`isActivePostingKind`) */
 export function isStandalonePostingKind(value: unknown): value is StandalonePostingKind {

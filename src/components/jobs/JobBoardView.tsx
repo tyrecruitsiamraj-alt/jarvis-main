@@ -2305,6 +2305,13 @@ const JobBoardView: React.FC<JobBoardViewProps> = ({
                             {bu}
                           </span>
                         ))}
+                        {/* ฟอร์มของกล่อง (203 · 30 พ.ย. 2569) — เห็นบนการ์ดว่ามีคำถามแค่ไหน AI โทรไหม */}
+                        <span className="rounded-md bg-muted px-2 py-0.5 text-xs text-muted-foreground" data-testid="standalone-form-summary">
+                          {(k.questions ?? []).length > 0 ? `${(k.questions ?? []).length} คำถาม` : 'ฟอร์มมาตรฐาน'}
+                        </span>
+                        <span className="rounded-md bg-muted px-2 py-0.5 text-xs text-muted-foreground">
+                          {k.noAiCall ? 'AI ไม่โทร' : 'AI โทร'}
+                        </span>
                       </div>
                     </CardHeader>
                     <CardContent className="flex-1 space-y-2 pb-4">

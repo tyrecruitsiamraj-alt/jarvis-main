@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { Plus } from 'lucide-react';
+import { ListChecks, Plus } from 'lucide-react';
+import BoxFormEditor from '@/components/jobs/BoxFormEditor';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
@@ -19,6 +20,7 @@ import {
  * เพิ่ม · แก้ชื่อ · ปิด/เปิดใช้ — ไม่มีลบ (ประกาศเก่าอ้างรหัสอยู่) · รหัสสร้างเอง ห้ามเปลี่ยน
  * ปิดแล้ว = ไม่ขึ้นในตัวเลือก Gen link (ประกาศลอย) · กล่องที่ยังมีประกาศอยู่ยังขึ้นบนบอร์ด
  * บันทึกแล้วเรียก `refreshRecruitPostingKinds()` ให้บอร์ดกับฟอร์มเห็นชุดใหม่ทันที
+ * ปุ่ม "ฟอร์ม" ต่อกล่อง (30 พ.ย. 2569) = ตั้งคำถามแบบ Google Form + ให้ AI โทรไหม (`BoxFormEditor` ฝังในป๊อปนี้)
  */
 const PostingKindManagerDialog: React.FC<{ open: boolean; onClose: () => void }> = ({ open, onClose }) => {
   const [rows, setRows] = useState<RecruitPostingKind[]>([]);
@@ -27,6 +29,8 @@ const PostingKindManagerDialog: React.FC<{ open: boolean; onClose: () => void }>
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  /** กล่องที่กำลังตั้งฟอร์ม — มี = ป๊อปเปลี่ยนเป็นหน้าตั้งฟอร์ม (ไม่ซ้อนป๊อป) */
+  const [editCode, setEditCode] = useState<string | null>(null);
 
   const reload = async () => {
     setLoading(true);
@@ -45,6 +49,7 @@ const PostingKindManagerDialog: React.FC<{ open: boolean; onClose: () => void }>
   useEffect(() => {
     if (!open) return;
     setNewLabel('');
+    setEditCode(null);
     void reload();
   }, [open]);
 
@@ -80,6 +85,16 @@ const PostingKindManagerDialog: React.FC<{ open: boolean; onClose: () => void }>
         </DialogHeader>
 
         <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-5 py-4">
+          {editCode && rows.some((k) => k.code === editCode) ? (
+            <BoxFormEditor
+              kind={rows.find((k) => k.code === editCode)!}
+              onBack={() => {
+                setEditCode(null);
+                void reload();
+              }}
+            />
+          ) : (
+          <>
           {error ? (
             <p role="alert" className={cn('text-xs', TONE.danger.value)}>
               {error}
@@ -107,6 +122,17 @@ const PostingKindManagerDialog: React.FC<{ open: boolean; onClose: () => void }>
                       }}
                     />
                     {!k.isActive ? <Badge variant="secondary">ปิดอยู่</Badge> : null}
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={!!busy}
+                      onClick={() => setEditCode(k.code)}
+                      title={`${(k.questions ?? []).length} คำถาม · AI ${k.noAiCall ? 'ไม่โทร' : 'โทร'}`}
+                      data-testid="posting-kind-form"
+                    >
+                      <ListChecks aria-hidden /> ฟอร์ม
+                    </Button>
                     {dirty ? (
                       <Button
                         type="button"
@@ -149,6 +175,8 @@ const PostingKindManagerDialog: React.FC<{ open: boolean; onClose: () => void }>
               <Plus aria-hidden /> เพิ่ม
             </Button>
           </div>
+          </>
+          )}
         </div>
       </DialogContent>
     </Dialog>

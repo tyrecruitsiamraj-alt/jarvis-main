@@ -39,11 +39,6 @@ import { isFacebookGroupChannel, jobBuOf, soGroupLinkKey, soGroupLinkLabel, soGr
 import { normalizeTrendBu } from '@/lib/trends/bu';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { APP_DEPARTMENT_CODES } from '@/lib/departmentCodes';
-import { applyFormsForBu, STANDARD_APPLY_FORM_NAME } from '@/lib/applyForms';
-import { useApplyForms } from '@/lib/applyFormsApi';
-
-/** ค่าในช่อง "ฟอร์ม" ของฟอร์มมาตรฐาน (Select ของ shadcn ใช้ค่าว่างไม่ได้) */
-const STANDARD_FORM_VALUE = 'standard';
 
 export type GenApplyLinkDialogProps = {
   /**
@@ -179,9 +174,6 @@ const GenApplyLinkDialog: React.FC<GenApplyLinkDialogProps> = ({
    */
   const specificType = '';
   const [formType, setFormType] = useState<string>('rm');
-  /** ฟอร์มสมัครที่เลือก (27 พ.ย. 2569) — ค่าในช่อง Select · มาตรฐาน = STANDARD_FORM_VALUE */
-  const [applyFormPick, setApplyFormPick] = useState<string>(STANDARD_FORM_VALUE);
-  const { forms: applyForms } = useApplyForms();
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [links, setLinks] = useState<Array<{ code: string; label: string | null }>>([]);
@@ -305,10 +297,6 @@ const GenApplyLinkDialog: React.FC<GenApplyLinkDialogProps> = ({
     }
   };
 
-  // ฟอร์มสมัครของ BU นี้ (27 พ.ย. 2569) — เปลี่ยน BU แล้วฟอร์มที่เลือกไว้ใช้ไม่ได้ = กลับฟอร์มมาตรฐานเอง
-  const formOptions = applyFormsForBu(applyForms ?? [], job ? job.department_code ?? null : standaloneDept);
-  const applyFormValue = formOptions.some((f) => String(f.id) === applyFormPick) ? applyFormPick : STANDARD_FORM_VALUE;
-
   const submit = async () => {
     if (saving || missingGroup || missingBu) return;
     setSaving(true);
@@ -331,9 +319,8 @@ const GenApplyLinkDialog: React.FC<GenApplyLinkDialogProps> = ({
         responsibleName: null,
         responsibleUserId: responsible.value || null,
         specificType: specificType || null,
-        formType,
-        // ฟอร์มที่เลือก (27 พ.ย. 2569) · มาตรฐาน = null · server ตรวจ BU/เปิดใช้ซ้ำอีกชั้น
-        applyFormId: applyFormValue === STANDARD_FORM_VALUE ? null : Number(applyFormValue),
+        // กล่องลอย = แนบไฟล์ตามคำถามของกล่อง (203 · 30 พ.ย. 2569) · ลิงก์ใบขอ = เลือกตรงนี้
+        formType: standalone ? 'rm' : formType,
       };
       const created = await createRecruitPosting(body);
       // ลิงก์ที่ไม่มีรหัส = ลิงก์เสีย (/apply/p/undefined) ห้ามโชว์ให้คัดลอก (QA 5 ต.ค. 2569)
@@ -452,33 +439,14 @@ const GenApplyLinkDialog: React.FC<GenApplyLinkDialogProps> = ({
                   </Select>
                 </div>
               ) : null}
-              {/* ฟอร์มสมัคร (27 พ.ย. 2569 · ตั้งค่า › แบบฟอร์มใบสมัคร) — ขึ้นเฉพาะ BU ที่มีฟอร์มอื่นนอกจากมาตรฐาน */}
-              {formOptions.length > 0 ? (
-                <div className="space-y-1.5">
-                  <label className="text-xs font-medium text-muted-foreground" htmlFor="genlink-form">
-                    ฟอร์ม
-                  </label>
-                  <Select value={applyFormValue} onValueChange={setApplyFormPick}>
-                    <SelectTrigger id="genlink-form" data-testid="genlink-form">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value={STANDARD_FORM_VALUE}>{STANDARD_APPLY_FORM_NAME}</SelectItem>
-                      {formOptions.map((f) => (
-                        <SelectItem key={f.id} value={String(f.id)}>
-                          {f.name}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-              ) : null}
               {standalone ? channelSection : null}
               {/* เจ้าหน้าที่สรรหาของลิงก์อยู่บนสุดของฟอร์ม ใต้ช่องทางที่จะส่ง (เจ้าของ 20 พ.ย. 2569 "ทำไมยังไม่มีให้เลือกเจ้าหน้าที่สรรหา"
                   → Choice เปลี่ยนชื่อ + ย้ายขึ้นบนสุด · เดิมชื่อ "ผู้รับผิดชอบ" อยู่ท้ายฟอร์มจนหาไม่เจอ) · ฟอร์มหนึ่งมีช่องนี้ช่องเดียว */}
               <LinkResponsibleField value={responsible.value} onChange={responsible.setValue} options={responsible.options} />
               {/* ช่องแนบเอกสารในหน้าสมัคร — เลือกได้ทุกลิงก์ (เจ้าของ 23 พ.ย. 2569 "Genlink แบบแนบเอกสารไม่ได้ … ต้องมีให้เลือกตอน Gen ว่าแนบเอกสารไหม")
                   เดิมอยู่ในส่วนที่ซ่อนตอน Gen จากใบขอ · ค่าที่เก็บยังเป็น form_type rm / global เดิม · ค่าเริ่ม = ไม่ต้องแนบ */}
+              {/* กล่องลอย: แนบไฟล์ตั้งที่ฟอร์มของกล่อง (ตั้งค่าบอร์ด › ประเภทกล่อง › ฟอร์ม · 30 พ.ย. 2569) */}
+              {standalone ? null : (
               <div className="space-y-1.5">
                 <label className="text-xs font-medium text-muted-foreground">แนบเอกสาร</label>
                 <ToggleGroup
@@ -498,6 +466,7 @@ const GenApplyLinkDialog: React.FC<GenApplyLinkDialogProps> = ({
                   ))}
                 </ToggleGroup>
               </div>
+              )}
               {/* เหลือแค่เลือกช่องทาง (เจ้าของ Choice 7 ต.ค. 2569) — ลิงก์ผูกใบขอ = หน้าลิงก์ใช้การ์ดเดียวกับ /apply
                   ช่องหัวข้อ/รายละเอียด/สถานที่/ค่าตอบแทน/ผู้ติดต่อ ไม่ขึ้นให้ผู้สมัครเห็นแล้ว · ค่าตั้งต้นจากใบขอยังบันทึกตามเดิม */}
               {channelOnly ? null : (

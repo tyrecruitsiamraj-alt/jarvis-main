@@ -24,7 +24,8 @@ describe('Gen link — เลือกแนบเอกสาร', () => {
     expect(dialog).toContain("import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';");
     expect(dialog).toContain("useState<string>('rm')");
     // 27 พ.ย. 2569 มีช่องฟอร์มสมัครตามหลัง (applyFormId) — ยังส่ง formType ไปกับประกาศเหมือนเดิม
-    expect(dialog).toMatch(/\n\s+formType,\n/);
+    // กล่องลอยแนบไฟล์ตามคำถามของกล่อง (30 พ.ย. 2569) · ลิงก์ใบขอส่งค่าที่เลือก
+    expect(dialog).toContain("formType: standalone ? 'rm' : formType,");
     expect(RM_FORM_TYPES.map((f) => f.label)).toEqual(['ไม่ต้องแนบ', 'ให้แนบเอกสาร']);
     expect(rmFormTypeLabel(undefined)).toBe('ไม่ต้องแนบ');
   });
@@ -32,7 +33,7 @@ describe('Gen link — เลือกแนบเอกสาร', () => {
   it('ลิงก์ที่เลือกแนบเอกสาร = หน้าสมัครมีช่องแนบ · ลิงก์เก่า/ไม่เลือก = ไม่มีช่อง', () => {
     const api = readFileSync('api/_handlers/public/apply-link.ts', 'utf8');
     // Gen link เลือกแนบเอกสาร หรือฟอร์มของลิงก์ติ๊ก "แนบเอกสาร" (30 พ.ย. 2569)
-    expect(api).toContain("attachDocuments: posting.formType === 'global' || applyFields.includes('attachment'),");
+    expect(api).toContain("attachDocuments: boxQuestions.length > 0 ? !!fileQ : posting.formType === 'global' || applyFields.includes('attachment'),");
     const page = readFileSync('src/pages/public/PublicPostingApplyPage.tsx', 'utf8');
     expect(page).toContain('attachDocuments: info.attachDocuments === true,');
     const form = readFileSync('src/components/jobs/PublicApplyDialog.tsx', 'utf8');

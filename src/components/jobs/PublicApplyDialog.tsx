@@ -28,6 +28,7 @@ import { LINE_BOT_CHANNEL, LINE_BOT_CHANNEL_LABEL, referralSourceOfChannel } fro
 import PdpaConsentCheck from '@/components/shared/PdpaConsentCheck';
 import { PDPA_CONSENT_REQUIRED_MESSAGE, PDPA_CONSENT_TEXT_APPLICANT } from '@/lib/pdpaConsent';
 import { APPLY_FORM_FIELDS, isTextApplyField, type ApplyFormField } from '@/lib/applyForms';
+import { boxFileQuestion, type BoxQuestion } from '@/lib/boxForm';
 
 const MAX_DOC_MB = 3;
 const DOC_ACCEPT = '.pdf,.jpg,.jpeg,.png';
@@ -64,6 +65,8 @@ export type PublicApplyDialogProps = {
     attachDocuments?: boolean;
     /** ช่องเสริมของฟอร์มที่เลือกตอน Gen link (27 พ.ย. 2569 · `applyForms.ts`) · ว่าง = ฟอร์มมาตรฐาน */
     applyFields?: ApplyFormField[];
+    /** คำถามของกล่อง แบบ Google Form (203 · 30 พ.ย. 2569) */
+    boxQuestions?: BoxQuestion[];
   } | null;
 };
 
@@ -138,6 +141,11 @@ const PublicApplyDialog: React.FC<PublicApplyDialogProps> = ({ open, job, onClos
   const extraFields = new Set(posting?.applyFields ?? []);
   const [extra, setExtra] = useState<Record<string, string>>({});
   const setExtraField = (key: string, value: string) => setExtra((prev) => ({ ...prev, [key]: value }));
+  /** คำถามของกล่อง (203 · เจ้าของ 30 พ.ย. 2569 "ตั้งได้แบบ Google form บังคับกรอกไหม") · แนบไฟล์ใช้ช่องไฟล์เดิม */
+  const boxQs = posting?.boxQuestions ?? [];
+  const boxFileQ = boxFileQuestion(boxQs);
+  const [boxAns, setBoxAns] = useState<Record<string, string | string[]>>({});
+  const setBox = (id: string, v: string | string[]) => setBoxAns((prev) => ({ ...prev, [id]: v }));
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -229,6 +237,13 @@ const PublicApplyDialog: React.FC<PublicApplyDialogProps> = ({ open, job, onClos
     // 28 ต.ค. 2569 เจ้าของ Choice "บังคับเลือกช่องทาง" — ใบที่ไม่มีช่องทางเคยกองเป็น "ไม่รู้ช่องทาง" 25 ใบ
     // ลิงก์ที่ล็อกช่องทางแล้วไม่ต้องเลือก · โหลดรายการช่องทางไม่ได้ = ไม่บังคับ (ห้ามทำให้ส่งใบไม่ได้)
     if (channelRequired && !referralSource) return setError('กรุณาเลือกช่องทางที่เห็นประกาศ');
+    // ข้อบังคับของฟอร์มกล่อง — server ตรวจซ้ำ
+    for (const q of boxQs) {
+      if (!q.required) continue;
+      const v = boxAns[q.id];
+      const empty = q.type === 'file' ? !file : Array.isArray(v) ? v.length === 0 : !String(v ?? '').trim();
+      if (empty) return setError(`กรุณาตอบ: ${q.label}`);
+    }
     if (!consent) return setError(PDPA_CONSENT_REQUIRED_MESSAGE);
 
     setSubmitting(true);
@@ -286,6 +301,7 @@ const PublicApplyDialog: React.FC<PublicApplyDialogProps> = ({ open, job, onClos
           note: note.trim() || null,
           pdpa_consent: true,
           ...(extraFields.size > 0 ? { extra } : {}),
+          ...(boxQs.length > 0 ? { box: boxAns } : {}),
         }),
       });
       if (!res.ok) {
@@ -642,8 +658,61 @@ const PublicApplyDialog: React.FC<PublicApplyDialogProps> = ({ open, job, onClos
                   ),
                 )}
 
+                {/* คำถามของกล่อง (203 · 30 พ.ย. 2569) — ตั้งที่ ตั้งค่าบอร์ด › ประเภทกล่อง › ฟอร์ม */}
+                {boxQs
+                  .filter((q) => q.type !== 'file')
+                  .map((q) => (
+                    <Field key={q.id} label={q.label} required={q.required}>
+                      {q.type === 'paragraph' ? (
+                        <textarea
+                          value={String(boxAns[q.id] ?? '')}
+                          onChange={(e) => setBox(q.id, e.target.value)}
+                          rows={3}
+                          maxLength={2000}
+                          className="jarvis-soft-field"
+                          data-testid={`apply-box-${q.id}`}
+                        />
+                      ) : q.type === 'choice' ? (
+                        <div className="flex flex-wrap gap-2" role="radiogroup" aria-label={q.label}>
+                          {(q.options ?? []).map((o) => (
+                            <label key={o} className="flex cursor-pointer items-center gap-2 rounded-full border border-border/70 px-3 py-1.5 text-sm">
+                              <input type="radio" name={q.id} checked={boxAns[q.id] === o} onChange={() => setBox(q.id, o)} />
+                              {o}
+                            </label>
+                          ))}
+                        </div>
+                      ) : q.type === 'checkbox' ? (
+                        <div className="flex flex-wrap gap-2" aria-label={q.label}>
+                          {(q.options ?? []).map((o) => {
+                            const cur = Array.isArray(boxAns[q.id]) ? (boxAns[q.id] as string[]) : [];
+                            return (
+                              <label key={o} className="flex cursor-pointer items-center gap-2 rounded-full border border-border/70 px-3 py-1.5 text-sm">
+                                <input
+                                  type="checkbox"
+                                  checked={cur.includes(o)}
+                                  onChange={(e) => setBox(q.id, e.target.checked ? [...cur, o] : cur.filter((x) => x !== o))}
+                                />
+                                {o}
+                              </label>
+                            );
+                          })}
+                        </div>
+                      ) : (
+                        <input
+                          type={q.type === 'number' ? 'number' : q.type === 'date' ? 'date' : 'text'}
+                          inputMode={q.type === 'number' ? 'numeric' : undefined}
+                          value={String(boxAns[q.id] ?? '')}
+                          onChange={(e) => setBox(q.id, e.target.value)}
+                          maxLength={200}
+                          className="jarvis-soft-field"
+                          data-testid={`apply-box-${q.id}`}
+                        />
+                      )}
+                    </Field>
+                  ))}
+
                 {showDocument ? (
-                <Field label={`แนบเอกสาร (PDF/รูป ≤ ${MAX_DOC_MB}MB)`}>
+                <Field label={boxFileQ ? `${boxFileQ.label} (PDF/รูป ≤ ${MAX_DOC_MB}MB)` : `แนบเอกสาร (PDF/รูป ≤ ${MAX_DOC_MB}MB)`} required={boxFileQ?.required}>
                   {file ? (
                     <div className="flex items-center gap-2 rounded-xl border border-border/70 bg-secondary/40 px-3 py-2">
                       <Paperclip className="h-4 w-4 shrink-0 text-primary" />

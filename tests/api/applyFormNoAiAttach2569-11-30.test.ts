@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { APPLY_FORM_FIELDS, isTextApplyField } from '@/lib/applyForms';
 
@@ -27,18 +27,16 @@ describe('ฟอร์มใบสมัคร — แนบเอกสาร +
 
   it('ใบจากลิงก์ของฟอร์มไม่ส่ง AI = ไม่เข้าคิว AI · อ่านไม่ได้ = ส่งตามเดิม', () => {
     const api = readFileSync('api/_handlers/public/apply.ts', 'utf8');
-    expect(api).toContain('const noAi = await noAiCallOfPosting(v.postingId);');
+    expect(api).toContain('const noAi = box?.noAiCall === true || (await noAiCallOfPosting(v.postingId));');
     expect(api).toContain('if (v.jobId && !noAi && dups.length === 0) {');
     const lib = readFileSync('api/_lib/applyForms.ts', 'utf8');
     expect(lib).toContain('export async function noAiCallOfPosting');
     expect(lib).toMatch(/isUndefinedTableOrColumn\(e\)\) return false;/);
   });
 
-  it('ตั้งค่า › แบบฟอร์มใบสมัคร มีช่องติ๊ก "ไม่ส่ง AI โทร" และคอลัมน์ AI โทร', () => {
-    const tab = readFileSync('src/pages/settings/ApplyFormsTab.tsx', 'utf8');
-    expect(tab).toContain('ไม่ส่ง AI โทร');
-    expect(tab).toContain('noAiCall: draft.noAiCall');
-    expect(readFileSync('api/_handlers/apply-forms.ts', 'utf8')).toContain('noAiCall: body.noAiCall');
+  it('หน้า ตั้งค่า › แบบฟอร์มใบสมัคร ถอดแล้ว (30 พ.ย. 2569 ตั้งฟอร์มที่กล่องแทน)', () => {
+    expect(existsSync('src/pages/settings/ApplyFormsTab.tsx')).toBe(false);
+    expect(readFileSync('src/lib/settingsNav.ts', 'utf8')).not.toContain('applyForms');
   });
 
   it('ตัวส่ง AI อัตโนมัติทุกทาง (ส่งซ้ำ · บททักทายใบไม่ผูกใบขอ · รอรายได้) ข้ามใบจากฟอร์มไม่ส่ง AI', async () => {
@@ -49,5 +47,5 @@ describe('ฟอร์มใบสมัคร — แนบเอกสาร +
     expect(unsentUnlinkedApplicationsSql()).toContain(notNoAiFormSql('a'));
     const { waitingApplicationsSql } = await import('../../api/_lib/incomeReadyDispatch');
     expect(waitingApplicationsSql()).toContain(notNoAiFormSql('a'));
-  });
+  }, 30_000);
 });
