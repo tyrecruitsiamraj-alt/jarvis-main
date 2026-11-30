@@ -154,7 +154,9 @@ export async function setCancelReasonTag(requestNoRaw: string, reasonId: number 
  * อ่านตารางสด ๆ ทุกครั้ง (ตารางเล็ก) — สมุดจาก ERP แคช 10 นาที แต่ใส่เหตุผลแล้วต้องเห็นทันที
  * อ่านไม่ได้ = คืนแถวเดิม (เหตุผลจาก ERP) ไม่ทำให้หน้าล้ม
  */
-export async function withCancelReasonTags<T extends { requestNo: string; stopCode?: string | null; stopReason?: string | null }>(rows: T[]): Promise<T[]> {
+export async function withCancelReasonTags<
+  T extends { requestNo: string; stopCode?: string | null; stopReason?: string | null; stopGotPerson?: boolean },
+>(rows: T[]): Promise<T[]> {
   let masters: CancelReasonMaster[];
   let tags: CancelReasonTag[];
   try {
@@ -162,12 +164,17 @@ export async function withCancelReasonTags<T extends { requestNo: string; stopCo
   } catch {
     return rows;
   }
-  if (tags.length === 0) return rows;
   const byNo = new Map(tags.map((t) => [cancelTagKey(t.requestNo), t]));
+  /**
+   * เหตุผลกลุ่ม "ได้คนแล้ว" = ปิดแล้ว + หาได้แล้ว ในสมุดใบขอ (เจ้าของ 30 พ.ย. 2569 Choice "ทั้ง 5 ข้อ" · `stopGotPerson`)
+   * ใบที่ไม่มีเหตุผลเลย (ERP ยกเลิกใบ) = ยกเลิกตามเดิม
+   */
   return rows.map((r) => {
     const tag = byNo.get(cancelTagKey(r.requestNo));
-    if (!tag) return r;
+    if (!tag && !(r.stopCode ?? '').trim()) return r;
     const eff = effectiveCancelReason({ code: r.stopCode, name: r.stopReason }, tag, masters);
-    return eff.source === 'team' ? { ...r, stopReason: eff.label } : r;
+    const gotPerson = eff.group === 'got_person';
+    const withTeam = eff.source === 'team' ? { ...r, stopReason: eff.label } : r;
+    return gotPerson ? { ...withTeam, stopGotPerson: true } : withTeam;
   });
 }

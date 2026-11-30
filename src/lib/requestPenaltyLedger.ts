@@ -66,6 +66,12 @@ export type PenaltyRequestRow = {
    */
   endedFull?: boolean;
   /**
+   * ใบที่ ERP หยุด (Stop) ด้วยเหตุผลกลุ่ม "ได้คนแล้ว" (`effectiveCancelReason` · รายการกลาง `request_cancel_reasons.got_person`
+   * หรือเหตุผลที่ทีมใส่ทับ) — เจ้าของ 29–30 พ.ย. 2569: เลือกจาก WL · เลือกจาก พนง.Site · งานรายวัน · เวียนกำลังคนในไซต์ ·
+   * Head hunter ส่งได้แล้ว = **ปิดแล้ว** + อัตราที่หายไป = **หาได้แล้ว** (ทำเหมือน `endedFull`) · ตั้งที่ `withCancelReasonTags`
+   */
+  stopGotPerson?: boolean;
+  /**
    * ใบขอชั่วคราว (ใบขอล่วงหน้า `st_prequest_*`) — เจ้าของ 9 พ.ย. 2569 "ทุกหน้านับใบขอชั่วคราวหมด" · "ปิดแล้วก็นับไปที่ปิดแล้ว"
    * จบ (ERP ปิดใบ) = **ปิดแล้ว** ในหน่วยใบ · ไม่มีประวัติแจ้งเข้า ⇒ หน่วยคนเป็นยกเลิก (ห้ามนับเป็นหาได้)
    * `requestNo` = `PREQUEST_LEDGER_PREFIX` + เลขที่ใบ (เลขซ้ำใบจริงได้ — ห้ามใช้เลขเปล่า)
@@ -329,7 +335,8 @@ export function requestFlowRole(r: LedgerRequest, from: string, to: string): Req
   const newQ = keyedIn ? r.qty : 0;
   const startFill = keyedIn ? 0 : filledBy(r.starts, before);
   // ใบที่ ERP ปิดเพราะแจ้งเข้าครบ = ได้ครบทุกอัตรา ณ วันปิด แม้วันเริ่มงานยังไม่ถึง (ไม่ใช่ยกเลิก)
-  const endFill = endedIn ? (r.endedFull ? r.qty : filledBy(r.starts, r.endYmd as string)) : filledBy(r.starts, to);
+  const endsFull = r.endedFull === true || r.stopGotPerson === true;
+  const endFill = endedIn ? (endsFull ? r.qty : filledBy(r.starts, r.endYmd as string)) : filledBy(r.starts, to);
   // ส่วนที่หายไปจากใบนี้ในช่วง = หาได้ + ยกเลิก — แบ่งด้วยคนที่เริ่มงานจริง ที่เหลือคือยกเลิก (ข้อมูลเพี้ยนก็ยังลงตัว)
   const gone = Math.max(0, b + newQ - a);
   const fill = Math.min(gone, Math.max(0, Math.min(r.qty, endFill) - startFill));
@@ -339,7 +346,7 @@ export function requestFlowRole(r: LedgerRequest, from: string, to: string): Req
   if ((b > 0 || keyedIn) && a === 0) {
     const full = r.starts.find(([, cum]) => cum >= r.qty);
     // ใบขอชั่วคราวที่ ERP ปิด = ปิดแล้ว (เจ้าของ 9 พ.ย. 2569) · ใบจริง = ครบคนถึงเป็นปิดแล้ว ไม่ครบ = ยกเลิก
-    if (r.prequest || (r.endedFull && endedIn) || (full && full[0] <= to && (r.endYmd == null || full[0] <= r.endYmd))) closed = true;
+    if (r.prequest || (endsFull && endedIn) || (full && full[0] <= to && (r.endYmd == null || full[0] <= r.endYmd))) closed = true;
     else cancelledReq = true;
   }
   return {
@@ -386,7 +393,7 @@ export function requestFlowDays(
     if (!gone) continue;
     lastGone = d;
     const startsToday = Math.max(0, filledBy(r.starts, d) - filledBy(r.starts, ymdOf(t(d) - DAY_MS)));
-    const f = r.endYmd === d && r.endedFull ? gone : Math.min(gone, startsToday);
+    const f = r.endYmd === d && (r.endedFull || r.stopGotPerson) ? gone : Math.min(gone, startsToday);
     if (f) fill.push([d, f]);
     if (gone - f) cancel.push([d, gone - f]);
   }

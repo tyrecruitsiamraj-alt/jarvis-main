@@ -22,7 +22,7 @@ describe('หน้าหลักสรุปหน้าเดียว', () =
     for (const to of ["'/jobs/list'", "'/jobs/board?view=list'", "'/follow'", "'/aftercare'"]) expect(page).toContain(to);
   });
   it('สมการลงตัวบนจอ · ไม่มี "ไม่ระบุ" ในช่องทาง', () => {
-    expect(page).toContain('= เหลือหา ${NUM.format(flow.remainingRequests)} ใบ');
+    expect(page).toContain('= ดำเนินการ ${NUM.format(flow.remainingRequests)} ใบ'); // 30 พ.ย. 2569 ใบที่ยังเปิด = ดำเนินการ
     expect(readFileSync('src/components/dashboard-trends/stuck/ReleaseProgressCard.tsx', 'utf8')).toContain('มีคนกรอก {fmt(withApps.length)} + ไม่มี {fmt(noApps.length)} = {fmt(released.length)}');
     expect(readFileSync('src/lib/homeOverviewFunnel.ts', 'utf8')).not.toContain("'ไม่ระบุ'");
   });

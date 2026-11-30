@@ -29,7 +29,7 @@ describe('หน้าหลัก แบบ A หัวกรมท่า', () 
   });
   it('สมการใต้การ์ดยังอยู่ครบ (เจ้าของ "เอาสมการไว้")', () => {
     expect(page).toContain('data-testid="overview-req-sum"');
-    expect(page).toContain('= เหลือหา ${NUM.format(flow.remainingRequests)} ใบ');
+    expect(page).toContain('= ดำเนินการ ${NUM.format(flow.remainingRequests)} ใบ'); // 30 พ.ย. 2569 ใบที่ยังเปิด = ดำเนินการ
     // การ์ดประกาศย้ายไปหน้าภาพรวม (สมการตามไปด้วย · ReleaseProgressCard)
     expect(readFileSync('src/components/dashboard-trends/stuck/ReleaseProgressCard.tsx', 'utf8')).toContain('data-testid="release-sum"');
   });

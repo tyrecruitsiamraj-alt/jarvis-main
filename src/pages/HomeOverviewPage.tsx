@@ -889,14 +889,15 @@ const HomeOverviewPage: React.FC<{
                   <div className="grid grid-cols-2 gap-1 sm:grid-cols-5">
                     <V5EqCell label="ยกมา" value={flow?.carryInRequests} onClick={flow ? () => openList('ยกมา', flowRows((f) => f.carry)) : undefined} testId="v5-eq-carry" />
                     <V5EqCell label="+ ขอใหม่" value={flow?.newRequests} onClick={flow ? () => openRequestDrill('reqNew', openNew) : undefined} testId="v5-eq-new" />
-                    <V5EqCell label="− ปิดครบ" value={flow?.closedRequests} onClick={flow ? () => openRequestDrill('reqClosed', () => openList('ปิดครบ', flowRows((f) => f.closed))) : undefined} testId="v5-eq-closed" />
+                    {/* ปิดแล้ว = ครบคน · ERP ปิดเพราะแจ้งเข้าครบ · หยุดใบด้วยเหตุผลได้คนแล้ว · ใบที่ยังเปิด = ดำเนินการ (เจ้าของ 29–30 พ.ย. 2569) */}
+                    <V5EqCell label="− ปิดแล้ว" value={flow?.closedRequests} onClick={flow ? () => openRequestDrill('reqClosed', () => openList('ปิดแล้ว', flowRows((f) => f.closed))) : undefined} testId="v5-eq-closed" />
                     <V5EqCell
                       label="− ยกเลิก"
                       value={flow?.cancelledRequests}
                       onClick={flow ? () => openRequestDrill('reqCancelled', openCancelledSummary) : undefined}
                       testId="v5-eq-cancel"
                     />
-                    <V5EqCell result label="= เหลือหา" value={flow?.remainingRequests} onClick={flow ? () => openList('เหลือหา', flowRows((f) => f.open)) : undefined} testId="v5-eq-remain" />
+                    <V5EqCell result label="= ดำเนินการ" value={flow?.remainingRequests} onClick={flow ? () => openList('ดำเนินการ', flowRows((f) => f.open)) : undefined} testId="v5-eq-remain" />
                   </div>
                   <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3 text-xs tabular-nums text-muted-foreground">
                     <span className="flex flex-wrap gap-x-4" data-testid="overview-req-sum">
@@ -1168,7 +1169,7 @@ const HomeOverviewPage: React.FC<{
         <div className="grid grid-cols-2 items-stretch gap-3 sm:grid-cols-5">
           <OverviewNode big label="ยกมา" value={flow?.carryInRequests} unit="ใบ" sub={flow ? `${NUM.format(flow.carryIn)} อัตรา` : undefined} onClick={flow ? () => openList('ยกมา', flowRows((f) => f.carry)) : undefined} testId="overview-req-carry" />
           <OverviewNode big label="+ ขอใหม่" value={flow?.newRequests} unit="ใบ" sub={flow ? `${NUM.format(flow.newPositions)} อัตรา` : undefined} onClick={flow ? () => openRequestDrill('reqNew', openNew) : undefined} testId="overview-req-new" />
-          <OverviewNode big label="− ปิดครบ" value={flow?.closedRequests} unit="ใบ" emphasis="success" onClick={flow ? () => openRequestDrill('reqClosed', () => openList('ปิดครบ', flowRows((f) => f.closed))) : undefined} testId="overview-req-closed" />
+          <OverviewNode big label="− ปิดแล้ว" value={flow?.closedRequests} unit="ใบ" emphasis="success" onClick={flow ? () => openRequestDrill('reqClosed', () => openList('ปิดแล้ว', flowRows((f) => f.closed))) : undefined} testId="overview-req-closed" />
           <OverviewNode
             big
             label="− ยกเลิก"
@@ -1178,14 +1179,14 @@ const HomeOverviewPage: React.FC<{
             onClick={flow ? () => openRequestDrill('reqCancelled', openCancelledSummary) : undefined}
             testId="overview-req-cancel"
           />
-          <OverviewNode big label="= เหลือหา" value={flow?.remainingRequests} unit="ใบ" variant="solid" sub={flow ? `${NUM.format(flow.remaining)} อัตรา` : undefined} onClick={flow ? () => openList('เหลือหา', flowRows((f) => f.open)) : undefined} testId="overview-req-remain" />
+          <OverviewNode big label="= ดำเนินการ" value={flow?.remainingRequests} unit="ใบ" variant="solid" sub={flow ? `เหลือหา ${NUM.format(flow.remaining)} อัตรา` : undefined} onClick={flow ? () => openList('ดำเนินการ', flowRows((f) => f.open)) : undefined} testId="overview-req-remain" />
         </div>
         {/* หาได้แล้ว (ลงงาน) แยกกล่อง — คนที่หาได้ทุกใบ รวมใบที่ได้บางส่วน ≠ ปิดครบ (CLAUDE.md "ห้ามปน หาได้แล้ว กับ ปิดครบใบขอ") */}
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="min-w-0 space-y-1 text-xs tabular-nums text-muted-foreground">
             <p data-testid="overview-req-sum">
               {flow
-                ? `ยกมา ${NUM.format(flow.carryInRequests)} + ขอใหม่ ${NUM.format(flow.newRequests)} − ปิดครบ ${NUM.format(flow.closedRequests)} − ยกเลิก ${NUM.format(flow.cancelledRequests)} = เหลือหา ${NUM.format(flow.remainingRequests)} ใบ`
+                ? `ยกมา ${NUM.format(flow.carryInRequests)} + ขอใหม่ ${NUM.format(flow.newRequests)} − ปิดแล้ว ${NUM.format(flow.closedRequests)} − ยกเลิก ${NUM.format(flow.cancelledRequests)} = ดำเนินการ ${NUM.format(flow.remainingRequests)} ใบ`
                 : '—'}
             </p>
             <p>

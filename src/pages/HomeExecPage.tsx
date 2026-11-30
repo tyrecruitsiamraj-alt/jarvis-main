@@ -558,7 +558,7 @@ const HomeExecPage: React.FC = () => {
             [
               ['ยกมา', flow?.carryInRequests, flow?.carryIn, '', null, (f: FlowRole) => f.carry],
               ['ขอใหม่', flow?.newRequests, flow?.newPositions, '', 'info', (f: FlowRole) => f.isNew],
-              ['ปิดครบ', flow?.closedRequests, flow?.filled, 'หาได้ ', 'success', (f: FlowRole) => f.closed],
+              ['ปิดแล้ว', flow?.closedRequests, flow?.filled, 'หาได้ ', 'success', (f: FlowRole) => f.closed],
               ['ยกเลิก', flow?.cancelledRequests, flow?.cancelled, '', 'neutral', (f: FlowRole) => f.cancelledReq],
               ['เหลือหา', flow?.remainingRequests, flow?.remaining, '', 'warn', (f: FlowRole) => f.open],
             ] as const
@@ -593,7 +593,7 @@ const HomeExecPage: React.FC = () => {
         <div className="space-y-1 text-xs tabular-nums text-muted-foreground">
           <p data-testid="exec-flow-req-sum">
             {flow
-              ? `ยกมา ${NUM.format(flow.carryInRequests)} + ขอใหม่ ${NUM.format(flow.newRequests)} − ปิดครบ ${NUM.format(flow.closedRequests)} − ยกเลิก ${NUM.format(flow.cancelledRequests)} = เหลือหา ${NUM.format(flow.remainingRequests)} ใบ`
+              ? `ยกมา ${NUM.format(flow.carryInRequests)} + ขอใหม่ ${NUM.format(flow.newRequests)} − ปิดแล้ว ${NUM.format(flow.closedRequests)} − ยกเลิก ${NUM.format(flow.cancelledRequests)} = ดำเนินการ ${NUM.format(flow.remainingRequests)} ใบ`
               : '—'}
           </p>
           <p data-testid="exec-flow-pos-sum">

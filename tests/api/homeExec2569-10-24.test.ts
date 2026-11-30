@@ -246,7 +246,7 @@ describe('แท็บ + คำบนจอ (เจ้าของ 25 ต.ค. 2
     for (const old of ['เสียวันละมากสุด', 'ถึงวันที่ต้องการใน 3 วัน', 'ใครค้างเท่าไหร่ · ใครปิดได้', 'ใบขอในช่วงนี้']) expect(page).not.toContain(old);
   });
   it('ใบขอ: จำนวนคนอยู่กล่องเดียวกับจำนวนใบ · สมการยังลงตัวทั้งสองหน่วย', () => {
-    expect(page).toContain("['ปิดครบ', flow?.closedRequests, flow?.filled, 'หาได้ '");
+    expect(page).toContain("['ปิดแล้ว', flow?.closedRequests, flow?.filled, 'หาได้ '"); // 30 พ.ย. 2569 ปิดครบ → ปิดแล้ว
     expect(page).toContain('exec-flow-req-sum');
     expect(page).toContain('exec-flow-pos-sum');
   });

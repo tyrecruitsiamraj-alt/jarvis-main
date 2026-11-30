@@ -8,6 +8,7 @@
  * `?set=requests` = กล่องใบขอ ขอใหม่ · ปิดครบ · ยกเลิก (23 พ.ย. 2569 ข้อ 2) — สมุดใบขอชุดเดียวกับ `/api/home-money` (`buildRequestDrillPayload`)
  */
 import { withRbac, sendError, handleApiError, type ApiRes, type AuthedReq } from '../_lib/http.js';
+import { withCancelReasonTags } from '../_lib/requestCancelReasons.js';
 import { loadMatchingBuScope } from '../_lib/departmentScope.js';
 import { pickDashboardBuSet } from '../_lib/homeBuSql.js';
 import { dbQuery } from '../_lib/postgres.js';
@@ -71,7 +72,8 @@ async function buildRequests(req: AuthedReq, buSet: readonly string[] | null, no
   const to = toBangkokYmd(now);
   const from = drillFrom(to);
   const raw = await loadPenaltyLedgerRaw(await loadUserDepartmentScope(req.user));
-  const rows = raw.rows.filter((r) => inBuSet(normalizeTrendBu(r.bu), buSet));
+  // เหตุผลหยุดใบกลุ่ม "ได้คนแล้ว" = ปิดแล้ว (30 พ.ย. 2569) — ชุดเดียวกับหน้าหลัก
+  const rows = await withCancelReasonTags(raw.rows.filter((r) => inBuSet(normalizeTrendBu(r.bu), buSet)));
   const ledger = buildPenaltyLedger(rows, raw.informs, to, { from, to });
   return buildRequestDrillPayload(ledger.requests, from, to, (r) => normalizeTrendBu(r.bu) ?? '');
 }

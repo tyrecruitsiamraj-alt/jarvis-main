@@ -12,6 +12,7 @@
  * ก้อนไหนอ่านไม่ได้ = null + เหตุ (ห้ามส่ง 0 แทน)
  */
 import { withRbac, sendError, handleApiError, type ApiRes, type AuthedReq } from '../_lib/http.js';
+import { withCancelReasonTags } from '../_lib/requestCancelReasons.js';
 import { dbQuery } from '../_lib/postgres.js';
 import { tableInAppSchema } from '../_lib/schema.js';
 import { loadMatchingBuScope, loadUserDepartmentScope } from '../_lib/departmentScope.js';
@@ -278,7 +279,8 @@ async function loadStuckRequests(
   ]);
   // สมุดใบขอชุดเดียวกับหน้าหลัก (`home-money`) — BU ของสมุดเป็นรหัสยาว แปลงก่อนเทียบ
   const ledger = buildPenaltyLedger(
-    raw.rows.filter((r) => inBuSet(normalizeTrendBu(r.bu), buSet)),
+    // เหตุผลหยุดใบกลุ่ม "ได้คนแล้ว" = ปิดแล้ว (30 พ.ย. 2569) — ชุดเดียวกับหน้าหลัก
+    await withCancelReasonTags(raw.rows.filter((r) => inBuSet(normalizeTrendBu(r.bu), buSet))),
     raw.informs,
     today,
     { from: win.from, to: toEff },
