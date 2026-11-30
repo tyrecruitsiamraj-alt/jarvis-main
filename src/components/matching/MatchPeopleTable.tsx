@@ -24,7 +24,6 @@ export type MatchPersonRow = {
   near: { label: string; rank: number | null } | null;
   salary: number | null;
   salaryOver: boolean;
-  state: string | null;
   /** กล่องบนบอร์ด iRecruit ที่คนนี้อยู่ (ไม่มีงาน · Re Use · Drop) — ชื่อตามบอร์ด ไม่ตั้งคำใหม่ */
   box: string | null;
   called: boolean;
@@ -76,7 +75,8 @@ export default function MatchPeopleTable({
   const pickable = shown.filter((r) => r.selectable);
   const allOn = pickable.length > 0 && pickable.every((r) => r.selected);
   const someOn = !allOn && pickable.some((r) => r.selected);
-  const cols = tab === 'called' ? 10 : 9;
+  // คอลัมน์ "ตอนนี้" ถอดแล้ว (เจ้าของ 30 พ.ย. 2569 "ถอดเลย") — คนที่ถูกเก็บ/ติดใบอื่นถูกซ่อนจากรายการอยู่แล้ว ช่องนี้ขึ้น "—" เกือบตลอด
+  const cols = tab === 'called' ? 9 : 8;
   /** มาจากกล่องไหนกี่คน (แท็บที่เปิดอยู่) — เรียงมากไปน้อย */
   const boxCounts = [...shown.reduce((m, r) => m.set(r.box ?? 'ไม่รู้กล่อง', (m.get(r.box ?? 'ไม่รู้กล่อง') ?? 0) + 1), new Map<string, number>())].sort((a, b) => b[1] - a[1]);
   return (
@@ -148,7 +148,6 @@ export default function MatchPeopleTable({
               <TableHead>ใกล้งาน</TableHead>
               <TableHead>ขอเงินเดือน</TableHead>
               <TableHead>มาจากกล่อง</TableHead>
-              <TableHead>ตอนนี้</TableHead>
               {tab === 'called' ? <TableHead>ผลโทร</TableHead> : null}
               <TableHead className="text-right">ทำต่อ</TableHead>
             </TableRow>
@@ -199,7 +198,6 @@ export default function MatchPeopleTable({
                       {r.salaryOver ? ' · ขอเกิน' : ''}
                     </TableCell>
                     <TableCell className="whitespace-nowrap" data-testid={`match-person-box-${r.id}`}>{r.box ?? 'ไม่รู้กล่อง'}</TableCell>
-                    <TableCell className="text-muted-foreground">{r.state ?? '—'}</TableCell>
                     {tab === 'called' ? <TableCell className="min-w-40">{renderCall(r.id)}</TableCell> : null}
                     {/* ปุ่มบนแถวแบบหน้าผู้สมัคร (`RmTable`): เก็บไปโทรเอง (ไอคอน) · ส่ง AI โทร (มีคำ) · ดูรายละเอียด (ไอคอน) */}
                     <TableCell className="px-1.5">

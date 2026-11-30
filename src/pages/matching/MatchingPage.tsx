@@ -2361,20 +2361,11 @@ const MatchingPage: React.FC<{ embedded?: boolean; lockedJob?: JobRequest | null
 
   /**
    * คน 1 คนของ "คนของเรา" → 1 แถวในตารางโฉมใหม่ (26 พ.ย. 2569)
-   * "ตอนนี้" รวมสถานะที่โฉมเดิมเป็นป้ายแยก: รับไปตาม · สถานะการเสนอ · ติดใบขออื่น · กล่องบนบอร์ดแยกเป็นคอลัมน์ "มาจากกล่อง" (27 พ.ย. 2569)
+   * กล่องบนบอร์ดเป็นคอลัมน์ "มาจากกล่อง" (27 พ.ย. 2569) · คอลัมน์ "ตอนนี้" ถอดแล้ว 30 พ.ย. 2569 (คนที่ถูกเก็บ/ติดใบอื่นถูกซ่อนจากรายการอยู่แล้ว)
    */
   const boardPersonRowOf = (job: JobRequest, m: BoardCandidateMatch): MatchPersonRow => {
-    const key = proposalKey('board', m.card_id);
-    const proposed = proposedByKey[key];
-    const other = activeProposalByCandidate[key];
-    const elsewhere = other && other.job_id !== job.id ? other : null;
     const hold = holdByRef[boardPersonRef(m.card_id)];
     const branch = boardBranchProximityMeta(nearestBranchForBoardCandidate(job, m));
-    const state = [
-      hold ? `${hold.mine ? 'คุณ' : hold.heldByName || 'เจ้าหน้าที่อีกคน'} รับไปตาม` : null,
-      proposed ? proposalStatusLabel(proposed.status) : null,
-      elsewhere ? `ติดใบขอ ${elsewhere.request_no || elsewhere.job_id.slice(0, 8)}` : null,
-    ].filter((s): s is string => Boolean(s));
     return {
       id: m.card_id,
       name: m.nick_name ? `${m.full_name} (${m.nick_name})` : m.full_name,
@@ -2383,7 +2374,6 @@ const MatchingPage: React.FC<{ embedded?: boolean; lockedJob?: JobRequest | null
       near: branch ? { label: branch.label, rank: null } : m.area_label ? { label: m.area_label, rank: m.area_rank ?? null } : null,
       salary: m.required_salary,
       salaryOver: isSalaryOver(m.required_salary, job.total_income),
-      state: state.join(' · ') || null,
       // กล่องบนบอร์ด iRecruit ที่คนนี้อยู่ — ชื่อตรงตามบอร์ด (เจ้าของ 27 พ.ย. 2569 "บอกให้หน่อยว่าเอามาจากกล่องไหน")
       box: m.column_label?.trim() || null,
       called: Boolean(lumosStatusByRef[boardPersonRef(m.card_id)]),
