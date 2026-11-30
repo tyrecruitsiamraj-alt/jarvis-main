@@ -174,6 +174,13 @@ export async function applyFieldsOfPosting(postingId: string | null | undefined)
 }
 
 /**
+ * เงื่อนไข SQL: ใบนี้ไม่ได้มาจากลิงก์ของฟอร์มที่ติ๊ก "ไม่ส่ง AI โทร" — ใช้ในตัวส่ง AI อัตโนมัติทุกทาง
+ * (เจ้าของ 30 พ.ย. 2569 "ฟอร์มนี้ไม่ต้องส่ง Ai" · เทสจริงพบตัวส่งซ้ำ/บททักทายของใบไม่ผูกใบขอยังโทร)
+ */
+export const notNoAiFormSql = (a = 'a') =>
+  `not exists (select 1 from ${POSTINGS} nf_p join ${FORMS} nf_f on nf_f.id = nf_p.apply_form_id where nf_p.id = ${a}.posting_id and nf_f.no_ai_call)`;
+
+/**
  * ฟอร์มของประกาศตั้ง "ไม่ส่ง AI โทร" ไหม (migration 202 · เจ้าของ 30 พ.ย. 2569)
  * อ่านไม่ได้ (ยังไม่รัน 202 / ฐานสะดุด) = false ส่งตามเดิม — ห้ามทำให้ใบสมัครล้ม
  */

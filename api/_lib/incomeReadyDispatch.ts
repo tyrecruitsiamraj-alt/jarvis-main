@@ -16,6 +16,7 @@
  */
 import { dbQuery } from './postgres.js';
 import { tableInAppSchema } from './schema.js';
+import { notNoAiFormSql } from './applyForms.js';
 import { enqueueLumosInterviewForApplications } from './lumosDispatch.js';
 import { listSiamrajUnitRequests } from './siamrajUnitRequests.js';
 import { OVER_AGE_MIN } from '../../src/lib/applicantAge.js';
@@ -75,6 +76,8 @@ export function waitingApplicationsSql(): string {
       and (a.age is null or a.age < ${OVER_AGE_MIN})
       and not exists (select 1 from ${QUEUE} q where q.person_ref = 'app-' || a.id::text)
       and not exists (select 1 from ${CANCELLATIONS} c where c.application_id = a.id)
+      -- ฟอร์มที่ติ๊ก "ไม่ส่ง AI โทร" (202 · 30 พ.ย. 2569)
+      and ${notNoAiFormSql('a')}
     order by a.created_at asc
     limit ${LIMIT}`;
 }

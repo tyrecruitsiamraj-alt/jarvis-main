@@ -40,4 +40,14 @@ describe('ฟอร์มใบสมัคร — แนบเอกสาร +
     expect(tab).toContain('noAiCall: draft.noAiCall');
     expect(readFileSync('api/_handlers/apply-forms.ts', 'utf8')).toContain('noAiCall: body.noAiCall');
   });
+
+  it('ตัวส่ง AI อัตโนมัติทุกทาง (ส่งซ้ำ · บททักทายใบไม่ผูกใบขอ · รอรายได้) ข้ามใบจากฟอร์มไม่ส่ง AI', async () => {
+    const { notNoAiFormSql } = await import('../../api/_lib/applyForms');
+    expect(notNoAiFormSql('a')).toMatch(/not exists \(select 1 from .*recruit_postings.* join .*apply_forms.* nf_p\.id = a\.posting_id and nf_f\.no_ai_call\)/);
+    const { unsentApplicationsSql, unsentUnlinkedApplicationsSql } = await import('../../api/_lib/applicationDispatchRetry');
+    expect(unsentApplicationsSql()).toContain(notNoAiFormSql('a'));
+    expect(unsentUnlinkedApplicationsSql()).toContain(notNoAiFormSql('a'));
+    const { waitingApplicationsSql } = await import('../../api/_lib/incomeReadyDispatch');
+    expect(waitingApplicationsSql()).toContain(notNoAiFormSql('a'));
+  });
 });
