@@ -104,7 +104,7 @@ const AiAgePolicyTab: React.FC = () => {
               <span className="font-medium text-foreground">{r.code}</span>
               {r.name ? <span className="ml-2 text-muted-foreground">{r.name}</span> : null}
             </Label>
-            <div className="flex items-center gap-2 text-sm text-foreground">
+            <div className="flex shrink-0 items-center gap-2 whitespace-nowrap text-sm text-foreground">
               <span>ตั้งแต่</span>
               <Input
                 id={`ai-age-${r.key}`}
