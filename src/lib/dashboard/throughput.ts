@@ -667,3 +667,76 @@ export function monthlyIntakePoints(
   }
   return out;
 }
+
+/**
+ * ═══ ปิดแล้ว / ยกเลิก ตามวันเหตุการณ์ (เจ้าของ 30 พ.ย. 2569) — ชั้นคู่ขนานของ `sumCohortDoneByAdvance` ═══
+ * "ปิดแล้วต้องนับว่าใบที่ปิดแล้วใน erp … นับวันที่แจ้งเข้าสิ่ว่าแจ้งเข้าวันไหน" · "กล่องยกเลิกก็นับวันที่ยกเลิกเหมือนกัน"
+ * + "แล้วจะรู้ได้ไงว่าแจ้งเข้าไปกี่คน"
+ * แถวมาจาก `?done=1` (`listSiamrajSqlServerDoneEvents`) — `closureDate` = วันแจ้งเข้าคนสุดท้าย (ปิดแล้ว) / วันยกเลิก (ยกเลิก)
+ * แยกแถวล่วงหน้าด้วยกติกาเดียวกับใบเปิด (`isAdvanceNotDueRecord`)
+ * แจ้งเข้า = ทุกการแจ้งเข้าในช่วง (รวมใบที่ยังหาไม่ครบ) · ของใบที่ปิดแล้ว = ไม่เกินอัตราที่ปิด (ส่วนที่เหลือ = แจ้งเข้าก่อนช่วง)
+ */
+export type DoneEventInform = { requestNo: string; departmentCode?: string; count: number };
+export type DoneEventSplit = CohortDoneSplit & {
+  /** แจ้งเข้าในช่วง (คน) ทุกใบ · ของใบที่ปิดในช่วง · ปิดแล้วที่แจ้งเข้าก่อนช่วง (อัตรา) — ชุดหลักรวมล่วงหน้า */
+  informs: { main: DoneInformCounts; advance: DoneInformCounts };
+};
+export type DoneInformCounts = { all: number; onClosed: number; closedBefore: number };
+
+export function sumDoneByEvent(
+  records: readonly ThroughputRecord[],
+  informs: readonly DoneEventInform[],
+  from: string,
+  to: string,
+  todayYmd: string,
+): DoneEventSplit {
+  const cell = () => ({ positions: 0, ids: new Set<string>() });
+  const acc = { filled: { main: cell(), advance: cell() }, cancelled: { main: cell(), advance: cell() } };
+  const filledByReq = new Map<string, { units: number; advance: boolean }>();
+  const advanceReq = new Set<string>();
+  for (const r of records) {
+    const kind = resolveKind(r);
+    if (kind === 'remaining' || !r.closureDate || !inYmdRange(r.closureDate, from, to)) continue;
+    const adv = isAdvanceNotDueRecord(r, todayYmd);
+    const c = acc[kind][adv ? 'advance' : 'main'];
+    c.positions += r.positionUnits;
+    const id = r.requestNo?.trim();
+    if (id) {
+      c.ids.add(id);
+      if (adv) advanceReq.add(id);
+      if (kind === 'filled') filledByReq.set(id, { units: (filledByReq.get(id)?.units ?? 0) + r.positionUnits, advance: adv });
+    }
+  }
+  const inf = () => ({ all: 0, onClosed: 0, closedBefore: 0 });
+  const informMain = inf();
+  const informAdv = inf();
+  const seen = new Set<string>();
+  for (const i of informs) {
+    const id = i.requestNo.trim();
+    const n = Math.max(0, Number(i.count) || 0);
+    const target = advanceReq.has(id) ? informAdv : informMain;
+    target.all += n;
+    const f = filledByReq.get(id);
+    if (f && !seen.has(id)) {
+      seen.add(id);
+      target.onClosed += Math.min(n, f.units);
+    }
+  }
+  for (const [id, f] of filledByReq) {
+    const target = f.advance ? informAdv : informMain;
+    target.closedBefore += f.units;
+  }
+  informMain.closedBefore -= informMain.onClosed;
+  informAdv.closedBefore -= informAdv.onClosed;
+  const out = (c: ReturnType<typeof cell>): CohortDoneCounts => ({ positions: c.positions, requests: c.ids.size });
+  return {
+    filled: { main: out(acc.filled.main), advance: out(acc.filled.advance) },
+    cancelled: { main: out(acc.cancelled.main), advance: out(acc.cancelled.advance) },
+    informs: { main: informMain, advance: informAdv },
+  };
+}
+
+/** เดือนของกล่องปิดแล้ว/ยกเลิกตามวันเหตุการณ์ — กราฟรายเดือนของกล่องใช้วันเดียวกับเลข */
+export function doneEventMonth(r: Pick<ThroughputRecord, 'closureDate' | 'requestDate'>): string {
+  return (r.closureDate || r.requestDate || '').slice(0, 7);
+}

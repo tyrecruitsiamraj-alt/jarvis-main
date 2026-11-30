@@ -77,6 +77,8 @@ import {
 import {
   fetchAllUnitAssignees,
   fetchSiamrajThroughput,
+  fetchSiamrajDoneEvents,
+  type SiamrajDoneEvents,
   fetchSiamrajClosedRequests,
 } from '@/lib/siamrajUnitRequestsApi';
 import {
@@ -138,6 +140,8 @@ const SupervisorDashboard: React.FC = () => {
   const [detailDialogLoading, setDetailDialogLoading] = useState(false);
 
   const [throughputRecords, setThroughputRecords] = useState<ThroughputRecord[]>([]);
+  /** ปิดแล้ว/ยกเลิกตามวันเหตุการณ์ + แจ้งเข้า (30 พ.ย. 2569) — key = ช่วงที่โหลด · null = ยังไม่มี/โหลดไม่ขึ้น (กล่องใช้แบบเดิม) */
+  const [doneEvents, setDoneEvents] = useState<{ key: string; data: SiamrajDoneEvents } | null>(null);
   /** throughput ช่วงกว้าง (ช่วงเดียวกับโหมดทั้งหมด) — แท่งเข้ามารายเดือนบน hero ตอนเลือกงวด · null = ยังไม่ได้โหลด */
   const [heroRecords, setHeroRecords] = useState<{ key: string; records: ThroughputRecord[] } | null>(null);
   /** throughput ช่วงก่อนหน้า — ลูกศรแนวโน้มบนการ์ด 4 ใบ (`kpiTrend.ts`) · null = ยังไม่มี/โหลดไม่ได้ = ไม่มีลูกศร */
@@ -247,6 +251,25 @@ const SupervisorDashboard: React.FC = () => {
       cancelled = true;
     };
   }, [siamrajPrimary, dbSource, throughputFrom, throughputTo, sideRev]);
+
+  /**
+   * กล่อง "ปิดแล้ว"/"ยกเลิก" นับตามวันแจ้งเข้า/วันยกเลิก (เจ้าของ 30 พ.ย. 2569) — โหลดเฉพาะโหมดมีงวด
+   * ทางถอย: `?done=cohort` = นับตามวันที่ต้องการคนแบบเดิม · โหลดไม่ขึ้น = แบบเดิม (ไม่โชว์ 0 ปลอม)
+   */
+  const doneByCohort = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('done') === 'cohort';
+  useEffect(() => {
+    if (DEMO_MODE || !period || doneByCohort || !(siamrajPrimary && dbSource === 'sqlserver')) return;
+    const key = `${period.from}|${period.to}`;
+    let cancelled = false;
+    void fetchSiamrajDoneEvents(period.from, period.to)
+      .then((data) => {
+        if (!cancelled) setDoneEvents({ key, data });
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [period, doneByCohort, siamrajPrimary, dbSource, sideRev]);
 
   useEffect(() => {
     if (DEMO_MODE || !period || !(siamrajPrimary && dbSource === 'sqlserver')) return;
@@ -521,7 +544,7 @@ const SupervisorDashboard: React.FC = () => {
      * ⚠️ ใบที่อยู่นอกชุดถูกตัดออกจริง และยอดที่ตัดถูกรายงานขึ้นจอ (ห้ามหายเงียบ)
      */
     if (!needsRequestScopeFilter(unitFilters)) {
-      return { from, to, records: byDept, dropNote: null as string | null };
+      return { from, to, records: byDept, dropNote: null as string | null, allowed: null as Set<string> | null };
     }
     /**
      * 🔴 **เลือกเจ้าหน้าที่ → ใช้ตารางมอบหมายทั้งตาราง ไม่ใช่ใบใน feed**
@@ -545,8 +568,21 @@ const SupervisorDashboard: React.FC = () => {
     else allowed = byJob;
 
     const scoped = scopeThroughputByRequestKeys(byDept, allowed);
-    return { from, to, records: scoped.records, dropNote: scopeDropNote(scoped.droppedPositions) };
+    return { from, to, records: scoped.records, dropNote: scopeDropNote(scoped.droppedPositions), allowed };
   }, [period, trendMeta, throughputRecords, unitFilters, jobsWithoutAgeFilter, scopedClosedJobs, assignees]);
+
+  /** ปิดแล้ว/ยกเลิกตามวันเหตุการณ์ — ตัวกรอง BU/ใบชุดเดียวกับ `cohortScope` · null = ใช้แบบเดิม */
+  const doneScope = useMemo(() => {
+    if (!period || doneByCohort || !doneEvents || doneEvents.key !== `${period.from}|${period.to}`) return null;
+    const records = scopeThroughputByRequestKeys(filterThroughputByDepartment(doneEvents.data.records, unitFilters.departmentFilter), cohortScope.allowed).records;
+    const want = new Set(unitFilters.departmentFilter.map((d) => d.trim().toUpperCase()).filter((d) => d && d !== 'ALL'));
+    const informs = doneEvents.data.informs.filter(
+      (i) =>
+        (want.size === 0 || !i.departmentCode || want.has(i.departmentCode.trim().toUpperCase())) &&
+        (!cohortScope.allowed || cohortScope.allowed.has(i.requestNo.trim())),
+    );
+    return { records, informs };
+  }, [period, doneByCohort, doneEvents, unitFilters.departmentFilter, cohortScope.allowed]);
 
   /**
    * ช่วงก่อนต้องผ่านตัวกรองชุดเดียวกับ `cohortScope` — ไม่งั้นลูกศรเทียบของคนละกอง
@@ -623,6 +659,7 @@ const SupervisorDashboard: React.FC = () => {
          */
         throughputRecords: cohortScope.records,
         previousThroughputRecords: previousCohortRecords,
+        doneEvents: doneScope,
       },
       scopedClosedJobs,
       jobsWithoutAgeFilter,
@@ -643,7 +680,7 @@ const SupervisorDashboard: React.FC = () => {
       // โหมดทั้งหมด: ทับด้วยชุดที่รวมใบปิดที่โหลด on-demand แล้ว (ถ้ายังไม่โหลดก็ใช้ของเดิม)
       recruiterOverview: recruiterOverviewAllMode ?? built.recruiterOverview,
     };
-  }, [scopedJobs, period, filters, sortKey, sortDir, jobs, siamrajPrimary, unitFilters, cohortScope, previousCohortRecords, scopedClosedJobs, jobsWithoutAgeFilter, trendMeta, recruiterOverviewAllMode, dbSource, sideFailed.throughput, throughputRecords.length]);
+  }, [scopedJobs, period, filters, sortKey, sortDir, jobs, siamrajPrimary, unitFilters, cohortScope, previousCohortRecords, doneScope, scopedClosedJobs, jobsWithoutAgeFilter, trendMeta, recruiterOverviewAllMode, dbSource, sideFailed.throughput, throughputRecords.length]);
 
   const handleSort = useCallback(
     (key: DashboardSortKey) => {
@@ -896,7 +933,9 @@ const SupervisorDashboard: React.FC = () => {
     // ปิดแล้ว/ยกเลิก = รายการชุดเดียวกับการ์ด หาได้แล้ว/ยกเลิก · ชุดหลัก = ทุกใบ · ชุดล่วงหน้า = เฉพาะใบที่ยังไม่ถึงวันต้องการ
     const done = parseWorkDoneBoxId(kpiId);
     if (done) {
-      const { from, to, records } = cohortScope;
+      const { from, to } = cohortScope;
+      // ตามวันเหตุการณ์ (30 พ.ย. 2569): วันอ้างอิงของแถว = วันแจ้งเข้าคนสุดท้าย/วันยกเลิก — ชุดเดียวกับเลขบนกล่อง
+      const records = doneScope ? doneScope.records.map((r) => ({ ...r, requestDate: r.closureDate ?? r.requestDate })) : cohortScope.records;
       const todayYmd = toYmdBangkok(new Date());
       const cohortKind = done.kind === 'filled' ? 'closed' : 'cancelled';
       const drill = buildCohortDrillDown(
@@ -944,7 +983,7 @@ const SupervisorDashboard: React.FC = () => {
           })();
     const pickLabel = !(kpiId in WORK_STATUS_OF_KPI) ? label : isAdvanceStatusBoxId(kpiId) ? `ล่วงหน้า · ${label}` : `สถานะ ${label}`;
     return { kpiId, label: pickLabel, panel: buildStatusLeadPanel(jobs), amountLabel: LEAD_AMOUNT_LABEL.remaining, note: null };
-  }, [statusPick, period, dateRange, jobsWithoutAgeFilter, cohortScope, jobById]);
+  }, [statusPick, period, dateRange, jobsWithoutAgeFilter, cohortScope, doneScope, jobById]);
 
   const handleKpiClick = useCallback(
     (kpiId: string, label: string, expectedRequests?: number | null) => {

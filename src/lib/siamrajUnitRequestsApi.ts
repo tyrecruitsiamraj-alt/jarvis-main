@@ -106,6 +106,19 @@ export async function fetchSiamrajThroughput(from: string, to: string): Promise<
   return Array.isArray(data) ? data : [];
 }
 
+/**
+ * ปิดแล้ว/ยกเลิกตามวันเหตุการณ์ + แจ้งเข้าในช่วง (เจ้าของ 30 พ.ย. 2569) — กล่อง "ปิดแล้ว"/"ยกเลิก" ของสถานะทำงาน
+ * `records[].closureDate` = วันแจ้งเข้าคนสุดท้าย (ปิดแล้ว) / วันยกเลิก · `informs` = ใบแจ้งเข้าในช่วงต่อใบขอ
+ */
+export type SiamrajDoneEvents = { records: SiamrajThroughputRecord[]; informs: Array<{ requestNo: string; departmentCode?: string; count: number }> };
+export async function fetchSiamrajDoneEvents(from: string, to: string): Promise<SiamrajDoneEvents> {
+  const params = new URLSearchParams({ done: '1', from, to });
+  const r = await apiFetch(`/api/siamraj/unit-requests?${params}`, { cache: 'no-store' });
+  if (!r.ok) throw new Error(await readErrorMessage(r, 'โหลดยอดปิดแล้วตามวันแจ้งเข้าไม่สำเร็จ'));
+  const data = await readJsonSafe<SiamrajDoneEvents>(r);
+  return { records: Array.isArray(data?.records) ? data.records : [], informs: Array.isArray(data?.informs) ? data.informs : [] };
+}
+
 /** รายการใบขอที่ปิด/แจ้งเข้าในช่วง — สำหรับ drill-down การ์ด "ปิดใบขอ" (position_units = จำนวนที่ปิด) */
 export async function fetchSiamrajClosedRequests(from: string, to: string, limit?: number): Promise<JobRequest[]> {
   const params = new URLSearchParams({ closed: '1', from, to });

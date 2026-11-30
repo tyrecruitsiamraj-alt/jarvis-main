@@ -418,3 +418,123 @@ export async function listResignationUnitRanking(options: {
     }))
     .filter((r) => r.positions > 0);
 }
+
+/**
+ * ═══ ปิดแล้ว / ยกเลิก ตามวันที่เกิดเหตุ (เจ้าของ 30 พ.ย. 2569) — ชั้นคู่ขนาน ไม่แตะตัวนับ cohort เดิม ═══
+ * "ปิดแล้วต้องนับว่าใบที่ปิดแล้วใน erp … ปิดแล้วต้องนับวันที่แจ้งเข้าสิ่ว่าแจ้งเข้าวันไหน" · "กล่องยกเลิกก็นับวันที่ยกเลิกเหมือนกัน"
+ * + "แล้วจะรู้ได้ไงว่าแจ้งเข้าไปกี่คน"
+ *
+ * - ปิดแล้ว (`kind: 'filled'`) = ใบที่ ERP ปิดแล้ว (ไม่เหลืออัตราต้องหา · มีคนแจ้งเข้า) นับเข้าวันแจ้งเข้าคนสุดท้ายของใบ
+ *   ใบที่ไม่มีแถวแจ้งเข้า (ERP ใส่แค่ inform_qty) ใช้วันหยุดใบแทน
+ * - ยกเลิก (`kind: 'cancelled'`) = อัตราที่ไม่ได้คนของใบที่ปิด นับเข้าวันหยุดใบ/วันยกเลิก (`stop_date` › `cancel_date`)
+ * - แจ้งเข้า = ใบแจ้งเข้าที่ยังไม่ถูกยกเลิก (`activeInformWhereSql`) ที่วันแจ้งเข้าอยู่ในช่วง ทุกใบ (รวมใบที่ยังหาไม่ครบ)
+ * วันอ้างอิงของแถว (`closureDate`) = วันของเหตุการณ์ · `requestDate` ยังเป็นวันที่ต้องการคน (ล่วงหน้า/กดเปิดใบใช้ต่อ)
+ * ใบขอชั่วคราวไม่อยู่ในชุดนี้ (ยังไม่มีแจ้งเข้าใน ERP)
+ */
+export type SiamrajDoneEventInform = { requestNo: string; departmentCode?: string; count: number };
+export type SiamrajDoneEvents = { records: SiamrajThroughputRecord[]; informs: SiamrajDoneEventInform[] };
+
+type SqlDoneEventRow = SqlThroughputRow & { last_inform_date: Date | string | null; informs_in_range: number | string | null };
+
+export async function listSiamrajSqlServerDoneEvents(options: {
+  from: string;
+  to: string;
+  departmentScope?: DepartmentScope;
+}): Promise<SiamrajDoneEvents> {
+  const { from, to } = options;
+  if (!isDateYmd(from) || !isDateYmd(to)) throw new Error('from/to must be YYYY-MM-DD');
+  const filters = getSqlFilters();
+  const clsExclude = excludeClsContractTypeWhere('SS');
+  const deptScope = sqlServerDepartmentScopeClause(options.departmentScope ?? { mode: 'all' });
+  const rows = await siamrajSqlQuery<SqlDoneEventRow>(
+    `
+    WITH IR AS (
+      SELECT IH.request_no, COUNT_BIG(*) AS informs_in_range
+      FROM st_inform_head IH
+      WHERE ${activeInformWhereSql('IH')}
+        AND IH.inform_date >= @fromDate
+        AND IH.inform_date < DATEADD(day, 1, CONVERT(date, @toDate))
+      GROUP BY IH.request_no
+    ),
+    CAND AS (
+      SELECT request_no FROM IR
+      UNION
+      SELECT A0.request_no FROM st_request_head A0
+       WHERE (A0.stop_date >= @fromDate AND A0.stop_date < DATEADD(day, 1, CONVERT(date, @toDate)))
+          OR (A0.cancel_date >= @fromDate AND A0.cancel_date < DATEADD(day, 1, CONVERT(date, @toDate)))
+    ),
+    LI AS (
+      SELECT IH.request_no, MAX(IH.inform_date) AS last_inform_date, COUNT_BIG(*) AS inform_cnt
+      FROM st_inform_head IH
+      INNER JOIN CAND C ON C.request_no = IH.request_no
+      WHERE ${activeInformWhereSql('IH')}
+      GROUP BY IH.request_no
+    )
+    SELECT
+      A.request_no,
+      RTRIM(SS.department_code) AS department_code,
+      A.site_code,
+      SS.site_name,
+      (SELECT TOP 1 z.customer_name FROM st_site_contract_p1 z WHERE z.contract_no = A.contract_no) AS customer_name,
+      A.request_date,
+      A.want_date_from,
+      A.request_qty,
+      A.inform_qty,
+      A.is_inform_all,
+      CASE WHEN ISNULL(A.inform_qty, 0) > 0 THEN A.inform_qty ELSE ISNULL(LI.inform_cnt, 0) END AS effective_inform_qty,
+      A.status,
+      A.is_stop,
+      A.stop_no,
+      A.cancel_date,
+      A.stop_date,
+      CASE WHEN ISNULL(A.inform_qty, 0) > 0 OR ISNULL(LI.inform_cnt, 0) > 0 THEN 1 ELSE 0 END AS has_inform,
+      A.request_code AS request_action_code,
+      (SELECT TOP 1 z.request_name FROM st_ms_request z WHERE z.request_code = A.request_code) AS request_action_name,
+      (SELECT TOP 1 z.fname + ' ' + z.lname FROM hr_staff z WHERE z.staff_id = A.do_id) AS requester_name,
+      RTRIM(A.stop_code) AS stop_code,
+      (SELECT TOP 1 RTRIM(z.stop_by_name) FROM st_ms_stop_by z WHERE z.stop_by_code = A.stop_code) AS stop_reason,
+      LI.last_inform_date,
+      ISNULL(IR.informs_in_range, 0) AS informs_in_range
+    FROM CAND C
+    INNER JOIN st_request_head A ON A.request_no = C.request_no
+    INNER JOIN ms_site SS ON A.site_code = SS.site_code
+    LEFT JOIN LI ON LI.request_no = A.request_no
+    LEFT JOIN IR ON IR.request_no = A.request_no
+    WHERE SS.department_code BETWEEN @deptFrom AND @deptTo
+      AND A.site_code BETWEEN @siteFrom AND @siteTo
+      ${clsExclude}
+      ${deptScope.sql}
+  `,
+    { ...filters, fromDate: from, toDate: to, ...deptScope.params },
+  );
+  const overrides = await getLeadRulesOverrideMap();
+  return mapDoneEventRows(rows, from, to, (no) => resolveRequestLeadRules(overrides.get(no)));
+}
+
+/** แปลงแถว → ชุดปิดแล้ว/ยกเลิกตามวันเหตุการณ์ + ยอดแจ้งเข้า (แยกออกมาให้เทสต์ได้โดยไม่ต่อ ERP) */
+export function mapDoneEventRows(
+  rows: ReadonlyArray<SqlDoneEventRow>,
+  from: string,
+  to: string,
+  rulesOf: (requestNo: string) => RequestLeadRules = () => DEFAULT_REQUEST_LEAD_RULES,
+): SiamrajDoneEvents {
+  const inRange = (d: string | null) => !!d && d >= from && d <= to;
+  const records: SiamrajThroughputRecord[] = [];
+  const informs: SiamrajDoneEventInform[] = [];
+  for (const row of rows) {
+    const no = (row.request_no || '').trim();
+    const count = Number(row.informs_in_range) || 0;
+    const departmentCode = (row.department_code || '').trim().toUpperCase() || undefined;
+    if (no && count > 0) informs.push({ requestNo: no, departmentCode, count });
+    const base = mapThroughputRow(row, rulesOf(no));
+    if (base.some((r) => r.kind === 'remaining')) continue; // ใบยังไม่ปิด — นับแค่แจ้งเข้า
+    const stopDay = toYmd(row.stop_date) || toYmd(row.cancel_date);
+    const lastInform = toYmd(row.last_inform_date);
+    for (const r of base) {
+      const day = r.kind === 'filled' ? lastInform || stopDay : stopDay;
+      if (!inRange(day)) continue;
+      records.push({ ...r, closureDate: day });
+    }
+  }
+  return { records, informs };
+}

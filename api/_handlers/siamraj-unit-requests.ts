@@ -12,6 +12,7 @@ import {
   listSiamrajUnitRequests,
   dropClosedFromCache,
   listSiamrajThroughput,
+  listSiamrajDoneEvents,
   listSiamrajUnits,
   listSiamrajClosedRequests,
   getSiamrajUnitRequestById,
@@ -445,6 +446,19 @@ async function handler(req: AuthedReq, res: ApiRes) {
         getSiamrajDbSource() === 'sqlserver' ? listPrequestThroughput({ from, to, departmentScope }) : Promise.resolve([]),
       ]);
       return res.status(200).json([...erp, ...pre]);
+    }
+
+    /**
+     * ปิดแล้ว/ยกเลิก ตามวันเหตุการณ์ + ยอดแจ้งเข้า (เจ้าของ 30 พ.ย. 2569 — กล่อง "ปิดแล้ว"/"ยกเลิก" ของสถานะทำงาน)
+     * ชั้นคู่ขนาน: เส้น `throughput=1` (cohort ตามวันที่ต้องการคน) ไม่เปลี่ยน
+     */
+    if (getQuery(req, 'done') === '1') {
+      const from = getQuery(req, 'from');
+      const to = getQuery(req, 'to');
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to)) {
+        return sendError(res, 400, 'Bad request', 'ต้องระบุ from และ to เป็น YYYY-MM-DD');
+      }
+      return res.status(200).json(await listSiamrajDoneEvents({ from, to, departmentScope }));
     }
 
     if (getQuery(req, 'closed') === '1') {

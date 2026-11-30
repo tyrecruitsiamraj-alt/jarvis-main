@@ -10,7 +10,9 @@ import {
 } from './siamrajSqlServerRequests.js';
 import {
   listSiamrajSqlServerThroughput,
+  listSiamrajSqlServerDoneEvents,
   listResignationUnitRanking,
+  type SiamrajDoneEvents,
   type SiamrajThroughputRecord,
   type ResignationUnitRank,
 } from './siamrajSqlServerThroughput.js';
@@ -543,6 +545,20 @@ export async function listSiamrajThroughput(options: {
   // อ่านไม่สำเร็จ = ไม่จำ (ครั้งหน้าอ่านใหม่) · เกินจำนวน = ทิ้งตัวเก่าสุด
   value.catch(() => throughputCache.delete(key));
   if (throughputCache.size > THROUGHPUT_CACHE_MAX) throughputCache.delete(throughputCache.keys().next().value as string);
+  return value;
+}
+
+/** ปิดแล้ว/ยกเลิกตามวันเหตุการณ์ + แจ้งเข้า (30 พ.ย. 2569) — จำ 10 นาทีแบบเดียวกับ throughput · ไม่ได้ต่อ SQL Server = ว่าง */
+const doneCache = new Map<string, { at: number; value: Promise<SiamrajDoneEvents> }>();
+export async function listSiamrajDoneEvents(options: { from: string; to: string; departmentScope?: DepartmentScope }): Promise<SiamrajDoneEvents> {
+  if (getSiamrajDbSource() !== 'sqlserver') return { records: [], informs: [] };
+  const key = JSON.stringify([options.from, options.to, scopeCacheKey(options.departmentScope ?? { mode: 'all' })]);
+  const hit = doneCache.get(key);
+  if (hit && Date.now() - hit.at < THROUGHPUT_CACHE_MS) return hit.value;
+  const value = listSiamrajSqlServerDoneEvents(options);
+  doneCache.set(key, { at: Date.now(), value });
+  value.catch(() => doneCache.delete(key));
+  if (doneCache.size > THROUGHPUT_CACHE_MAX) doneCache.delete(doneCache.keys().next().value as string);
   return value;
 }
 

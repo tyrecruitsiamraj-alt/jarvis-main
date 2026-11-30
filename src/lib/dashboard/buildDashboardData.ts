@@ -51,6 +51,9 @@ import {
   sumThroughputInRange,
   sumCohortStockByRequestDate,
   sumCohortDoneByAdvance,
+  sumDoneByEvent,
+  type DoneEventInform,
+  type DoneEventSplit,
   cohortDoneRequestKeys,
   cohortRemainingByRequest,
   throughputKeysOfJob,
@@ -717,28 +720,51 @@ function buildWorkTopKpis(
   open: { all: { positions: number; requests: number }; advance: { positions: number; requests: number } },
   requests: { all: number; advance: number },
   scopeHint: string,
+  /** ปิดแล้ว/ยกเลิกตามวันเหตุการณ์ (30 พ.ย. 2569) — มี = กล่องปิดแล้ว/ยกเลิกใช้ชุดนี้ · ใบขอทั้งหมดยังเป็น cohort วันต้องการคน */
+  byEvent?: DoneEventSplit | null,
 ): { main: DashboardKpi[]; advance: DashboardKpi[] } {
   const n = (v: number) => v.toLocaleString('th-TH');
-  const doneOf = (kind: 'filled' | 'cancelled', advance: boolean) =>
+  const doneOf = (src: CohortDoneSplit, kind: 'filled' | 'cancelled', advance: boolean) =>
     advance
-      ? done[kind].advance
-      : { positions: done[kind].main.positions + done[kind].advance.positions, requests: done[kind].main.requests + done[kind].advance.requests };
+      ? src[kind].advance
+      : { positions: src[kind].main.positions + src[kind].advance.positions, requests: src[kind].main.requests + src[kind].advance.requests };
   const group = (advance: boolean): DashboardKpi[] => {
     const rest = advance ? open.advance : open.all;
-    const filled = doneOf('filled', advance);
-    const cancelled = doneOf('cancelled', advance);
+    const filled = doneOf(done, 'filled', advance);
+    const cancelled = doneOf(done, 'cancelled', advance);
     const total = rest.positions + filled.positions + cancelled.positions;
     const req = advance ? requests.advance : requests.all;
     const restLabel = WORK_OPEN_LABEL;
-    const box = (kind: 'filled' | 'cancelled', c: { positions: number; requests: number }): DashboardKpi => ({
+    const box = (kind: 'filled' | 'cancelled', c: { positions: number; requests: number }, description: string): DashboardKpi => ({
       id: workDoneBoxId(kind, advance),
       label: WORK_DONE_LABEL[kind],
       value: c.positions,
       secondaryCount: c.requests,
       secondaryLabel: 'ใบขอ',
-      description: `${scopeHint} · ${n(c.positions)} อัตรา · ${n(c.requests)} ใบ`,
+      description,
       trendPercent: null,
     });
+    const cohortLine = (c: { positions: number; requests: number }) => `${scopeHint} · ${n(c.positions)} อัตรา · ${n(c.requests)} ใบ`;
+    let filledBox = box('filled', filled, cohortLine(filled));
+    let cancelledBox = box('cancelled', cancelled, cohortLine(cancelled));
+    if (byEvent) {
+      // ปิดแล้ว = ใบที่ ERP ปิด นับเข้าวันแจ้งเข้าคนสุดท้าย · ยกเลิก = วันที่ยกเลิก — บวกลงตัวในกล่องตัวเอง
+      const ef = doneOf(byEvent, 'filled', advance);
+      const ec = doneOf(byEvent, 'cancelled', advance);
+      const im = advance
+        ? byEvent.informs.advance
+        : {
+            all: byEvent.informs.main.all + byEvent.informs.advance.all,
+            onClosed: byEvent.informs.main.onClosed + byEvent.informs.advance.onClosed,
+            closedBefore: byEvent.informs.main.closedBefore + byEvent.informs.advance.closedBefore,
+          };
+      filledBox = box(
+        'filled',
+        ef,
+        `ตามวันแจ้งเข้า · ${n(ef.positions)} อัตรา = แจ้งเข้าในช่วง ${n(im.onClosed)} + ก่อนช่วง ${n(im.closedBefore)} · ${n(ef.requests)} ใบ · แจ้งเข้าในช่วง ${n(im.all)} คน = ใบปิดแล้ว ${n(im.onClosed)} + ใบ${WORK_OPEN_LABEL} ${n(im.all - im.onClosed)}`,
+      );
+      cancelledBox = box('cancelled', ec, `ตามวันที่ยกเลิก · ${n(ec.positions)} อัตรา · ${n(ec.requests)} ใบ`);
+    }
     return [
       {
         id: workTopTotalId(advance),
@@ -746,11 +772,11 @@ function buildWorkTopKpis(
         value: total,
         secondaryCount: req,
         secondaryLabel: 'ใบขอ',
-        description: `${restLabel} ${n(rest.positions)} + ปิดแล้ว ${n(filled.positions)} + ยกเลิก ${n(cancelled.positions)} = ${n(total)} อัตรา · ${n(req)} ใบ`,
+        description: `${byEvent ? `${scopeHint}: ` : ''}${restLabel} ${n(rest.positions)} + ปิดแล้ว ${n(filled.positions)} + ยกเลิก ${n(cancelled.positions)} = ${n(total)} อัตรา · ${n(req)} ใบ`,
         trendPercent: null,
       },
-      box('filled', filled),
-      box('cancelled', cancelled),
+      filledBox,
+      cancelledBox,
     ];
   };
   return { main: group(false), advance: group(true) };
@@ -1124,6 +1150,11 @@ export type BuildDashboardTrendInput = {
   throughputRecords?: ThroughputRecord[];
   /** throughput ช่วงก่อน (กรองชุดเดียวกัน) — ลูกศรแนวโน้มบนการ์ด · null/ไม่ส่ง = ไม่มีลูกศร */
   previousThroughputRecords?: ThroughputRecord[] | null;
+  /**
+   * ปิดแล้ว/ยกเลิกตามวันเหตุการณ์ + แจ้งเข้า (เจ้าของ 30 พ.ย. 2569 · `?done=1` · กรองชุดเดียวกับ throughput)
+   * มี = กล่อง "ปิดแล้ว"/"ยกเลิก" ของสถานะทำงานนับตามวันแจ้งเข้า/วันยกเลิก · ไม่มี (โหลดไม่ขึ้น/ปิดด้วย `?done=cohort`) = แบบเดิม
+   */
+  doneEvents?: { records: ThroughputRecord[]; informs: DoneEventInform[] } | null;
 };
 
 function buildAgeDaysBreakdown(jobs: JobRequest[], today: Date) {
@@ -1358,6 +1389,7 @@ export function buildDashboardData(
       advance: new Set([...advanceOpenIds, ...doneKeys.advance]).size,
     },
     period ? 'ต้องการคนในช่วงที่เลือก' : 'ต้องการคนในช่วงแนวโน้ม',
+    period && trend?.doneEvents ? sumDoneByEvent(trend.doneEvents.records, trend.doneEvents.informs, periodFrom, periodTo, todayYmd) : null,
   );
   const remainingBridge =
     !period && cohortStock
