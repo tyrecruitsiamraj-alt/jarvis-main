@@ -154,6 +154,8 @@ const PublicPostingApplyPage: React.FC = () => {
           channelLabel: info.channelLabel,
           attachDocuments: info.attachDocuments === true,
           applyFields: Array.isArray(info.applyFields) ? info.applyFields : [],
+          // คำถามของกล่อง แบบ Google Form (203 · 30 พ.ย. 2569)
+          boxQuestions: Array.isArray(info.boxQuestions) ? info.boxQuestions : [],
         }}
       />
     </div>

@@ -82,6 +82,8 @@ describe('ฟอร์มกล่อง — ต่อสายครบ', () =>
   it('หน้าสมัครได้คำถามของกล่อง · ข้อบังคับกันที่ server · กล่องไม่ให้ AI โทร = ไม่เข้าคิว', () => {
     const link = read('api/_handlers/public/apply-link.ts');
     expect(link).toContain('boxQuestions,');
+    // หน้าลิงก์ต้องส่งคำถามต่อให้ฟอร์ม (ขึ้นเว็บรอบแรกลืม — คำถามไม่ขึ้น)
+    expect(read('src/pages/public/PublicPostingApplyPage.tsx')).toContain('boxQuestions: Array.isArray(info.boxQuestions) ? info.boxQuestions : [],');
     expect(link).toContain('attachDocuments: boxQuestions.length > 0 ? !!fileQ');
     const apply = read('api/_handlers/public/apply.ts');
     expect(apply).toContain("return sendError(res, 400, 'Bad request', `กรุณาตอบ: ${r.missing.join(', ')}`)");
