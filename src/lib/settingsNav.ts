@@ -24,6 +24,7 @@ export const SETTINGS_TAB_IDS = [
   'matchWeights',
   'lumosMode',
   'callRetry',
+  'aiAge',
   'callScripts',
   'aiSettings',
   'callSuppression',
@@ -55,6 +56,7 @@ export const SETTINGS_TAB_LABEL: Record<SettingsTabId, string> = {
   matchWeights: 'น้ำหนักเรียงผู้สมัคร',
   lumosMode: 'โหมดส่งงานให้ Lumos',
   callRetry: 'โทรซ้ำคนไม่รับสาย',
+  aiAge: 'อายุที่ AI ไม่โทร',
   callScripts: 'บทพูดของ AI',
   aiSettings: 'AI ที่ใช้คิดงาน',
   callSuppression: 'บัญชีห้ามโทร',
@@ -81,6 +83,7 @@ export const SETTINGS_TAB_HINT: Record<SettingsTabId, string> = {
   matchWeights: 'เกณฑ์เรียงลำดับผู้สมัครที่ AI แนะนำ',
   lumosMode: 'ให้ AI โทรเอง / ช่วยโทร / โทรมือ',
   callRetry: 'เวลาโทรซ้ำ · โทรได้กี่ครั้ง',
+  aiAge: 'แยกตาม BU · เว้นว่าง = ไม่กัน',
   callScripts: 'แก้บทที่ AI พูดตอนโทร — มีผลกับสายใหม่ทันที',
   aiSettings: 'เลือกเจ้า AI และโมเดลที่ใช้จับคู่งานและอ่านใบขอ',
   callSuppression: 'เบอร์ที่ AI ไม่โทรถึงชั่วคราว — ดูเหตุผลและปลดได้',
@@ -114,7 +117,7 @@ export const SETTINGS_GROUP_TABS: Record<SettingsGroupId, readonly SettingsTabId
   // ทีมสรรหา/คัดสรร/OPL/Online ถอดแล้ว (เจ้าของ 19 ต.ค. 2569) — รายชื่อเจ้าหน้าที่มาจากหน้าผู้ใช้งานที่เดียว
   people: ['users', 'roles'],
   look: ['appearance', 'navMenu'],
-  automation: ['lumosMode', 'callRetry', 'callScripts', 'aiSettings', 'callSuppression', 'autoMove', 'matchWeights', 'integrations', 'documents'],
+  automation: ['lumosMode', 'callRetry', 'aiAge', 'callScripts', 'aiSettings', 'callSuppression', 'autoMove', 'matchWeights', 'integrations', 'documents'],
   data: ['workStatus', 'leadRules', 'cancelReasons', 'reference', 'applyLinks', 'lineIds', 'pdpaRequests'],
   monitor: ['health', 'audit'],
 };

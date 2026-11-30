@@ -12007,7 +12007,7 @@ Choice: รายได้เฉลี่ยโชว์ ติ๊กซ่อ�
 
 | ไฟล์ | ที่แก้ |
 | --- | --- |
-| `src/lib/applicantAge.ts` (**ใหม่**) | `OVER_AGE_MIN = 58` · `isOverAge` · `OVER_AGE_REASON` — ตัวตัดสินเดียวทั้ง server และจอ · ไม่รู้อายุ = ไม่เกิน |
+| `src/lib/applicantAge.ts` (**ใหม่**) | `isOverAge(age, bu?)` · `overAgeReason(bu?)` — ตัวตัดสินเดียวทั้ง server และจอ · ไม่รู้อายุ = ไม่เกิน · ⚠️ 30 พ.ย. 2569 เลขย้ายไปตั้งได้แยก BU (`src/lib/aiAgePolicy.ts` · ดูรายการท้ายไฟล์) |
 | `src/lib/recruitRm.ts` | มุมมอง `over_age` "อายุเกิน" ใน `RM_LIST_VIEWS(_SHOWN)` · ทั้งหมดยังเห็นทุกคน |
 | `api/_lib/lumosDispatch.ts` | `enqueueLumosInterviewForApplications`: ข้ามอายุเกินก่อนประกอบ payload · `created_by_name === null` = กรอกเองผ่านลิงก์ ⇒ `buildApplyQuestions` + `loadApplyScriptFacts` (อ่านครั้งเดียวต่อใบขอ) · `buildApplicationInterviewPayload(app, now, applyFacts)` |
 | `api/_lib/applyScriptFacts.ts` (**ใหม่**) | พื้นที่ (`publicSafeAddressParts` → `speakableWorkArea`) · ช่วงอายุ · รายได้ (ทีมตั้งเองชนะ · ไม่งั้น `monthlyGuaranteedIncome`) · สวัสดิการ (`speakableBenefitLine`) — ใบขอผ่านสำเนา · เพดาน 4 วิ · ล้ม = `{}` (บรรทัดหาย ไม่เดา) |
@@ -14921,3 +14921,8 @@ Choice: ข้อ 5 "เหลือแค่ที่ยังไม่จบ" 
   · ต่างจากหน้าหลักที่เดียว: หาได้นับตาม **วันแจ้งเข้า** (`st_inform_head.inform_date` → `PenaltyInform.informYmd` · `informsByInformDate`) หน้าหลักนับวันเริ่มงาน · ใบที่ ERP ปิดไปก่อนช่วงแล้วมีคนแทนแจ้งเข้าในช่วง ไม่นับเป็นปิดแล้วของช่วง (แบบบ่ายนับ ⇒ LBD พ.ย. เกิน 46 ใบ)
   · `buildDashboardData` รับ `workFlow` → `buildWorkTopKpis(..., flow)` (`flowTopKpis`) · กล่องสถานะแยกจาก `workFlowRemainingByKey` · บรรทัดเล็กกล่องเหลือหา `flowRemainLine` (DashboardShell โชว์ `remain.description`) · ล่วงหน้า: ใบเปิดใช้ `workStatusBoxIdOf` ของใบใน feed · ใบนอก feed = ไม่มีสถานะ (ชุดหลัก)
   · ทางถอย `?done=event` = ปิดแล้วตามวันเหตุการณ์ (`doneEvents`) · `?done=cohort` = แบบเดิม · โหลดไม่ขึ้น = ถอยตามลำดับ · ⚠️ กด "ใบขอทั้งหมด" ยังเป็นกราฟรายเดือนแบบเดิม (นับตามวันที่ต้องการคน) · เทสต์ `tests/api/dashboardWorkFlow2569-11-30.test.ts`
+- 30 พ.ย. 2569 เจ้าของ *"ปรับเรื่องอายุที่จะไม่ส่งโทรหน่อย ขอหน้าตั้งค่าหน่อย"* · Choice "แยกตาม BU" — **อายุที่ AI ไม่โทร** ตั้งได้ที่ ตั้งค่า › อายุที่ AI ไม่โทร (`src/pages/settings/AiAgePolicyTab.tsx` · แท็บ `aiAge` กลุ่มอัตโนมัติ) แถว LBD/LBA/LM/DS/SN + ใบที่ไม่รู้ BU · เว้นว่าง = ไม่กัน · ค่าเริ่ม 58 ทุกแถว (พฤติกรรมเดิม)
+  · ความหมาย/normalize `src/lib/aiAgePolicy.ts` ที่เดียว (`isOverAgeFor` · `overAgeReasonFor` · `ageOkSql` · ค่าปัจจุบันของโมดูล `setCurrentAiAgePolicy`) · 🔴 ค่าอ่านไม่ออก/นอก 15–99 = 58 ไม่ใช่ไม่กัน
+  · ตาราง `app_ai_age_policy` (migration 204) · ที่เก็บ `api/_lib/aiAgePolicyStore.ts` (`loadAiAgePolicy` cache 60 วิ · `appBusOf` · `ageOkForAppSql` คิวรีย่อยหา BU ด้วย `appBuSql`) · เส้น `GET/PUT /api/ai-age-policy` (`api/_handlers/ai-age-policy.ts` · PUT admin · จดบันทึก `ai-age-policy.update`)
+  · ตัวส่ง AI ทุกเส้นต้อง `await loadAiAgePolicy()` ก่อนตัดสิน/ประกอบ SQL: `lumosDispatch.ts` (2 ตัว enqueue) · `application-call-choice.ts` · `callChoiceWorker.ts` · `application-dispatch.ts` · `incomeReadyDispatch.ts` · `applicationDispatchRetry.ts` · `recruit-overview.ts`
+  · หน้าเว็บ: `AppLayout.tsx` โหลดค่าครั้งเดียวตอนเปิด (ค่าเปลี่ยน = วาดลูกใหม่) · ผู้ใช้ `isOverAge(age, bu)` = `recruitRm.ts` (department_code) · `homeTopicReport.ts` · `homeOnline.ts` · `homeProportion.ts` · `applicantAiAnswerText.ts` · Scrap ไม่รู้ BU ใช้ค่าใบที่ไม่รู้ BU · เทสต์ `tests/api/aiAgePolicy.test.ts` + `tests/api/overAge2569-10-05.test.ts`

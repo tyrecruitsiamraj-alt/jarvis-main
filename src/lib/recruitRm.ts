@@ -1,6 +1,6 @@
 import { fullDaysSince } from '@/lib/fullDays';
 import { toYmdBangkok } from '@/lib/dateTh';
-import { isOverAge, OVER_AGE_REASON } from '@/lib/applicantAge';
+import { isOverAge, overAgeReason } from '@/lib/applicantAge';
 import { aiBlockBoxOf } from '@/lib/aiBlockReasons';
 import { isNoCallView, noCallViewOf, type NoCallView } from '@/lib/applicantNoCall';
 import { aiQueueStatusOf } from '@/lib/applicantAiQueueStatus';
@@ -314,7 +314,10 @@ export const RM_AI_SEND_BLOCKED: Partial<Record<RmShownView, string>> = {
   offered_recently: 'AI เพิ่งเสนองานคนนี้ — เก็บไปโทรเองได้',
   kept: 'มีคนเก็บไปโทรเองอยู่',
   no_name: 'ไม่มีชื่อ AI เรียกชื่อไม่ได้ — เก็บไปโทรเองแทน',
-  over_age: OVER_AGE_REASON,
+  // เลขตามที่ตั้งจริง (ตั้งค่า › อายุที่ AI ไม่โทร · 30 พ.ย. 2569) — ค่ากลาง · แถวที่รู้ BU ดู `overAgeReason(bu)`
+  get over_age() {
+    return overAgeReason();
+  },
 };
 
 /** ใบนี้ส่ง AI ไม่ได้เพราะอะไร (null = ส่งได้) — ตัวตัดสินเดียวของปุ่มรายแถวและปุ่มส่งรวม */
@@ -438,8 +441,8 @@ export function rmShownViewOf(r: PublicApplication): RmBoxView {
   if (isAppointmentFailedReturn(r)) return 'appt_failed';
   if (isInterestedApplicant(r)) return 'interested';
   if (isNotInterestedApplicant(r)) return 'declined';
-  // อายุ 58 ปีขึ้นไป AI ไม่โทร — กล่องของตัวเอง (25 พ.ย. 2569) · คนโทรเองแล้วได้คำตอบสนใจ/ไม่สนใจ ยังอยู่กล่องคำตอบ
-  if (isOverAge(r.age)) return 'over_age';
+  // อายุเกินเกณฑ์ของ BU (ตั้งค่า › อายุที่ AI ไม่โทร · ค่าเริ่ม 58) — กล่องของตัวเอง (25 พ.ย. 2569) · คนโทรเองแล้วได้คำตอบสนใจ/ไม่สนใจ ยังอยู่กล่องคำตอบ
+  if (isOverAge(r.age, r.department_code)) return 'over_age';
   const talkedOrNot = (): 'ai_talked' | 'no_pickup' => (r.ai_answer && TALKED_NO_ANSWER.has(r.ai_answer.micro) ? 'ai_talked' : 'no_pickup');
   const q = aiQueueStatusOf(r);
   if (q) {

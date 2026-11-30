@@ -6,7 +6,7 @@ import { FOLLOW_STATUS_LABEL, isFollowCallStatus } from '@/lib/followApi';
 import { IRECRUIT_PULL_STATE_LABEL, irecruitPullState } from '@/lib/irecruitPullStatus';
 import { IRECRUIT_PULL_CREATED_BY, RM_LIST_VIEW_LABEL, rmShownViewOf } from '@/lib/recruitRm';
 import { isNoCallView, type NoCallView } from '@/lib/applicantNoCall';
-import { isOverAge, OVER_AGE_REASON } from '@/lib/applicantAge';
+import { isOverAge, overAgeReason } from '@/lib/applicantAge';
 import { isScrapApplication } from '@/lib/scrapCandidates';
 
 export const SCRAP_NOT_SENT_REASON = 'Scrap ยังไม่กดส่ง AI';
@@ -32,7 +32,7 @@ export function notSentReasonOf(r: PublicApplication): string {
   const blocked = r.ai_block_reason?.split(' — ')[0]?.trim();
   if (blocked) return blocked;
   // อายุเกิน = AI ไม่โทร (3 พ.ย. 2569 เดิมขึ้น "สมัครผ่านลิงก์ ระบบไม่ได้ส่ง" 14 คน)
-  if (isOverAge(r.age)) return OVER_AGE_REASON;
+  if (isOverAge(r.age, r.department_code)) return overAgeReason(r.department_code);
   if (!r.job_id) return 'ไม่ผูกใบขอ';
   if (r.call_choice === 'ai' || r.call_choice === 'auto_ai') return 'เลือกให้ AI โทรแล้ว รอระบบส่ง';
   // ใบจากรายชื่อ Scrap (25 พ.ย. 2569) — ไม่ใช่ "เพิ่มเอง/นำเข้า"
@@ -128,7 +128,7 @@ export function rmRowStatusOf(r: PublicApplication, now: number = Date.now()): R
       return { view, title: 'iRecruit', detail: join('ดึงจาก iRecruit ยังไม่ส่ง AI', st ? IRECRUIT_PULL_STATE_LABEL[st] : null), tone: 'warn' };
     }
     case 'over_age':
-      return { view, title: 'อายุเกิน', detail: join(typeof r.age === 'number' ? `${r.age} ปี` : null, OVER_AGE_REASON), tone: 'warn' };
+      return { view, title: 'อายุเกิน', detail: join(typeof r.age === 'number' ? `${r.age} ปี` : null, overAgeReason(r.department_code)), tone: 'warn' };
     case 'no_job':
       return { view, title: 'ไม่ผูกใบขอ', detail: 'AI ไม่โทร · เลือกใบขอแล้วกดส่ง AI ได้', tone: 'warn' };
     case 'appt_failed':

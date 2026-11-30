@@ -14,6 +14,7 @@
 import type { InterestJourney } from '@/lib/homeTopicReport';
 import { classifyCallMicro, INTEREST_VOCAB } from '@/lib/callMicroOutcome';
 import type { RequestLeadKind } from '@/lib/requestLeadKind';
+import { isOverAge } from './applicantAge';
 
 export type OnlineRequestState = 'open' | 'fullyClosed' | 'cancelledAll' | 'partialCancelled';
 
@@ -293,8 +294,7 @@ export const ONLINE_AI_CALLED: ReadonlyArray<{ key: OnlineAiBucket; label: strin
   { key: 'failed', label: 'ไม่รับสาย' },
 ];
 
-/** อายุเกินที่ระบบไม่ส่งให้ AI — ตัวเดียวกับ `OVER_AGE_MIN` ของหน้าหลัก */
-const ONLINE_OVER_AGE = 58;
+/** อายุเกินที่ระบบไม่ส่งให้ AI = `isOverAge` ตัวเดียวกับหน้าหลัก (ตั้งค่าแยกตาม BU · 30 พ.ย. 2569) */
 
 export type OnlineApplicantKind = 'sent' | 'overAge' | 'notSent';
 
@@ -304,7 +304,7 @@ export type OnlineApplicantKind = 'sent' | 'overAge' | 'notSent';
  */
 export function onlineApplicantKindOf(r: OnlineApplicantRow): OnlineApplicantKind {
   if (r.queued) return 'sent';
-  return (r.age ?? 0) >= ONLINE_OVER_AGE ? 'overAge' : 'notSent';
+  return isOverAge(r.age, r.bu) ? 'overAge' : 'notSent';
 }
 
 /** ใบที่ส่งให้ AI แล้วอยู่ตรงไหน — มีผล (ไม่ใช่ยกเลิก) = โทรแล้ว แตกผล · ยังอยู่ในคิว = รอ · ที่เหลือ = ยกเลิก */

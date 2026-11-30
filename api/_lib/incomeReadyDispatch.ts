@@ -19,7 +19,7 @@ import { tableInAppSchema } from './schema.js';
 import { notNoAiFormSql } from './applyForms.js';
 import { enqueueLumosInterviewForApplications } from './lumosDispatch.js';
 import { listSiamrajUnitRequests } from './siamrajUnitRequests.js';
-import { OVER_AGE_MIN } from '../../src/lib/applicantAge.js';
+import { ageOkForAppSql, loadAiAgePolicy } from './aiAgePolicyStore.js';
 import { logError, logInfo } from './logger.js';
 import { splitIrecruitDuplicates } from './irecruitDuplicates.js';
 
@@ -73,7 +73,7 @@ export function waitingApplicationsSql(): string {
       and a.link_id is not null
       and a.created_by_name is null
       and a.created_at >= $2::timestamptz
-      and (a.age is null or a.age < ${OVER_AGE_MIN})
+      and ${ageOkForAppSql('a')}
       and not exists (select 1 from ${QUEUE} q where q.person_ref = 'app-' || a.id::text)
       and not exists (select 1 from ${CANCELLATIONS} c where c.application_id = a.id)
       -- ฟอร์มที่ติ๊ก "ไม่ส่ง AI โทร" (202 · 30 พ.ย. 2569)
@@ -86,6 +86,7 @@ export async function dispatchWaitingApplications(
   requestNo: string,
 ): Promise<{ found: number; queued: number; skipped: number }> {
   const jobId = jobIdOfNoteKey(requestNo);
+  await loadAiAgePolicy(); // อายุที่ AI ไม่โทร ตาม BU — โหลดก่อนประกอบ SQL
   const { rows } = await dbQuery<WaitingRow>(waitingApplicationsSql(), [jobId, INCOME_GATE_SINCE]);
   if (rows.length === 0) return { found: 0, queued: 0, skipped: 0 };
   // สำเนาใบขอเพิ่งถูกล้างตอนบันทึก — อุ่นก่อน ไม่งั้นตัวอ่านรายได้ (เพดาน 4 วิ) หมดเวลาแล้วไม่ส่ง

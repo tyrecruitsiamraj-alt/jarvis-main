@@ -65,6 +65,7 @@ import { addDays } from '../../src/lib/trends/timeBuckets.js';
 import { monthWindow, rangeWindow } from '../../src/lib/recruitOverviewWindow.js';
 import { fullDaysSince } from '../../src/lib/fullDays.js';
 import { isOverAge } from '../../src/lib/applicantAge.js';
+import { loadAiAgePolicy } from '../_lib/aiAgePolicyStore.js';
 import { aiBlockBoxOf } from '../../src/lib/aiBlockReasons.js';
 import { isOutOfAreaAnswer } from '../../src/lib/outOfAreaAnswer.js';
 import { loadOnlineRequestRows } from '../_lib/homeOnlineSql.js';
@@ -506,7 +507,7 @@ export function toFact(
     screening: r.screening === 'passed' || r.screening === 'not_passed' ? r.screening : null,
     claimedBy: asOf && iso(r.claimed_at) && String(iso(r.claimed_at)) >= asOf.cutoff ? null : text(r.claimed_by),
     claimedAt: asOf && iso(r.claimed_at) && String(iso(r.claimed_at)) >= asOf.cutoff ? null : iso(r.claimed_at),
-    overAge: isOverAge(r.age as number | string | null),
+    overAge: isOverAge(r.age as number | string | null, text(r.bu)),
     ...aiBlockOf(text(r.ai_block_reason)),
     aiOutOfArea: Boolean(r.ai_outcome) && isOutOfAreaAnswer(text(r.ai_summary), text(r.ai_reply)),
     onBoard: boardPhones ? Boolean(phone && boardPhones.has(phone)) : null,
@@ -1211,6 +1212,8 @@ export async function loadApplicantNames(ids: readonly string[], scope: Departme
 }
 
 async function handler(req: AuthedReq, res: ApiRes) {
+  // อายุที่ AI ไม่โทร ตาม BU (ตั้งค่า · 30 พ.ย. 2569) — โหลดก่อนคิดกล่อง "อายุเกิน" · อ่านไม่ได้ = ค่าเริ่ม
+  await loadAiAgePolicy().catch(() => null);
   if ((req.method || 'GET').toUpperCase() !== 'GET') {
     res.setHeader?.('Allow', 'GET');
     return sendError(res, 405, 'Method not allowed');

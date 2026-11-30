@@ -5,7 +5,7 @@ import PageHeader from '@/components/shared/PageHeader';
 import { useAuth } from '@/contexts/AuthContext';
 import { apiFetch } from '@/lib/apiFetch';
 import type { User, AuditLog } from '@/types';
-import { Users, Shield, Link2, MessageCircle, Database, FileText, Palette, ListChecks, ListOrdered, SlidersHorizontal, PhoneForwarded, Repeat, MoveRight, Activity,
+import { Users, Shield, Link2, MessageCircle, Database, FileText, Palette, ListChecks, ListOrdered, SlidersHorizontal, PhoneForwarded, Repeat, Hourglass, MoveRight, Activity,
   MessageSquareText,
   Cpu,
   PhoneOff,
@@ -29,6 +29,7 @@ import AiSettingsTab from '@/pages/settings/AiSettingsTab';
 import CallSuppressionTab from '@/pages/settings/CallSuppressionTab';
 import IntegrationKeysTab from '@/pages/settings/IntegrationKeysTab';
 import CallRetryTab from '@/pages/settings/CallRetryTab';
+import AiAgePolicyTab from '@/pages/settings/AiAgePolicyTab';
 import ApplyLinksTab from '@/pages/settings/ApplyLinksTab';
 import LineIdsTab from '@/pages/settings/LineIdsTab';
 import PdpaRequestsTab from '@/pages/settings/PdpaRequestsTab';
@@ -117,6 +118,7 @@ const TAB_ICON: Record<SettingsTab, React.ElementType> = {
   matchWeights: SlidersHorizontal,
   lumosMode: PhoneForwarded,
   callRetry: Repeat,
+  aiAge: Hourglass,
   callScripts: MessageSquareText,
   aiSettings: Cpu,
   callSuppression: PhoneOff,
@@ -859,6 +861,7 @@ const AdminSettings: React.FC = () => {
         {activeTab === 'matchWeights' && <MatchPriorityWeightsTab />}
         {activeTab === 'lumosMode' && <LumosDispatchModeTab />}
         {activeTab === 'callRetry' && <CallRetryTab />}
+        {activeTab === 'aiAge' && <AiAgePolicyTab />}
         {activeTab === 'applyLinks' && <ApplyLinksTab />}
         {activeTab === 'lineIds' && <LineIdsTab />}
         {activeTab === 'callScripts' && <CallScriptsTab />}

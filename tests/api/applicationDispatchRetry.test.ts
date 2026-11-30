@@ -4,6 +4,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 const pushCfg = vi.hoisted(() => ({ value: null as null | object }));
 vi.mock('../../api/_lib/lumosPushClient.js', () => ({ getLumosPushConfig: () => pushCfg.value }));
 const db = vi.hoisted(() => ({ calls: 0 }));
+// ค่าอายุที่ AI ไม่โทร (30 พ.ย. 2569) อ่านจากฐานแยกอีกครั้ง — จำลองเป็นค่าเริ่ม ไม่ให้กินลำดับ dbQuery ที่เทสต์นี้นับ
+vi.mock('../../api/_lib/aiAgePolicyStore.js', async (orig) => ({
+  ...(await orig<typeof import('../../api/_lib/aiAgePolicyStore.js')>()),
+  loadAiAgePolicy: vi.fn(async () => (await import('../../src/lib/aiAgePolicy.js')).DEFAULT_AI_AGE_POLICY),
+}));
 vi.mock('../../api/_lib/postgres.js', () => ({
   dbQuery: async () => {
     db.calls += 1;

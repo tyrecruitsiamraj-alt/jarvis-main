@@ -40,7 +40,8 @@ import {
   type ApiRes,
   type AuthedReq,
 } from '../_lib/http.js';
-import { isOverAge, OVER_AGE_REASON } from '../../src/lib/applicantAge.js';
+import { isOverAge, overAgeReason } from '../../src/lib/applicantAge.js';
+import { appBusOf, loadAiAgePolicy } from '../_lib/aiAgePolicyStore.js';
 import { readJsonBody } from '../_lib/body.js';
 import { dbQuery } from '../_lib/postgres.js';
 import { tableInAppSchema } from '../_lib/schema.js';
@@ -243,6 +244,9 @@ export async function chooseAi(
   /** ใบที่เพิ่งย้ายจากใบขอปิดแล้ว (26 พ.ย. 2569) — สายนี้คือ AI เสนองานใหม่ ติดกติกา "เสนอแล้วภายใน N วัน ส่งซ้ำไม่ได้" */
   offerIds: ReadonlySet<string> = new Set(),
 ): Promise<CallChoiceResult> {
+  // อายุที่ AI ไม่โทร ตาม BU ของใบ (ตั้งค่า · 30 พ.ย. 2569)
+  await loadAiAgePolicy();
+  const appBu = await appBusOf(rows.map((r) => r.id));
   const skipped: CallChoiceResult['skipped'] = [];
   const byJob = new Map<string, Row[]>();
   const greet: Row[] = [];
@@ -269,8 +273,8 @@ export async function chooseAi(
       continue;
     }
     // อายุเกิน = AI ไม่โทร (5 ต.ค. 2569) — ไม่ปั๊มเป็น "ส่ง AI" ด้วย ไม่งั้นใบค้างสถานะส่ง AI ทั้งที่ไม่มีสาย
-    if (isOverAge(r.age)) {
-      skipped.push({ name: r.full_name, reason: OVER_AGE_REASON });
+    if (isOverAge(r.age, appBu.get(r.id))) {
+      skipped.push({ name: r.full_name, reason: overAgeReason(appBu.get(r.id)) });
       continue;
     }
     const list = byJob.get(r.job_id) ?? [];
@@ -311,7 +315,7 @@ export async function chooseAi(
   }
   // บททักทายทั่วไป — ใบที่ไม่ผูกใบขอ (อายุเกิน/เบอร์ใช้ไม่ได้ ตัวส่งข้ามพร้อมเหตุผลเอง)
   if (greet.length > 0) {
-    await stampChoice(greet.filter((a) => !isOverAge(a.age)).map((a) => a.id), 'ai', actorName);
+    await stampChoice(greet.filter((a) => !isOverAge(a.age, appBu.get(a.id))).map((a) => a.id), 'ai', actorName);
     const outcome = await enqueueLumosGreetingForApplications(greet, { autoPush: true });
     done += outcome.queued;
     for (const s of outcome.skipped) skipped.push({ name: s.name, reason: s.reason });

@@ -26,6 +26,7 @@ import { FOLLOW_DISPATCH_META, type FollowDispatchState } from './followDispatch
 import { ENTRY_KINDS, ENTRY_KIND_META, SYSTEM_ENTRY_KINDS, entryStaffTotal, entrySystemTotal, type EntryCounts } from './homeEntryKind';
 import { previousBounds, roundToHundred, type AiShareWindow } from './homeAiShare';
 import { toYmdBangkok } from './dateTh';
+import { overAgeReason } from './applicantAge';
 
 /** ช่องหนึ่งของขั้น · `stuck` = ค้างอยู่ ต้องมีคนทำ (ขึ้นในก้อน "งานที่ค้างอยู่" บนสุดของแท็บ) */
 export type LadderPart = { key: string; label: string; value: number; tone: ToneKey; stuck?: boolean };
@@ -432,7 +433,7 @@ export function prescreenItemOf(a: RecruitAppFact, fl: ProportionAppFlag | undef
   if (stage === 'queued') return waiting('aiQueued');
   if (fl?.claimed) return waiting('claimed');
   if (stage === 'bad') return notCalled('เบอร์ผิด โทรไม่ได้');
-  if (stage === 'overAge') return notCalled('อายุ 58 ปีขึ้นไป ระบบไม่ส่ง AI');
+  if (stage === 'overAge') return notCalled(overAgeReason(a.bu).replace('AI ไม่โทร', 'ระบบไม่ส่ง AI'));
   if (stage === 'irecruit') return notCalled('ดึงจาก iRecruit AI ไม่โทรเอง');
   // คนคีย์ / นำเข้า Excel = รอคนโทร ไม่ใช่ไม่โทร (เจ้าของ 29 ต.ค. 2569 "อันนี้ต้องบอกรอโทร")
   if (fl?.reason === 'keyed') return waiting('keyed');

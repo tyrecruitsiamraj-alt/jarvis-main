@@ -22,7 +22,7 @@ import { loadScopedJobIdSet } from '../_lib/siamrajUnitRequests.js';
 import { enqueueLumosInterviewForApplications } from '../_lib/lumosDispatch.js';
 import { CALLED_SQL, IN_QUEUE_SQL } from '../_lib/applicantOverviewSql.js';
 import { auditFromAuthed } from '../_lib/audit.js';
-import { OVER_AGE_MIN } from '../../src/lib/applicantAge.js';
+import { ageOkForAppSql, loadAiAgePolicy } from '../_lib/aiAgePolicyStore.js';
 
 const tbl = tableInAppSchema('public_job_applications');
 
@@ -42,7 +42,8 @@ async function handler(req: AuthedReq, res: ApiRes) {
       return sendError(res, 403, 'Forbidden', 'ไม่มีสิทธิ์ส่งโทรใบขอของแผนกอื่น');
     }
 
-    // เกณฑ์ "เข้าเกณฑ์" — นิยามเดียวกับถังบน dashboard (ห้ามนิยามซ้ำ)
+    // เกณฑ์ "เข้าเกณฑ์" — นิยามเดียวกับถังบน dashboard (ห้ามนิยามซ้ำ) · อายุตาม BU โหลดก่อนประกอบ SQL
+    await loadAiAgePolicy();
     const { rows: eligible } = await dbQuery<{
       id: string;
       full_name: string;
@@ -59,7 +60,7 @@ async function handler(req: AuthedReq, res: ApiRes) {
          from ${tbl} a
         where a.job_id = $1
           and a.phone_e164 is not null
-          and (a.age is null or a.age < ${OVER_AGE_MIN})
+          and ${ageOkForAppSql('a')}
           and not a.is_lead
           and a.claimed_by is null
           and not ${CALLED_SQL}

@@ -8,6 +8,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const dbQuery = vi.fn();
 const enqueue = vi.fn();
+// ค่าอายุที่ AI ไม่โทร (30 พ.ย. 2569) อ่านจากฐานแยกอีกครั้ง — จำลองเป็นค่าเริ่ม ไม่ให้กินลำดับ dbQuery ที่เทสต์นี้นับ
+vi.mock('../../api/_lib/aiAgePolicyStore.js', async (orig) => ({
+  ...(await orig<typeof import('../../api/_lib/aiAgePolicyStore.js')>()),
+  loadAiAgePolicy: vi.fn(async () => (await import('../../src/lib/aiAgePolicy.js')).DEFAULT_AI_AGE_POLICY),
+}));
 vi.mock('../../api/_lib/postgres.js', () => ({ dbQuery: (...a: unknown[]) => dbQuery(...a) }));
 vi.mock('../../api/_lib/lumosDispatch.js', () => ({
   enqueueLumosInterviewForApplications: (...a: unknown[]) => enqueue(...a),
@@ -53,7 +58,7 @@ describe('หยิบเฉพาะใบที่ค้างเพราะ�
     expect(sql).toContain('a.created_at >= $2::timestamptz');
     expect(sql).toContain("q.person_ref = 'app-' || a.id::text");
     expect(sql).toContain('application_cancellations');
-    expect(sql).toMatch(/a\.age < \d+/);
+    expect(sql).toContain('coalesce(a.age < (case'); // อายุตามค่าที่ตั้งของ BU (ค่าเริ่ม 58)
     expect(mod.INCOME_GATE_SINCE).toBe('2026-10-06T18:23:00+07:00');
   });
 

@@ -13,6 +13,7 @@
 import { classifyCallMicro, INTEREST_VOCAB, type CallMicroOutcome } from '@/lib/callMicroOutcome';
 import { classifyStaffCallResult } from '@/lib/homeCallResults';
 import type { TONE } from '@/lib/designTokens';
+import { isOverAge } from './applicantAge';
 
 type ToneKey = keyof typeof TONE;
 export type ReportSeg = 'ai' | 'staff' | 'both' | 'notCalled';
@@ -168,8 +169,7 @@ function cellsOf(rows: readonly ReportSourceRow[], colOf: (r: ReportSourceRow) =
 
 const count = (rows: readonly ReportSourceRow[], f: (r: ReportSourceRow) => boolean) => rows.reduce((n, r) => n + (f(r) ? 1 : 0), 0);
 
-/** อายุเกินที่ระบบไม่ส่งให้ AI (`OVER_AGE_MIN` = 58 · `src/lib/applicantAge.ts`) */
-export const OVER_AGE_MIN = 58;
+/** อายุเกินที่ระบบไม่ส่งให้ AI = `isOverAge` (ตั้งค่า › อายุที่ AI ไม่โทร แยกตาม BU · 30 พ.ย. 2569) — ไม่มีเลขซ้ำในไฟล์นี้แล้ว */
 
 /**
  * ระบบส่งเองตอนกรอก = เข้าคิวภายใน 10 นาทีหลังกรอก · ช้ากว่านั้น = เจ้าหน้าที่สั่ง
@@ -196,7 +196,7 @@ export function dispatchKindOf(r: ReportSourceRow): DispatchKind {
     const c = ms(r.created_at);
     return c >= 0 && q - c < AUTO_DISPATCH_MINUTES * 60_000 ? 'auto' : 'manual';
   }
-  return (r.age ?? 0) >= OVER_AGE_MIN ? 'overAge' : 'notSent';
+  return isOverAge(r.age, r.bu) ? 'overAge' : 'notSent';
 }
 
 /** โทรครั้งแรกภายใน 15 นาทีหลังกรอก → ใครโทร · ไม่ทัน = null */

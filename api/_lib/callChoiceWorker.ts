@@ -19,7 +19,7 @@
  * · quiet hours 20:00-08:00 · กันซ้ำ channel+job+person) — ห้ามเขียน insert คิวเองที่นี่
  */
 import { dbQuery } from './postgres.js';
-import { OVER_AGE_MIN } from '../../src/lib/applicantAge.js';
+import { ageOkForAppSql, loadAiAgePolicy } from './aiAgePolicyStore.js';
 import { tableInAppSchema } from './schema.js';
 import { logError, logInfo } from './logger.js';
 import { notifyRoles, notifyUsers } from './appNotifications.js';
@@ -162,6 +162,8 @@ async function releaseDepartedLeads(limit: number): Promise<number> {
  * ซึ่งยอมรับได้กว่า เพราะยังเห็นใน `call_choice='auto_ai'` และไม่มีสายซ้ำไปหาคนจริง
  */
 async function autoSendToAi(limit: number): Promise<{ queued: number; skipped: number }> {
+  // อายุที่ AI ไม่โทร ตาม BU (ตั้งค่า · 30 พ.ย. 2569) — โหลดก่อนประกอบ SQL
+  await loadAiAgePolicy();
   const { rows } = await dbQuery<{
     id: string;
     full_name: string;
@@ -179,7 +181,7 @@ async function autoSendToAi(limit: number): Promise<{ queued: number; skipped: n
         where ${OVERVIEW_BUCKETS.awaiting_call_choice}
           and a.unclaimed_at < now() - interval '${CALL_CHOICE_HOURS} hours'
           -- อายุเกิน = AI ไม่โทร (5 ต.ค. 2569) — ไม่ปั๊ม auto_ai ให้ ไม่งั้นค้าง "ส่ง AI แล้ว" ทั้งที่ไม่มีสาย
-          and (a.age is null or a.age < ${OVER_AGE_MIN})
+          and ${ageOkForAppSql('a')}
           -- ซ้ำกับ iRecruit (143) = ไม่ส่งเอง · ไม่ปั๊ม auto_ai ให้ (ไม่งั้นค้าง "ส่ง AI แล้ว" ทั้งที่ไม่มีสาย)
           and not exists (select 1 from ${IRECRUIT_DUPS} d where d.application_id = a.id)
         order by a.unclaimed_at asc

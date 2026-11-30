@@ -27,7 +27,7 @@ import { listSiamrajUnitRequests } from './siamrajUnitRequests.js';
 import { splitIrecruitDuplicates } from './irecruitDuplicates.js';
 import { getLumosPushConfig } from './lumosPushClient.js';
 import { isAutoDispatchEnabled } from './incomeReadyDispatch.js';
-import { OVER_AGE_MIN } from '../../src/lib/applicantAge.js';
+import { ageOkForAppSql, loadAiAgePolicy } from './aiAgePolicyStore.js';
 import { logError, logInfo } from './logger.js';
 import { recordAiBlockReasons } from './aiBlockRecord.js';
 import { notNoAiFormSql } from './applyForms.js';
@@ -97,7 +97,7 @@ function unsentSql(linked: boolean): string {
       and a.created_at >= $1::timestamptz
       and a.created_at <= now() - interval '${MIN_AGE_MINUTES} minutes'
       ${linked ? '' : `and a.created_at >= now() - interval '${MAX_AGE_DAYS} days'`}
-      and (a.age is null or a.age < ${OVER_AGE_MIN})
+      and ${ageOkForAppSql('a')}
       and a.claimed_by is null
       and a.unclaimed_at is null
       -- เจ้าหน้าที่กด "ไม่โทร" (200 · 26 พ.ย. 2569) = ตัวส่งไม่ส่งเอง
@@ -130,6 +130,7 @@ export type DispatchRetryRun = { found: number; queued: number; skipped: number;
 export async function runApplicationDispatchRetryOnce(): Promise<DispatchRetryRun> {
   const out: DispatchRetryRun = { found: 0, queued: 0, skipped: 0, reasons: {} };
   if (!isApplicationDispatchRetryEnabled()) return out;
+  await loadAiAgePolicy(); // อายุที่ AI ไม่โทร ตาม BU — โหลดก่อนประกอบ SQL (ใช้ต่อกับใบไม่ผูกใบขอข้างล่างด้วย)
   const { rows } = await dbQuery<RetryRow>(unsentApplicationsSql(), [RETRY_SINCE, KEYED_AUTO_SINCE]);
   if (rows.length === 0) return out;
   out.found = rows.length;

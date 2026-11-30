@@ -21,6 +21,22 @@ export const API_CATALOG: ApiCatalogEntry[] = [
   "reachesPeople": false
  },
  {
+  "path": "/api/ai-age-policy",
+  "file": "api/_handlers/ai-age-policy.ts",
+  "methods": [
+   "GET",
+   "PUT"
+  ],
+  "doc": "═══ GET/PUT /api/ai-age-policy — อายุที่ AI ไม่โทร แยกตาม BU (เจ้าของ 30 พ.ย. 2569) ═══\n> *\"ปรับเรื่องอายุที่จะไม่ส่งโทรหน่อย ขอหน้าตั้งค่าหน่อย\"* · Choice \"แยกตาม BU\"\n- GET: ค่าที่ใช้อยู่ (หน้าเว็บโหลดตอนเปิด ให้กล่อง \"อายุเกิน\" ใช้เลขเดียวกับตัวส่ง AI)\n- PUT (admin): `{ fallback, byBu: { LBD, LBA, LM, DS, SN } }` · ว่าง = ไม่กันตามอายุ · นอก 15–99 = แจ้งกลับ · จดบันทึกการใช้งาน\nความหมายอยู่ `src/lib/aiAgePolicy.ts` ที่เดียว · เก็บ app_ai_age_policy (204) · สิทธิ์ชุดเดียวกับโทรซ้ำ (staff อ่าน · admin แก้)",
+  "query": [],
+  "body": [
+   "js",
+   "byBu",
+   "fallback"
+  ],
+  "reachesPeople": false
+ },
+ {
   "path": "/api/ai-settings",
   "file": "api/_handlers/ai-settings.ts",
   "methods": [
@@ -261,13 +277,14 @@ export const API_CATALOG: ApiCatalogEntry[] = [
    "PATCH",
    "DELETE"
   ],
-  "doc": "/api/apply-forms — แบบฟอร์มใบสมัครหลายแบบ (เจ้าของ 27 พ.ย. 2569 · migration 201 · ตรรกะ `api/_lib/applyForms.ts`)\nGET                                          → { forms } ทุกฟอร์ม (รวมที่เลิกใช้) — ป๊อป Gen link กรองตาม BU เอง\nPOST   { name, departmentCodes, fields }     → เพิ่มฟอร์ม (Supervisor ขึ้นไป)\nPATCH  { id, name?, departmentCodes?, fields?, active? } → แก้ / เลิกใช้ / กลับมาใช้ (Supervisor ขึ้นไป)\nDELETE ?id=                                  → ลบได้เฉพาะฟอร์มที่ยังไม่มีลิงก์ใช้ · มีแล้ว = 409 ให้กดเลิกใช้แทน\nทุกการเปลี่ยนจด audit_logs",
+  "doc": "/api/apply-forms — แบบฟอร์มใบสมัครหลายแบบ (เจ้าของ 27 พ.ย. 2569 · migration 201 · ตรรกะ `api/_lib/applyForms.ts`)\nGET                                          → { forms } ทุกฟอร์ม (รวมที่เลิกใช้) — ป๊อป Gen link กรองตาม BU เอง\nPOST   { name, departmentCodes, fields, noAiCall? } → เพิ่มฟอร์ม (Supervisor ขึ้นไป)\nPATCH  { id, name?, departmentCodes?, fields?, active?, noAiCall? } → แก้ / เลิกใช้ / กลับมาใช้ / ไม่ส่ง AI โทร (Supervisor ขึ้นไป)\nDELETE ?id=                                  → ลบได้เฉพาะฟอร์มที่ยังไม่มีลิงก์ใช้ · มีแล้ว = 409 ให้กดเลิกใช้แทน\nทุกการเปลี่ยนจด audit_logs",
   "query": [],
   "body": [
    "js",
    "name",
    "departmentCodes",
    "fields",
+   "noAiCall",
    "id",
    "active"
   ],
@@ -2239,7 +2256,7 @@ export const API_CATALOG: ApiCatalogEntry[] = [
    "POST",
    "PATCH"
   ],
-  "doc": "ประเภทกล่องลอย (เจ้าของสั่ง 14 ต.ค. 2569 \"ทำหน้าจัดการประเภทกล่องในตั้งค่าบอร์ด\")\nGET ?all=1 รวมที่ปิดแล้ว · POST เพิ่ม {label} · PATCH {code, label?, isActive?} — สิทธิ์ชุดเดียวกับ \"เหตุผล\" (staff ขึ้นไป)\nไม่มี DELETE — ปิดใช้งานแทน (ประกาศเก่าอ้างรหัสอยู่)",
+  "doc": "ประเภทกล่องลอย (เจ้าของสั่ง 14 ต.ค. 2569 \"ทำหน้าจัดการประเภทกล่องในตั้งค่าบอร์ด\")\nGET ?all=1 รวมที่ปิดแล้ว · POST เพิ่ม {label} · PATCH {code, label?, isActive?, questions?, noAiCall?} (ฟอร์มกล่อง 30 พ.ย. 2569) — สิทธิ์ชุดเดียวกับ \"เหตุผล\" (staff ขึ้นไป)\nไม่มี DELETE — ปิดใช้งานแทน (ประกาศเก่าอ้างรหัสอยู่)",
   "query": [
    "all"
   ],
@@ -2247,7 +2264,9 @@ export const API_CATALOG: ApiCatalogEntry[] = [
    "js",
    "label",
    "code",
-   "isActive"
+   "isActive",
+   "questions",
+   "noAiCall"
   ],
   "reachesPeople": false
  },
@@ -2566,6 +2585,7 @@ export const API_CATALOG: ApiCatalogEntry[] = [
    "throughput",
    "from",
    "to",
+   "done",
    "closed",
    "limit",
    "mode",

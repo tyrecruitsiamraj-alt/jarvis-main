@@ -9,6 +9,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const dbQuery = vi.fn();
 const loadMatchingBuScope = vi.fn();
 const loadBoardPhoneSet = vi.fn();
+// ค่าอายุที่ AI ไม่โทร (30 พ.ย. 2569) อ่านจากฐานแยกอีกครั้ง — จำลองเป็นค่าเริ่ม ไม่ให้กินลำดับ dbQuery ที่เทสต์นี้นับ
+vi.mock('../../api/_lib/aiAgePolicyStore.js', async (orig) => ({
+  ...(await orig<typeof import('../../api/_lib/aiAgePolicyStore.js')>()),
+  loadAiAgePolicy: vi.fn(async () => (await import('../../src/lib/aiAgePolicy.js')).DEFAULT_AI_AGE_POLICY),
+}));
 vi.mock('../../api/_lib/postgres.js', () => ({
   dbQuery: (...a: unknown[]) => dbQuery(...a),
   isPgUndefinedTable: (e: unknown) => (e as { code?: string })?.code === '42P01',

@@ -23,6 +23,8 @@ import { Switch } from '@/components/ui/switch';
 import { useRolePermissions } from '@/contexts/RolePermissionsContext';
 import { loadThemeMode, resolveTheme, setThemeMode } from '@/lib/theme';
 import { HeaderSearchProvider, HeaderSearchSlot } from '@/contexts/HeaderSearchContext';
+import { currentAiAgePolicy, setCurrentAiAgePolicy } from '@/lib/aiAgePolicy';
+import { fetchAiAgePolicy } from '@/lib/aiAgePolicyApi';
 
 const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { user, logout } = useAuth();
@@ -37,6 +39,24 @@ const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
    * เมนูที่แอดมินจัดเอง (093) — ทับลำดับ/ชื่อ/ซ่อน ของลิสต์ตั้งต้น
    * ⚠️ โหลดไม่ได้ = ใช้ตั้งต้น (fetchNavPreferences ไม่ throw) — เมนูต้องขึ้นเสมอ
    */
+  /**
+   * อายุที่ AI ไม่โทร แยกตาม BU (ตั้งค่า · 30 พ.ย. 2569) — โหลดครั้งเดียวตอนเปิด ให้กล่อง "อายุเกิน" ทุกหน้าใช้เลขเดียวกับตัวส่ง AI
+   * โหลดไม่ได้ = ค่าเริ่ม 58 · ค่าที่ตั้งต่างจากค่าเริ่ม = วาดเนื้อหาใหม่ครั้งเดียวให้กล่องคิดตามค่าใหม่
+   */
+  const [agePolicyVer, setAgePolicyVer] = useState(0);
+  useEffect(() => {
+    let cancelled = false;
+    void fetchAiAgePolicy()
+      .then((p) => {
+        if (cancelled || JSON.stringify(p) === JSON.stringify(currentAiAgePolicy())) return;
+        setCurrentAiAgePolicy(p);
+        setAgePolicyVer((v) => v + 1);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
   const [navPrefs, setNavPrefs] = useState<NavPreferences>({});
   useEffect(() => {
     let cancelled = false;
@@ -262,7 +282,7 @@ const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
       {/* pb เว้นที่ท้ายหน้าให้พ้นปุ่ม "ผู้ช่วย" ที่ลอยมุมขวาล่าง (QA 15 พ.ย. 2569 เลื่อนสุดหน้าแล้วยังบังช่องสุดท้าย) */}
       <main className="relative min-w-0 flex-1 w-full max-w-[1920px] mx-auto px-4 sm:px-5 md:px-6 lg:px-8 pb-24 lg:pb-20 pt-3 overflow-x-clip">
         <StageBanner />
-        {children}
+        <React.Fragment key={agePolicyVer}>{children}</React.Fragment>
       </main>
 
       <AppNavDrawer

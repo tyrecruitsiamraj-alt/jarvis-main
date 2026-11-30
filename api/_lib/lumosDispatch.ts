@@ -20,7 +20,8 @@ import { fillApplicationFromIntroCall } from './introCallFill.js';
 import { isStaffKeyedApplication } from '../../src/lib/greetingCall.js';
 import { KEEP_PUSH_FAILED_SQL } from '../../src/lib/followDispatchState.js';
 import { dbQuery, isPgUndefinedTable } from './postgres.js';
-import { isOverAge, OVER_AGE_REASON } from '../../src/lib/applicantAge.js';
+import { isOverAge, overAgeReason } from '../../src/lib/applicantAge.js';
+import { appBusOf, loadAiAgePolicy } from './aiAgePolicyStore.js';
 import { AI_BLOCK_REASON } from '../../src/lib/aiBlockReasons.js';
 import { GREETING_JOB_REF } from '../../src/lib/greetingCall.js';
 import { isRequestClosedForApply } from './requestClosedForApply.js';
@@ -406,10 +407,13 @@ export async function enqueueLumosInterviewForApplications(
 ): Promise<LumosDispatchOutcome> {
   // บทฉบับแก้จากหน้าตั้งค่า — โหลดก่อนประกอบบทเสมอ (ล้มก็ใช้บทเดิม ไม่ทำให้สายล้ม)
   await ensureCallScriptsFresh();
+  // อายุที่ AI ไม่โทร ตาม BU ของใบ (ตั้งค่า › อายุที่ AI ไม่โทร · 30 พ.ย. 2569) — โหลดค่าก่อนตัดสินทุกครั้ง
+  await loadAiAgePolicy();
+  const appBu = await appBusOf(applications.map((a) => a.id));
   const skipped: LumosDispatchOutcome['skipped'] = [];
   const items: Array<{ personRef: string; payload: LumosInterviewPayload; matchRank: number | null }> = [];
   // ข้อมูลใบขอ (ชื่อจุดทำงาน · พื้นที่ · อายุ · รายได้) — อ่านครั้งเดียวต่อใบขอ มีเพดานเวลา (ล้ม = บทสั้นลง ไม่ทำให้ส่งไม่ได้)
-  const applyFacts = applications.some((a) => !isOverAge(a.age)) ? await loadApplyScriptFacts(jobId) : null;
+  const applyFacts = applications.some((a) => !isOverAge(a.age, appBu.get(a.id))) ? await loadApplyScriptFacts(jobId) : null;
   const requestClosed = applyFacts?.found === false ? await isRequestClosedForApply(jobId) : false;
   // ใบจากรายชื่อ Scrap → บท "เห็นประวัติบนเว็บ …" (25 พ.ย. 2569) · ถามช่องทางจากฐานทุกใบ (บางเส้นไม่ได้ส่งคนคีย์มา)
   // อ่านไม่ได้ = ใบของ So Scraping ไม่ส่ง (ห้ามตกไปบท "เคยฝากใบสมัคร") · ใบอื่นส่งตามเดิม
@@ -432,8 +436,8 @@ export async function enqueueLumosInterviewForApplications(
       continue;
     }
     // 🔴 อายุเกิน = ไม่เข้าคิวเลย ทุกเส้น (กรอกเสร็จ · ปุ่มส่ง AI · ตัวส่งเองหลังรอเลือกวิธีโทร) — ชื่อไปกล่อง "อายุเกิน" บนแท็บผู้สมัคร
-    if (isOverAge(app.age)) {
-      skipped.push({ ref: `app-${app.id}`, name: app.full_name, reason: OVER_AGE_REASON });
+    if (isOverAge(app.age, appBu.get(app.id))) {
+      skipped.push({ ref: `app-${app.id}`, name: app.full_name, reason: overAgeReason(appBu.get(app.id)) });
       continue;
     }
     // 🔴 ไม่มีรายได้ = ไม่ส่ง AI (6 ต.ค. 2569) · อ่านใบขอไม่ทัน = ไม่ส่งเหมือนกัน (fail-safe ไปทางไม่ส่ง) แต่บอกคนละเหตุ
@@ -568,11 +572,13 @@ export async function enqueueLumosGreetingForApplications(
   opts?: { autoPush?: boolean },
 ): Promise<LumosDispatchOutcome> {
   await ensureCallScriptsFresh();
+  await loadAiAgePolicy();
+  const appBu = await appBusOf(applications.map((a) => a.id));
   const skipped: LumosDispatchOutcome['skipped'] = [];
   const items: Array<{ personRef: string; payload: LumosInterviewPayload; matchRank: number | null }> = [];
   for (const app of applications) {
-    if (isOverAge(app.age)) {
-      skipped.push({ ref: `app-${app.id}`, name: app.full_name, reason: OVER_AGE_REASON });
+    if (isOverAge(app.age, appBu.get(app.id))) {
+      skipped.push({ ref: `app-${app.id}`, name: app.full_name, reason: overAgeReason(appBu.get(app.id)) });
       continue;
     }
     const payload = buildGreetingPayload(app);

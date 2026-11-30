@@ -130,6 +130,7 @@ import matchingProposalsHandler from './matching-proposals.js';
 import matchingCandidateScreeningHandler from './matching-candidate-screening.js';
 import lumosDispatchModeHandler from './lumos-dispatch-mode.js';
 import callFollowupPolicyHandler from './call-followup-policy.js';
+import aiAgePolicyHandler from './ai-age-policy.js';
 import buLineIdsHandler from './bu-line-ids.js';
 import aiChatHandler from './ai-chat.js';
 import aiUnansweredHandler from './ai-unanswered.js';
@@ -222,6 +223,7 @@ export const apiRoutes: Record<string, ApiHandler> = {
   '/api/matching/candidate-screening': matchingCandidateScreeningHandler as ApiHandler,
   '/api/lumos/dispatch-mode': lumosDispatchModeHandler as ApiHandler,
   '/api/call-followup-policy': callFollowupPolicyHandler as ApiHandler,
+  '/api/ai-age-policy': aiAgePolicyHandler as ApiHandler,
   '/api/bu-line-ids': buLineIdsHandler as ApiHandler,
   '/api/ai/chat': aiChatHandler as ApiHandler,
   '/api/ai/unanswered': aiUnansweredHandler as ApiHandler,

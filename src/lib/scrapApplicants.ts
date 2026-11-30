@@ -20,7 +20,7 @@ import {
   type ScrapResult,
 } from './scrapCandidates';
 import { SO_SCRAPING_CREATED_BY } from './soScrapingLeads';
-import { isOverAge, OVER_AGE_REASON } from './applicantAge';
+import { isOverAge, overAgeReason } from './applicantAge';
 import { SCRAP_NOT_SENT_REASON } from './applicantAiAnswerText';
 import type { NoCallView } from './applicantNoCall';
 
@@ -175,7 +175,7 @@ export function buildScrapWorkRows(
         ? inj.is_lead || inj.claimed
           ? 'scrap_contact'
           : 'scrap_applicant'
-        : isOverAge(s.age)
+        : isOverAge(s.age) // แถว Scrap ไม่รู้ BU = ค่ากลาง (ตั้งค่า › อายุที่ AI ไม่โทร) · ห้ามเดา BU จากเลขใบ
           ? 'over_age'
           : 'ready';
     out.push({ app: scrapRowAsApplication(s, jobOf(scrapRequestJobId(s.request_no))), scrap: s, view, virtual: true });
@@ -198,7 +198,7 @@ export function scrapVirtualStatus(w: Pick<ScrapWorkRow, 'view' | 'scrap'>): {
   if (w.view === 'scrap_no_phone') return { title: SCRAP_LIST_VIEW_LABEL.scrap_no_phone, detail: 'So Scraping ไม่ได้เบอร์มา', tone: 'warn' };
   if (w.view === 'scrap_contact')
     return { title: SCRAP_LIST_VIEW_LABEL.scrap_contact, detail: inj?.lead_by_name ? `ของ ${inj.lead_by_name}` : null, tone: 'info' };
-  if (w.view === 'over_age') return { title: SCRAP_LIST_VIEW_LABEL.over_age, detail: OVER_AGE_REASON, tone: 'warn' };
+  if (w.view === 'over_age') return { title: SCRAP_LIST_VIEW_LABEL.over_age, detail: overAgeReason(), tone: 'warn' };
   if (w.view === 'scrap_applicant') return { title: SCRAP_LIST_VIEW_LABEL.scrap_applicant, detail: 'สมัครใบขอนี้มาเองแล้ว', tone: 'info' };
   return { title: SCRAP_LIST_VIEW_LABEL.ready, detail: SCRAP_NOT_SENT_REASON, tone: 'neutral' };
 }
