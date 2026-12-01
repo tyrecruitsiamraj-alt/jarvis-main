@@ -113,7 +113,8 @@ describe('ทุกจุดใช้ความหมายเดียวก�
     // 28 ต.ค. 2569 "ช่องผู้รับผิดชอบในใบประวัติให้ตรงกับลิงก์": ตัวตัดสินเดียวกับรายการลิงก์ (คนกดสร้างลิงก์ → ผู้รับผิดชอบประกาศ → คนสร้างประกาศ)
     expect(src).toContain("${linkOwnerSql('a.link_id', 'a.posting_id')},");
     expect(readFileSync('api/_lib/recruitPostings.ts', 'utf8')).toContain(
-      "(select coalesce(nullif(btrim(pp.responsible_name), ''), nullif(btrim(pu.nickname), ''), nullif(btrim(pu.full_name), ''),",
+      // 1 ธ.ค. 2569 คนนำเข้า = คนที่ลงมือ: คนสร้างประกาศก่อน ผู้รับผิดชอบที่ตั้งไว้เป็นทางสำรอง
+      "(select coalesce(nullif(btrim(pu.nickname), ''), nullif(btrim(pu.full_name), ''), nullif(split_part(btrim(pp.created_by_name), '@', 1), ''),",
     );
     expect(src).toContain('posting_owner_name: r.posting_owner_name || undefined,');
     // สมัครผ่านหน้าประกาศโดยไม่ผ่านลิงก์ = คนที่กดประกาศใบขอนั้น (เจ้าของ "หน้าประกาศก็ดูสิ่ใครส่งขึ้นไป")

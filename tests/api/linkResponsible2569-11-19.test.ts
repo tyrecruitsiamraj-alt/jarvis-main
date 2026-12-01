@@ -150,19 +150,24 @@ describe('API ตรวจผู้รับผิดชอบว่าเป็
   });
 });
 
-describe('ผู้รับผิดชอบที่เลือกมาก่อนคนกด ทุกที่ที่บอกว่าลิงก์เป็นของใคร', () => {
-  it('linkOwnerSql (รายการลิงก์ · "Gen link ล่าสุด … โดย" · ใบประวัติ): ผู้รับผิดชอบ › คนกด', () => {
+// 🔴 1 ธ.ค. 2569 เจ้าของกลับลำดับ: "คนนำเข้าคือคนที่ไปทำพวก Gen link โพสต์ Autopost Scrap ใครสั่งทำเรื่องนั้นๆ ชื่อเข้ามาก็เป็นชื่อคนนั้นๆ"
+// ⇒ คนกด Gen link มาก่อน · ผู้รับผิดชอบที่เลือกใช้เมื่อไม่รู้คนกด (เดิม 19 พ.ย. ผู้รับผิดชอบก่อน — Ads ของเจมส์ 203 คนไปขึ้นชื่อเล็ก/ครีม)
+describe('คนกด Gen link มาก่อนผู้รับผิดชอบที่เลือก ทุกที่ที่บอกว่าลิงก์เป็นของใคร', () => {
+  it('linkOwnerSql (รายการลิงก์ · "Gen link ล่าสุด … โดย" · คนนำเข้าในใบประวัติ): คนกด › ผู้รับผิดชอบ', () => {
     const sql = linkOwnerSql('l.id', 'l.posting_id');
     expect(sql).toContain('left join users ru on ru.id = lk.responsible_user_id');
-    expect(sql.indexOf('ru.nickname')).toBeLessThan(sql.indexOf('lu.nickname'));
-    expect(sql.indexOf('lk.responsible_name')).toBeLessThan(sql.indexOf('lu.nickname'));
+    expect(sql.indexOf('lu.nickname')).toBeLessThan(sql.indexOf('ru.nickname'));
+    expect(sql.indexOf('lk.created_by_name')).toBeLessThan(sql.indexOf('lk.responsible_name'));
+    expect(sql.indexOf('pu.nickname')).toBeLessThan(sql.indexOf('pp.responsible_name'));
   });
 
-  it('ภาพรวม "ใครเอาเข้ามา" · งานรายคน นับเป็นของผู้รับผิดชอบ', () => {
+  it('ภาพรวม "ใครเอาเข้ามา" · งานรายคน · ลิงก์ล่าสุดของกล่องงาน นับเป็นของคนกด', () => {
     const overview = readFileSync('api/_handlers/recruit-overview.ts', 'utf8');
-    expect(overview).toContain('(select coalesce((select nullif(btrim(ru.email), \'\') from ${USERS_TABLE} ru where ru.id = l.responsible_user_id),');
+    expect(overview).toContain("(select coalesce(nullif(btrim(l.created_by_name), ''),\n                            (select nullif(btrim(ru.email), '') from ${USERS_TABLE} ru where ru.id = l.responsible_user_id),");
+    const posts = readFileSync('api/_lib/jobPostActions.ts', 'utf8');
+    expect(posts).toContain('left join ${USERS} cu on cu.id = coalesce(l.created_by_user_id, l.responsible_user_id)');
     const activity = readFileSync('api/_handlers/staff-activity.ts', 'utf8');
-    expect(activity).toContain("const LINK_OWNER = 'coalesce(l.responsible_user_id, l.created_by_user_id)';");
+    expect(activity).toContain("const LINK_OWNER = 'coalesce(l.created_by_user_id, l.responsible_user_id)';");
     expect(activity).not.toMatch(/where l\.created_by_user_id = \$3/);
     expect(activity).toContain('join ${USERS} u on u.id = ${LINK_OWNER}');
   });

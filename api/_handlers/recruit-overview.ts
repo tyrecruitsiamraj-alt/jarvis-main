@@ -178,12 +178,14 @@ export function factsSql(
          -- ลิงก์ที่กรอกผ่าน → Autopost หรือโพสต์เอง (เจ้าของ 9 พ.ย. 2569) · คิดฝั่ง Node (postSourceOf)
          (select l.code from ${POSTING_LINKS} l where l.id = a.link_id) as link_code,
          (select nullif(btrim(l.note), '') from ${POSTING_LINKS} l where l.id = a.link_id) as link_note,
-         -- ใครหารายชื่อมา: ผู้รับผิดชอบที่เลือกตอน Gen link (190 · 19 พ.ย. 2569) › คนสร้างลิงก์ › ผู้รับผิดชอบ/คนสร้างประกาศ (ลิงก์เก่า)
+         -- ใครหารายชื่อมา: คนสร้างลิงก์ › ผู้รับผิดชอบที่เลือกตอน Gen link (190) › คนสร้าง/ผู้รับผิดชอบประกาศ (ลิงก์เก่า)
+         -- (เจ้าของ 1 ธ.ค. 2569 "คนนำเข้าคือคนที่ไปทำพวก Gen link โพสต์ Autopost Scrap" · เดิมผู้รับผิดชอบที่เลือกมาก่อน)
          -- · ไม่มีลิงก์ = คนเพิ่ม/นำเข้า (9 พ.ย. 2569) · ผู้รับผิดชอบส่งเป็นอีเมล → ชื่อเล่นด้วย displayOf ชุดเดียวกับคนสร้างลิงก์
          case when a.link_id is not null then
-           (select coalesce((select nullif(btrim(ru.email), '') from ${USERS_TABLE} ru where ru.id = l.responsible_user_id),
+           (select coalesce(nullif(btrim(l.created_by_name), ''),
+                            (select nullif(btrim(ru.email), '') from ${USERS_TABLE} ru where ru.id = l.responsible_user_id),
                             nullif(btrim(l.responsible_name), ''),
-                            nullif(btrim(l.created_by_name), ''), nullif(btrim(pp.responsible_name), ''), nullif(btrim(pp.created_by_name), ''))
+                            nullif(btrim(pp.created_by_name), ''), nullif(btrim(pp.responsible_name), ''))
               from ${POSTING_LINKS} l left join ${POSTINGS_TABLE} pp on pp.id = l.posting_id where l.id = a.link_id)
          -- ไม่มีลิงก์ + ไม่มีคนคีย์ (บอท LINE · สมัครเองหน้าเว็บ) = เจ้าหน้าที่สรรหาของใบขอ (เจ้าของ 19 พ.ย. 2569 Choice
          -- "เจ้าหน้าที่สรรหาของใบขอ" — "ทำไมพอเข้ามาทาง Line มันไม่ระบุเจ้าหน้าที่สรรหา") · ใบขอชั่วคราวคีย์ด้วย id เต็ม

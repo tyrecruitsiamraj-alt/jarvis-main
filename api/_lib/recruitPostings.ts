@@ -364,7 +364,10 @@ type PostingRow = {
 
 /**
  * ═══ ผู้รับผิดชอบของลิงก์ — ตัวตัดสินเดียว (เจ้าของ 28 ต.ค. 2569 "ลิงก์นี้ใครรับผิดชอบ" · "ช่องผู้รับผิดชอบในใบประวัติให้ตรงกับลิงก์") ═══
- * ผู้รับผิดชอบที่เลือกตอน Gen link (190 · 19 พ.ย. 2569) → คนกดสร้างลิงก์ (170) → ผู้รับผิดชอบที่ตั้งตอน Gen ของประกาศ → คนสร้างประกาศ
+ * 🔴 1 ธ.ค. 2569 เจ้าของ "คนนำเข้าคือคนที่ไปทำพวก Gen link โพสต์ Autopost Scrap ใครสั่งทำเรื่องนั้นๆ ชื่อเข้ามาก็เป็นชื่อคนนั้นๆ"
+ *    ⇒ **คนกดสร้างลิงก์ก่อน** (170) → ผู้รับผิดชอบที่เลือกตอน Gen link (190 · ใช้เมื่อหาคนกดไม่เจอเท่านั้น) → คนสร้างประกาศ → ผู้รับผิดชอบของประกาศ
+ *    เดิมชื่อที่เลือกตอน Gen link มาก่อน ⇒ ลิงก์ Facebook Ads ของเจมส์ที่เลือกเล็ก/ครีมไว้ 203 คน (พ.ย.) ขึ้นคนนำเข้าเป็นเล็ก/ครีม
+ *    ชื่อที่เลือกตอน Gen link ยังเป็น "ข้อมูลผู้สรรหา" ของกล่องลอยผ่าน `linkRecruiterSql` เหมือนเดิม
  * ชื่อ = ชื่อเล่น → ชื่อเต็ม → ส่วนหน้าอีเมล
  * ใช้ทั้งรายการลิงก์ (`attachLinks`) และใบประวัติผู้สมัคร (`POSTING_OWNER_SQL` ใน job-applications) ⇒ สองที่บอกชื่อเดียวกันเสมอ
  */
@@ -382,14 +385,14 @@ export function linkRecruiterSql(linkIdExpr: string): string {
 
 export function linkOwnerSql(linkIdExpr: string, postingIdExpr: string): string {
   return `coalesce(
-    (select coalesce(nullif(btrim(ru.nickname), ''), nullif(btrim(ru.full_name), ''), nullif(btrim(lk.responsible_name), ''),
-                     nullif(btrim(lu.nickname), ''), nullif(btrim(lu.full_name), ''), nullif(split_part(btrim(lk.created_by_name), '@', 1), ''))
+    (select coalesce(nullif(btrim(lu.nickname), ''), nullif(btrim(lu.full_name), ''), nullif(split_part(btrim(lk.created_by_name), '@', 1), ''),
+                     nullif(btrim(ru.nickname), ''), nullif(btrim(ru.full_name), ''), nullif(btrim(lk.responsible_name), ''))
        from ${linksTable} lk
        left join ${usersTable} ru on ru.id = lk.responsible_user_id
        left join ${usersTable} lu on lu.id = lk.created_by_user_id
       where lk.id = ${linkIdExpr}),
-    (select coalesce(nullif(btrim(pp.responsible_name), ''), nullif(btrim(pu.nickname), ''), nullif(btrim(pu.full_name), ''),
-                     nullif(split_part(btrim(pp.created_by_name), '@', 1), ''))
+    (select coalesce(nullif(btrim(pu.nickname), ''), nullif(btrim(pu.full_name), ''), nullif(split_part(btrim(pp.created_by_name), '@', 1), ''),
+                     nullif(btrim(pp.responsible_name), ''))
        from ${postingsTable} pp
        left join ${usersTable} pu on pu.id::text = pp.created_by_user_id::text
       where pp.id = ${postingIdExpr})

@@ -173,7 +173,7 @@ describe('GET /api/request-timeline', () => {
   it('SQL อ่านอย่างเดียว จากแหล่งเดียวกับงานรายคน · BU ของใบ = ไซต์ของใบขอ', () => {
     const sql = requestEventsSql();
     for (const t of ['recruit_posting_links', 'recruit_posting_link_posts', 'job_posting_requests', 'application_contact_logs', 'application_appointment_results']) expect(sql).toContain(t);
-    expect(sql).toContain('coalesce(l.responsible_user_id, l.created_by_user_id)');
+    expect(sql).toContain('coalesce(l.created_by_user_id, l.responsible_user_id)'); // 1 ธ.ค. 2569 คนกดก่อน
     expect(sql).toContain("at time zone 'Asia/Bangkok'");
     for (const s of [sql, requestVisibleSql()]) expect(s).not.toMatch(/\b(insert|update|delete|truncate|alter|drop)\b/i);
     expect(requestVisibleSql()).toContain('site_code');

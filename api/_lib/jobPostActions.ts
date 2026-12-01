@@ -49,16 +49,16 @@ export const STANDALONE_KEY_PREFIX = 'standalone:';
 async function loadLinks(jobId?: string) {
   const standalone = jobId?.startsWith(STANDALONE_KEY_PREFIX) ? jobId.slice(STANDALONE_KEY_PREFIX.length) : null;
   // ใครทำ (เจ้าของ 20 พ.ย. 2569 "มันต้องโชว์ทันทีเลยสิ่ว่าใครสั่งทำอะไร ไม่งั้นจะรู้ได้ไงว่าแต่ละวันทำอะไรไปแล้ว")
-  // link_by = ผู้รับผิดชอบลิงก์ › คนกด Gen (ชื่อเล่น) · posted_* = ลิงก์โพสต์ล่าสุดของลิงก์ + คนวาง (ชื่อเล่น) + เวลาวาง
+  // link_by = คนกด Gen (ชื่อเล่น) › ผู้รับผิดชอบที่เลือก (เจ้าของ 1 ธ.ค. 2569 ใครทำ ชื่อคนนั้น) · posted_* = ลิงก์โพสต์ล่าสุดของลิงก์ + คนวาง (ชื่อเล่น) + เวลาวาง
   const { rows } = await dbQuery<
     JobPostLinkInput & { id: string; code: string; channel_label: string | null; fb_group_id: string | null; created_by_name: string | null; post_url: string | null; posted_at: string | null; posted_by: string | null; link_by: string | null }
   >(
     `select l.id::text, coalesce(p.job_id, '${STANDALONE_KEY_PREFIX}' || p.standalone_kind) as job_id, l.note, l.created_at, l.hit_count, l.code, l.channel_label, l.fb_group_id, p.created_by_name,
        lp.post_url, lp.posted_at, lp.posted_by,
-       coalesce(nullif(btrim(l.responsible_name), ''), ${STAFF_NAME_SQL('cu', 'p.created_by_name')}) as link_by,
+       coalesce(${STAFF_NAME_SQL('cu', 'p.created_by_name')}, nullif(btrim(l.responsible_name), '')) as link_by,
        coalesce(a.n, 0)::int as applicants
      from ${LINKS} l join ${POSTINGS} p on p.id = l.posting_id
-     left join ${USERS} cu on cu.id = coalesce(l.responsible_user_id, l.created_by_user_id)
+     left join ${USERS} cu on cu.id = coalesce(l.created_by_user_id, l.responsible_user_id)
      left join lateral (
        select x.post_url, x.created_at as posted_at, ${STAFF_NAME_SQL('pu', 'x.posted_by_name')} as posted_by
          from ${POSTS} x left join ${USERS} pu on pu.id = x.posted_by_user_id

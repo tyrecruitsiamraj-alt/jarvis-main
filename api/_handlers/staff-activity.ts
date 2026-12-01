@@ -47,8 +47,8 @@ export const CONTACT_RESULT_SQL = `case when not c.ok then concat_ws(' · ', '�
             when c.reason_label is not null then concat_ws(' · ', 'นัดหมายไม่สำเร็จ', c.reason_label) else 'ติดต่อได้' end`;
 const APPS = tableInAppSchema('public_job_applications');
 export const bkk = (col: string) => `(${col} at time zone 'Asia/Bangkok')::date`;
-/** ลิงก์เป็นงานของผู้รับผิดชอบที่เลือกตอน Gen link › คนกด (190 · เจ้าของ 19 พ.ย. 2569) — คนกดจริงยังอยู่ที่ created_by_user_id */
-export const LINK_OWNER = 'coalesce(l.responsible_user_id, l.created_by_user_id)';
+/** ลิงก์เป็นงานของคนกด Gen link › ผู้รับผิดชอบที่เลือก (ใช้เมื่อไม่รู้คนกด) — เจ้าของ 1 ธ.ค. 2569 "ใครสั่งทำเรื่องนั้นๆ ชื่อเข้ามาก็เป็นชื่อคนนั้นๆ" (เดิม 19 พ.ย. ผู้รับผิดชอบก่อน) */
+export const LINK_OWNER = 'coalesce(l.created_by_user_id, l.responsible_user_id)';
 
 /** เหตุการณ์ต่อชนิด: [ผู้ใช้, วัน] ในช่วง $1–$2 */
 const EVENTS: Record<StaffActivityKind, string> = {
