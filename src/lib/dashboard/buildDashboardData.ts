@@ -730,6 +730,9 @@ function flowTopKpis(t: WorkFlowTotals, advance: boolean): DashboardKpi[] {
   const found = t.filled + t.replacement;
   const totalReq = t.carryRequests + t.newRequests;
   const from = (n: number, req: number) => (n === req ? '' : ` จาก ${thn(n)} ใบ`);
+  // % ปิดแล้ว = หาได้แล้ว ÷ (ใบขอทั้งหมด − ยกเลิก) — เจ้าของ 1 ธ.ค. 2569 "ใบขอทั้งหมด - ยกเลิก แล้วปิดแล้วก็คิด % จากตรงนั้น"
+  const doneBase = Math.max(0, total - t.cancelled);
+  const donePct = doneBase > 0 ? Math.round((found / doneBase) * 100) : 0;
   return [
     {
       id: workTopTotalId(advance),
@@ -746,8 +749,9 @@ function flowTopKpis(t: WorkFlowTotals, advance: boolean): DashboardKpi[] {
       value: found,
       secondaryCount: t.closedRequests,
       secondaryLabel: 'ใบขอ',
-      description: `ตามวันแจ้งเข้า · หาได้แล้ว ${thn(found)} อัตรา (คนแทน ${thn(t.replacement)})${from(t.filledFrom, t.closedRequests)} · ปิดแล้ว ${thn(t.closedRequests)} ใบ`,
+      description: `${donePct}% ของ ${thn(total)} − ยกเลิก ${thn(t.cancelled)} = ${thn(doneBase)} อัตรา · ตามวันแจ้งเข้า · หาได้แล้ว ${thn(found)} อัตรา (คนแทน ${thn(t.replacement)})${from(t.filledFrom, t.closedRequests)} · ปิดแล้ว ${thn(t.closedRequests)} ใบ`,
       trendPercent: null,
+      progressBase: doneBase,
     },
     {
       id: workDoneBoxId('cancelled', advance),

@@ -73,6 +73,8 @@ export type DashboardKpi = {
   secondaryLabel?: string;
   /** โหลดยอดไม่สำเร็จ — การ์ดขึ้น "—" ห้ามโชว์เลขสำรอง (QA 19 ต.ค. 2569: เคยขึ้น ยกเลิก 0) */
   unavailable?: boolean;
+  /** ตัวหารของแถบสัดส่วนของกล่องนี้ — ไม่ส่ง = กล่องแรกของแถว (กล่องปิดแล้ว = ใบขอทั้งหมด − ยกเลิก · เจ้าของ 1 ธ.ค. 2569) */
+  progressBase?: number;
 };
 
 export type DashboardWorkItem = {

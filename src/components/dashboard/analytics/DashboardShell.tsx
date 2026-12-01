@@ -369,7 +369,10 @@ const DashboardShell: React.FC<Props> = ({
                           key={kpi.id}
                           surface="tile"
                           kpi={kpi}
-                          progressPercent={base > 0 ? Math.round((kpi.value / base) * 100) : 0}
+                          progressPercent={(() => {
+                            const b = kpi.progressBase ?? base;
+                            return b > 0 ? Math.round((kpi.value / b) * 100) : 0;
+                          })()}
                           wash={kpi.id === totalId ? 'neutral' : washOf(kpi.id)}
                           selected={statusPick?.kpiId === kpi.id}
                           onClick={onKpiClick ? () => onKpiClick(kpi.id, kpi.label, kpi.secondaryCount ?? null) : undefined}
