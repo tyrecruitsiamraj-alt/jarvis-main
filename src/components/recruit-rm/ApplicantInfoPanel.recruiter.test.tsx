@@ -67,6 +67,11 @@ describe('ป๊อปผู้สมัคร: ข้อมูลผู้ส�
     expect(screen.queryByText('เจาะจง (ฟรี)')).toBeNull();
   });
 
+  it('🔴 นำเข้า Excel / คีย์เอง: คนนำเข้า = คนที่กด ไม่ใช่ชื่อในไฟล์ (เจ้าของ 1 ธ.ค. 2569 Choice "คนที่กดนำเข้า")', () => {
+    renderPanel(app({ responsible_name: 'Pakorn karnchanachai', importer_name: 'เจมส์' }), null);
+    expect(fieldValue('คนนำเข้า')).toBe('เจมส์');
+  });
+
   it('🔴 กล่องลอย (ไม่มีใบขอ): ข้อมูลผู้สรรหา = เจ้าหน้าที่สรรหาที่เลือกตอน Gen link · ไม่ได้เลือก = ว่าง · ผูกใบขอไม่ใช้ชื่อของลิงก์ (23 พ.ย. 2569)', () => {
     const first = renderPanel(app({ standalone_kind: 'exec_th', link_recruiter_name: 'เจ้าหน้าที่สรรหา ข', posting_owner_name: 'เจ้าหน้าที่สรรหา ข' }), null);
     expect(fieldValue('ข้อมูลผู้สรรหา')).toBe('เจ้าหน้าที่สรรหา ข');
@@ -117,6 +122,10 @@ describe('ทุกจุดใช้ความหมายเดียวก�
       "(select coalesce(nullif(btrim(pu.nickname), ''), nullif(btrim(pu.full_name), ''), nullif(split_part(btrim(pp.created_by_name), '@', 1), ''),",
     );
     expect(src).toContain('posting_owner_name: r.posting_owner_name || undefined,');
+    // 1 ธ.ค. 2569 คนนำเข้าของใบนำเข้า/คีย์เอง = บัญชีที่กด (อีเมลใน created_by_name → ชื่อเล่น) ทั้งสองชุดคอลัมน์
+    expect(src.match(/\$\{IMPORTER_SQL\},/g)?.length).toBe(2);
+    expect(src).toContain("where a.link_id is null and a.created_by_name like '%@%' and lower(iu.email) = lower(btrim(a.created_by_name)) limit 1),");
+    expect(src).toContain('importer_name: r.importer_name || undefined,');
     // สมัครผ่านหน้าประกาศโดยไม่ผ่านลิงก์ = คนที่กดประกาศใบขอนั้น (เจ้าของ "หน้าประกาศก็ดูสิ่ใครส่งขึ้นไป")
     expect(src).toContain("left join ${tableInAppSchema('users')} ru on ru.id::text = r.released_by::text");
     expect(src).toContain('where a.posting_id is null and r.job_id = a.job_id)');

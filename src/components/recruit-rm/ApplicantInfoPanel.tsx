@@ -311,8 +311,9 @@ const ApplicantInfoPanel: React.FC<{
           show(applicantRecruiterName(a, recruiterName))
         )}
       </Field>
+      {/* ใบที่เจ้าหน้าที่นำเข้า/คีย์เอง: คนนำเข้า = คนที่กด (1 ธ.ค. 2569) เป็นข้อเท็จจริง ไม่ให้เลือกทับ — เลือกแล้วจอไม่เปลี่ยน */}
       <Field label="คนนำเข้า">
-        {editing ? (
+        {editing && !a.importer_name?.trim() ? (
           <Select
             value={draft.responsible_name || NO_PREFIX}
             onValueChange={(v) => set('responsible_name', v === NO_PREFIX ? '' : v)}

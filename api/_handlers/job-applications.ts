@@ -127,6 +127,8 @@ type Row = {
   responsible_name: string | null;
   /** ผู้รับผิดชอบของลิงก์ที่สมัครเข้ามา (ทีม Online · `POSTING_OWNER_SQL`) · schema เก่า = undefined */
   posting_owner_name?: string | null;
+  /** คนที่กดนำเข้า/คีย์ใบนี้เอง (ชื่อเล่น · `IMPORTER_SQL`) — ใบที่มาทางลิงก์/สมัครเอง/Scrap/iRecruit = null */
+  importer_name?: string | null;
   standalone_kind?: string | null;
   standalone_kind_label?: string | null;
   /** เจ้าหน้าที่สรรหาที่เลือกไว้ตอน Gen link (`linkRecruiterSql` · ไม่ได้เลือก = null) — ผู้สรรหาของผู้สมัครกล่องลอย */
@@ -233,6 +235,7 @@ function toApplication(r: Row, viewerId?: string, showClaimer = false) {
     specific_type: r.specific_type || undefined,
     responsible_name: r.responsible_name || undefined,
     posting_owner_name: r.posting_owner_name || undefined,
+    importer_name: r.importer_name || undefined,
     standalone_kind: r.standalone_kind || undefined,
     standalone_kind_label: r.standalone_kind_label || undefined,
     link_recruiter_name: r.link_recruiter_name || undefined,
@@ -309,6 +312,22 @@ const POSTING_OWNER_SQL = `coalesce(
   ) as posting_owner_name`;
 
 /**
+ * คนนำเข้าของใบที่เจ้าหน้าที่นำเข้า Excel / คีย์เอง = ชื่อเล่นของบัญชีที่กด (`created_by_name` เก็บอีเมล)
+ * เจ้าของ 1 ธ.ค. 2569 "คนนำเข้าคือคนที่ไปทำ…" + Choice "คนที่กดนำเข้า" — เดิมใช้ชื่อในไฟล์ (`responsible_name`) ขึ้นชื่อเต็ม
+ * เช่น "Pakorn karnchanachai" แทน "เจมส์" (พ.ย. ราว 2,600 คน) · ผู้กดที่ไม่ใช่บัญชีผู้ใช้ (So Scraping · iRecruit) = null → ใช้ชื่อคนสั่งเดิม
+ */
+const IMPORTER_SQL = `coalesce(
+    (select coalesce(nullif(btrim(iu.nickname), ''), nullif(btrim(iu.full_name), ''))
+       from ${tableInAppSchema('users')} iu
+      where a.link_id is null and a.created_by_name like '%@%' and lower(iu.email) = lower(btrim(a.created_by_name)) limit 1),
+    -- Scrap / iRecruit: คนสั่งเขียนเป็นชื่อเต็ม (เช่น "ปกรณ์ กาญจนไชย") → ชื่อเล่นของบัญชีที่ชื่อเต็มตรงกัน · ไม่ตรง = ใช้ชื่อเดิม
+    (select nullif(btrim(iu.nickname), '')
+       from ${tableInAppSchema('users')} iu
+      where a.link_id is null and a.created_by_name not like '%@%' and nullif(btrim(a.responsible_name), '') is not null
+        and lower(btrim(iu.full_name)) = lower(btrim(a.responsible_name)) limit 1)
+  ) as importer_name`;
+
+/**
  * ประเภทกล่องลอยของประกาศที่คนนี้สมัครเข้ามา (เจ้าของ 16 พ.ย. 2569 "ทำกล่องลอยให้เหมือนการ์ดใบขอ")
  * — ปุ่ม "ดูรายชื่อ" บนการ์ดกล่องลอยกรองด้วยค่านี้ · ประกาศผูกใบขอ = null · ⚠️ อ้าง `a.posting_id` (มีตั้งแต่ 063)
  */
@@ -345,6 +364,7 @@ const LIST_COLUMNS = `
   dialed_first_at, dialed_last_at, dial_count,
   unclaimed_at, ${UNCLAIMED_FROM_NAME_SQL}, call_choice, call_choice_at, call_choice_by_name,
   ${POSTING_OWNER_SQL},
+  ${IMPORTER_SQL},
   ${STANDALONE_KIND_SQL},
   ${applicationOriginColumn('a')}
 `;
@@ -371,6 +391,7 @@ const LIST_COLUMNS_NO_CHOICE = `
   null::text as call_choice, null::timestamptz as call_choice_at,
   null::text as call_choice_by_name,
   ${POSTING_OWNER_SQL},
+  ${IMPORTER_SQL},
   ${STANDALONE_KIND_SQL},
   ${applicationOriginColumn('a')}
 `;
