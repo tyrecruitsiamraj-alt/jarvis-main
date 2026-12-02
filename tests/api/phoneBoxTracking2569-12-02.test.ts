@@ -38,12 +38,23 @@ describe('คำบนจอตามสเปก', () => {
     expect(t('cancelled')).toBe('ยกเลิกแล้ว');
   });
 
-  it('ปุ่ม เปิดโพสต์ Facebook ขึ้นเฉพาะเมื่อมี post_url · ล้มเหลวขึ้นเหตุ', () => {
+  it('ป๊อปสั่งงานโชว์ทรงเดียวกับกล่อง Autopost บนการ์ด · รายกลุ่ม/เหตุ/ลิงก์อยู่ในรายการ Autopost ของการ์ด', () => {
+    // เจ้าของ 2 ธ.ค. 2569 "ทำไมเอาเหตุผลมาไว้ตรงนี้ ทำไมไม่ทำแบบ Autopost ที่บอกสั่งทั้งหมดเท่าไหร่ โพสต์แล้ว รอดำเนินการ"
     const ui = read('src/components/jobs/PhoneBoxStatusLine.tsx');
-    expect(ui).toContain('{it.post_url ? (');
-    expect(ui).toContain('เปิดโพสต์ Facebook');
+    expect(ui).toContain('สั่ง ${NUM.format(items.length)} กลุ่ม');
+    expect(ui).toContain("label: 'เผยแพร่แล้ว'");
+    expect(ui).toContain('soStatusOfPhoneBox(it.status)');
+    expect(ui).not.toContain('<Table');
+    // ปุ่มเปิดโพสต์ขึ้นเฉพาะแถวที่มีลิงก์ (post_url → postLink ผ่าน markPhoneBoxRows) · ไม่มีลิงก์ = เหตุ
+    const list = read('src/components/jobs/JobPostActionsDialog.tsx');
+    expect(list).toContain('{r.postLink ? (');
+    expect(list).toContain('เปิดดูโพสต์');
+  });
+
+  it('(เดิม) คำบนจอแถวล้มเหลวมีเหตุ', () => {
+    const ui = read('src/lib/soPostGroups.ts');
     // เหตุผลเฉพาะแถวล้มเหลว (เจ้าของ "ทำไมเอาเหตุผลมาไว้ในนี้ มันก็เละ")
-    expect(ui).toContain("WITH_REASON = new Set(['failed', 'send_failed']);");
+    expect(ui).toContain('${p.reason ? ` · ${p.reason}` : \'\'}');
   });
 });
 

@@ -1,24 +1,19 @@
 /**
- * ═══ ผลโพสต์รายกลุ่มของใบ Autopost ที่ส่งผ่าน phone-box (เจ้าของ 18 พ.ย. 2569 · สเปกติดตามผล 2 ธ.ค. 2569) ═══
- * เปิดป๊อปแล้วขึ้นเอง + อ่านใหม่ทุก 60 วิ ระหว่างเปิดอยู่ (ตัวเฝ้าฝั่ง server อ่าน phone-box ทุก 60 วิอยู่แล้ว)
- * คำบนจอจาก `phoneBoxStatusText` · "เปิดโพสต์ Facebook" ขึ้นเฉพาะกลุ่มที่มีลิงก์ · ล้มเหลวบอกเหตุ
+ * ═══ ผลโพสต์ของใบ Autopost ที่ส่งผ่าน phone-box (เจ้าของ 18 พ.ย. 2569 · ติดตามผล 2 ธ.ค. 2569) ═══
+ * ทรงเดียวกับกล่อง Autopost บนการ์ด (`BoardCardActions`): "สั่ง N กลุ่ม" + เผยแพร่แล้ว · รอ · ไม่สำเร็จ
+ * — เจ้าของ 2 ธ.ค. 2569 "ทำไมเอาเหตุผลมาไว้ตรงนี้ ทำไมไม่ทำแบบ Autopost ที่บอกสั่งทั้งหมดเท่าไหร่ โพสต์แล้ว รอดำเนินการ"
+ * (รอบแรกเป็นตารางรายกลุ่มพร้อมเหตุผลในป๊อปสั่งงาน) · รายกลุ่ม + เหตุผล + ลิงก์อยู่ในรายการ Autopost ของการ์ดที่เดียว
+ * กองสถานะใช้ตัวเดียวกับยอดต่อใบ (`soStatusOfPhoneBox`) · เปิดป๊อปแล้วขึ้นเอง + อ่านใหม่ทุก 60 วิ
  */
 import React from 'react';
-import { ExternalLink } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { fetchPhoneBoxStatus } from '@/lib/jobPostingRequestsApi';
-import { phoneBoxStatusText, type PhoneBoxTrackedPost } from '@/lib/phoneBoxPosts';
+import { soStatusOfPhoneBox, type PhoneBoxTrackedPost } from '@/lib/phoneBoxPosts';
 import { DASH, TONE } from '@/lib/designTokens';
 import { cn } from '@/lib/utils';
 
 const REFRESH_MS = 60_000;
 const TIME = new Intl.DateTimeFormat('th-TH', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Bangkok' });
-/**
- * ขึ้นเหตุผลเฉพาะแถวที่ล้มเหลว (สเปกข้อ 4) — เจ้าของ 2 ธ.ค. 2569 "ทำไมเอาเหตุผลมาไว้ในนี้ มันก็เละ"
- * (รอบแรกขึ้นเหตุผลทุกสถานะ "ต้องตรวจผลบน Facebook" 17 แถวซ้ำประโยคเดียวกัน)
- */
-const WITH_REASON = new Set(['failed', 'send_failed']);
+const NUM = new Intl.NumberFormat('th-TH');
 
 export default function PhoneBoxStatusLine({ orderId }: { orderId: string }) {
   const [items, setItems] = React.useState<PhoneBoxTrackedPost[] | null>(null);
@@ -33,7 +28,6 @@ export default function PhoneBoxStatusLine({ orderId }: { orderId: string }) {
         setItems(got);
         setError(null);
       } catch (e) {
-        // อ่านไม่ได้ = คงรายการเดิมไว้ บอกเหตุ
         if (!cancelled) setError(e instanceof Error ? e.message : 'อ่านสถานะ phone-box ไม่ได้');
       }
     };
@@ -45,73 +39,40 @@ export default function PhoneBoxStatusLine({ orderId }: { orderId: string }) {
     };
   }, [orderId]);
 
-  const summary = React.useMemo(() => {
-    const m = new Map<string, { n: number; tone: ReturnType<typeof phoneBoxStatusText>['tone'] }>();
-    for (const it of items ?? []) {
-      const v = phoneBoxStatusText(it);
-      m.set(v.text, { n: (m.get(v.text)?.n ?? 0) + 1, tone: v.tone });
-    }
-    return [...m].sort((a, b) => b[1].n - a[1].n);
+  const counts = React.useMemo(() => {
+    const out = { posted: 0, waiting: 0, failed: 0 };
+    for (const it of items ?? []) out[soStatusOfPhoneBox(it.status)] += 1;
+    return out;
   }, [items]);
   const lastChecked = React.useMemo(() => {
     const ts = (items ?? []).map((it) => (it.checked_at ? new Date(it.checked_at).getTime() : 0)).filter((n) => n > 0);
     return ts.length ? TIME.format(new Date(Math.max(...ts))) : null;
   }, [items]);
 
+  const cells: Array<{ label: string; value: number | null; tone: 'success' | 'warn' | 'danger' }> = [
+    { label: 'เผยแพร่แล้ว', value: items ? counts.posted : null, tone: 'success' },
+    { label: 'รอ', value: items ? counts.waiting : null, tone: 'warn' },
+    { label: 'ไม่สำเร็จ', value: items ? counts.failed : null, tone: 'danger' },
+  ];
+
   return (
-    <div className="space-y-2" data-testid="phone-box-status-line">
+    <div className="space-y-1.5" data-testid="phone-box-status-line">
+      <p className="flex justify-between gap-2 text-xs text-muted-foreground">
+        <span>{items ? `สั่ง ${NUM.format(items.length)} กลุ่ม` : 'กำลังอ่านผลจาก phone-box…'}</span>
+        <span>{lastChecked ? `อ่านล่าสุด ${lastChecked}` : ' '}</span>
+      </p>
+      <span className="grid w-full grid-cols-3 divide-x divide-border rounded-lg bg-muted/40 py-1" data-testid="phone-box-cells">
+        {cells.map((c) => (
+          <span key={c.label} className="flex min-w-0 flex-col items-center px-1">
+            <span className={cn('text-base font-medium tabular-nums', c.value && c.tone ? TONE[c.tone].value : c.value ? 'text-foreground' : 'text-muted-foreground')}>
+              {c.value === null ? '—' : NUM.format(c.value)}
+            </span>
+            <span className="truncate text-xs text-muted-foreground">{c.label}</span>
+          </span>
+        ))}
+      </span>
       {error ? <p className={cn('text-xs', TONE.danger.value)}>{error}</p> : null}
-      {items === null ? (
-        error ? null : <p className={cn('text-xs', DASH.muted)}>กำลังอ่านผลจาก phone-box…</p>
-      ) : items.length === 0 ? (
-        <p className={cn('text-xs', DASH.muted)}>ไม่มีเลขคำขอของ phone-box</p>
-      ) : (
-        <>
-          <p className="text-xs text-foreground">
-            {summary.map(([text, v], i) => (
-              <React.Fragment key={text}>
-                {i > 0 ? ' · ' : ''}
-                <span className={cn('font-medium', TONE[v.tone].value)}>{text}</span> <span className="tabular-nums">{v.n}</span>
-              </React.Fragment>
-            ))}
-            {lastChecked ? <span className={DASH.muted}> · อ่านล่าสุด {lastChecked}</span> : null}
-          </p>
-          <div className="max-h-72 overflow-y-auto rounded-lg border">
-            <Table>
-              <TableHeader className="sticky top-0 z-10 bg-card">
-                <TableRow>
-                  <TableHead className="text-xs">กลุ่ม</TableHead>
-                  <TableHead className="text-xs">สถานะ</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {items.map((it, i) => {
-                  const v = phoneBoxStatusText(it);
-                  return (
-                    <TableRow key={it.post_id ?? it.request_id ?? i} data-testid="phone-box-post">
-                      <TableCell className="py-1.5 text-xs text-foreground">{it.group_name ?? it.post_id ?? '—'}</TableCell>
-                      <TableCell className="py-1.5 text-xs">
-                        <div className="flex flex-wrap items-center gap-x-2">
-                          <span className={cn('whitespace-nowrap font-medium', TONE[v.tone].value)}>{v.text}</span>
-                          {it.post_url ? (
-                            <Button asChild size="xs" variant="link" className="h-auto p-0 text-xs">
-                              <a href={it.post_url} target="_blank" rel="noopener noreferrer">
-                                <ExternalLink aria-hidden />
-                                เปิดโพสต์ Facebook
-                              </a>
-                            </Button>
-                          ) : null}
-                        </div>
-                        {it.reason && WITH_REASON.has(it.status ?? '') ? <p className={cn('mt-0.5', DASH.muted)}>{it.reason}</p> : null}
-                      </TableCell>
-                    </TableRow>
-                  );
-                })}
-              </TableBody>
-            </Table>
-          </div>
-        </>
-      )}
+      {items && items.length === 0 ? <p className={cn('text-xs', DASH.muted)}>ไม่มีเลขคำขอของ phone-box</p> : null}
     </div>
   );
 }
