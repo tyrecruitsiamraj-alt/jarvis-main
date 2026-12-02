@@ -45,6 +45,7 @@ import {
 } from '../../src/lib/callFollowupPolicy.js';
 import { UNREACHED_CALL_OUTCOMES } from '../../src/lib/callOutcomeBuckets.js';
 import { DROP_CALLBACK_MAX_ATTEMPTS, RESUME_SCRIPT_KEY } from './lumosInterviewOutcome.js';
+import { AI_CALLS_PER_PHONE_PER_DAY, aiCallsTodayByPhone, nextMorningBangkok } from './lumosDispatch.js';
 import { queueLane } from '../../src/lib/officeTeam.js';
 import {
   decideLumosPushRetry,
@@ -606,6 +607,15 @@ export async function runLumosPushRetryOnce(
     if (isQuietAt(now, callPolicy) || due.getTime() - now.getTime() > cfg.leadMinutes * 60_000) {
       run.waiting += 1;
       continue;
+    }
+    // d2) เพดานวันละ 2 ครั้งต่อเบอร์ (สายสัมภาษณ์ · เจ้าของ 2 ธ.ค. 2569) — ครบแล้วเลื่อนเป็น 09:00 วันถัดไป · อ่านไม่ได้ = ส่งตามเดิม
+    if (r.channel === 'interview' && !isFollow && phone) {
+      const today = await aiCallsTodayByPhone([phone]).catch(() => new Map<string, number>());
+      if ((today.get(phone) ?? 0) >= AI_CALLS_PER_PHONE_PER_DAY) {
+        run.retriesReplanned += 1;
+        await replanRetry(r.id, nextMorningBangkok(now));
+        continue;
+      }
     }
     // e) ส่งรอบใหม่เป็นงานใหม่ที่ Lumos
     const attempt = Math.max(2, Number(r.attempt_count) || 2);

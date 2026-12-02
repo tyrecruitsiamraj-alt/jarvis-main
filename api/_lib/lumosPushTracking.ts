@@ -170,12 +170,22 @@ export async function pushQueuedRows(
 ): Promise<void> {
   if (personRefs.length === 0 || !getLumosPushConfig()) return;
   try {
-    const { rows } = await dbQuery<{ id: string; payload: unknown }>(
-      `select id::text as id, payload from ${queueTable}
+    const { rows: all } = await dbQuery<{ id: string; payload: unknown; next_attempt_at: string | Date | null }>(
+      `select id::text as id, payload, next_attempt_at from ${queueTable}
         where channel = $1 and job_ref = $2 and person_ref = any($3::text[])
         order by id`,
       [channel, jobRef, [...personRefs]],
     );
+    // เลื่อนไปวันถัดไปเพราะเบอร์นี้ครบโควต้าโทรวันนี้แล้ว (เพดานวันละ 2 ครั้ง · 2 ธ.ค. 2569) — ยังไม่ยิง จด quiet_wait ให้ตัวส่งซ้ำยิงตามเวลานัด
+    const notDue = all.filter((r) => r.next_attempt_at && new Date(r.next_attempt_at).getTime() > Date.now() + 5 * 60_000);
+    for (const row of notDue) {
+      await mark(
+        `update ${queueTable} set push_state = '${QUIET_WAIT_PUSH_STATE}', push_error = null where id = $1::bigint`,
+        [row.id],
+        'deferred',
+      );
+    }
+    const rows = all.filter((r) => !notDue.includes(r));
     // ช่วงห้ามโทร (เจ้าของ 24 พ.ย. 2569 ตั้ง 20:00–08:00 · เฉพาะสายผู้สมัคร) — เดิมรอบแรกยิงทันทีไม่ดูเวลา
     // ⇒ คนกรอกตอนตี 4 ถูกโทรตอนตี 4 · ตอนนี้จด `quiet_wait` ให้ตัวส่งซ้ำยิงตอนพ้นช่วง (เวลานัด = next_attempt_at ที่เข้าคิวตั้งไว้)
     // อ่านนโยบายไม่ได้ = ค่าเริ่มต้นในโค้ด (ห้าม 20:00–08:00) — เข้มไว้ก่อน

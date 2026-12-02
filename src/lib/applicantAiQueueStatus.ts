@@ -131,6 +131,11 @@ export function aiQueueStatusOf(r: AiQueueInput, now: number = Date.now()): AiQu
   }
   // ไม่มีช่วงห้ามโทรแล้ว (9 พ.ย. 2569) — นับช้าจากเวลาส่ง
   const sent = Date.parse(r.last_call_sent_at ?? '');
+  // เข้าคิวแล้วแต่นัดโทรทีหลัง (เบอร์ครบวันละ 2 ครั้ง · เจ้าของ 2 ธ.ค. 2569) = รอโทร บอกเวลาที่จะโทร
+  const next = Date.parse(r.last_call_next_at ?? '');
+  if (!Number.isFinite(sent) && Number.isFinite(next) && next > now) {
+    return { kind: 'waiting', label: 'รอ AI โทร', sub: `โทร ${whenText(r.last_call_next_at)}`, tone: 'neutral', atRisk: false };
+  }
   if (Number.isFinite(sent) && sent > now) {
     return { kind: 'waiting', label: 'รอ AI โทร', sub: `โทร ${whenText(new Date(sent).toISOString())}`, tone: 'neutral', atRisk: false };
   }

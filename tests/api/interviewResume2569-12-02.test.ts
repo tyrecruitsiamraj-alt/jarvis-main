@@ -95,3 +95,20 @@ describe('ช่วงเวลาโทร 09:00–19:00 (กรุงเทพ
     expect(inCallWindow(new Date('2026-12-03T08:59:00+07:00'))).toBe(false);
   });
 });
+
+import { nextMorningBangkok } from '../../api/_lib/lumosDispatch';
+import { aiQueueStatusOf } from '../../src/lib/applicantAiQueueStatus';
+
+describe('เพดานวันละ 2 ครั้ง — ครบแล้วเลื่อนเป็น 09:00 วันถัดไป และขึ้น "รอ AI โทร"', () => {
+  it('09:00 วันถัดไป (เวลากรุงเทพ) ทั้งตอนเช้าและตอนดึก', () => {
+    expect(nextMorningBangkok(new Date('2026-12-02T19:30:00+07:00')).toISOString()).toBe('2026-12-03T02:00:00.000Z');
+    expect(nextMorningBangkok(new Date('2026-12-02T00:30:00+07:00')).toISOString()).toBe('2026-12-03T02:00:00.000Z');
+  });
+  it('เข้าคิวแล้วยังไม่ส่ง นัดพรุ่งนี้ = รอ AI โทร พร้อมเวลา', () => {
+    const now = Date.parse('2026-12-02T12:00:00Z');
+    const s = aiQueueStatusOf({ last_call_status: 'pending', last_call_next_at: '2026-12-03T02:00:00Z', last_call_sent_at: null }, now)!;
+    expect(s.kind).toBe('waiting');
+    expect(s.label).toBe('รอ AI โทร');
+    expect(s.sub).toMatch(/^โทร /);
+  });
+});

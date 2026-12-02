@@ -834,6 +834,45 @@ export async function phonesBusyForMatchOffer(
   return out;
 }
 
+/**
+ * 🔴 AI โทรเบอร์เดียวได้ไม่เกินวันละ `AI_CALLS_PER_PHONE_PER_DAY` ครั้ง (เจ้าของ 2 ธ.ค. 2569 Choice "ไม่เกิน 2 ครั้ง/วัน")
+ * นับสายสัมภาษณ์ของวันนี้ (เวลากรุงเทพ) = ผลที่ Lumos ส่งกลับวันนี้ (นับต่อสาย `interview_id`) + สายที่ส่งไปวันนี้แล้วยังรอผล
+ * ครบแล้ว = ไม่ทิ้ง ไม่ข้าม: เข้าคิวไว้แล้วเลื่อนไปโทรวันถัดไป 09:00 (ชื่อขึ้น "รอโทร" ไม่ค้างในกล่องที่ต้องทำ)
+ */
+export const AI_CALLS_PER_PHONE_PER_DAY = 2;
+const resultInboxTable = tableInAppSchema('lumos_result_inbox');
+export async function aiCallsTodayByPhone(phones: readonly string[]): Promise<Map<string, number>> {
+  const list = [...new Set(phones.filter(Boolean))];
+  const out = new Map<string, number>();
+  if (list.length === 0) return out;
+  const ph = phoneExprFor('q');
+  const { rows } = await dbQuery<{ phone: string; n: number }>(
+    `with today as (select (now() at time zone 'Asia/Bangkok')::date as d)
+     select phone, count(*)::int as n from (
+       select distinct i.payload->>'phone' as phone, coalesce(i.payload->>'interview_id', i.id::text) as k
+         from ${resultInboxTable} i, today
+        where i.channel = 'interview' and i.payload->>'phone' = any($1::text[])
+          and (i.received_at at time zone 'Asia/Bangkok')::date = today.d
+       union
+       select ${ph} as phone, 'q' || q.id::text as k
+         from ${queueTable} q, today
+        where q.channel = 'interview' and q.status in ('pending', 'delivered') and q.result is null
+          and q.push_state = 'pushed' and ${ph} = any($1::text[])
+          and (q.push_started_at at time zone 'Asia/Bangkok')::date = today.d
+     ) x group by phone`,
+    [list],
+  );
+  for (const r of rows) out.set(r.phone, Number(r.n) || 0);
+  return out;
+}
+
+/** 09:00 ของวันถัดไป (เวลากรุงเทพ) */
+export function nextMorningBangkok(now: Date = new Date()): Date {
+  const BKK = 7 * 3_600_000;
+  const local = new Date(now.getTime() + BKK);
+  return new Date(Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate() + 1, 9) - BKK);
+}
+
 async function insertQueueItems(
   channel: 'reminder' | 'interview',
   jobRef: string,
@@ -943,6 +982,17 @@ async function insertQueueItems(
   // ไม่มี next_attempt_at ทำให้งานที่กดส่งตอน 19:55 ถูก Lumos หยิบไปโทรตอน 21:00 ได้
   // ตั้งเวลาให้พ้นช่วงห้ามโทรตั้งแต่ตอนเข้าคิว (takePendingLumosItems กรองคอลัมน์นี้อยู่แล้ว)
   // อ่านนโยบายไม่ได้ = ใช้ค่าเริ่มต้น (ห้ามโทร 20:00–08:00) — เข้มไว้ก่อน ปลอดภัยกว่า
+  // เพดานวันละ 2 ครั้งต่อเบอร์ (สายสัมภาษณ์ · ไม่ใช่งานติดตาม) — อ่านไม่ได้ = ไม่เลื่อน (ด่านอื่นกันโทรผิดคนอยู่แล้ว · เพดานนี้กันโทรถี่)
+  let callsToday = new Map<string, number>();
+  if (channel === 'interview' && jobRef !== 'follow') {
+    try {
+      callsToday = await aiCallsTodayByPhone(items.map((i) => payloadPhone(i.payload)).filter((p): p is string => Boolean(p)));
+    } catch {
+      callsToday = new Map();
+    }
+  }
+  const nextMorning = nextMorningBangkok().toISOString();
+
   let nextAttemptAt: string | null = null;
   try {
     // งานติดตามเริ่มงานไม่ใช้ช่วงห้ามโทร — โทรตามเวลานัด (`policyForQueueRef` · เจ้าของ 24 พ.ย. 2569)
@@ -998,6 +1048,9 @@ async function insertQueueItems(
     // เวลาเสิร์ฟเร็วสุด = ช้ากว่าเสมอระหว่าง quiet-hours (nextAttemptAt) กับ scheduledFor
     // ของรายการ (Follow ตั้งตาราง: วันอนาคตต้องรอถึงวันนั้นก่อนเสิร์ฟ ไม่งั้น bump มาโทรวันนี้)
     let itemNextAttempt = nextAttemptAt;
+    if (phone && (callsToday.get(phone) ?? 0) >= AI_CALLS_PER_PHONE_PER_DAY) {
+      itemNextAttempt = !itemNextAttempt || nextMorning > itemNextAttempt ? nextMorning : itemNextAttempt;
+    }
     if (item.scheduledFor) {
       const sched = new Date(item.scheduledFor);
       if (!Number.isNaN(sched.getTime())) {
