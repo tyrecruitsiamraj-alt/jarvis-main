@@ -61,7 +61,8 @@ describe('จอที่ใช้กติกานี้', () => {
     const panel = read('src/components/recruit-rm/ApplicantInfoPanel.tsx');
     expect(panel).toContain('<Field label="คนนำเข้า">');
     expect(panel).not.toContain('label="ผู้รับผิดชอบ"');
-    expect(read('src/components/recruit-rm/AddApplicantDialog.tsx')).toContain('>คนนำเข้า</label>');
+    // 2 ธ.ค. 2569 ฟอร์มเพิ่มผู้สมัคร/นำเข้า Excel ไม่มีช่องเลือกคนนำเข้า (คนนำเข้า = คนที่กด)
+    expect(read('src/components/recruit-rm/AddApplicantDialog.tsx')).not.toContain('>คนนำเข้า</label>');
     expect(read('src/components/recruit-rm/ImportApplicantsDialog.tsx')).not.toMatch(/['">]\s*(เลือก)?ผู้รับผิดชอบ/);
     expect(read('src/lib/applicantExport.ts')).toContain("'คนนำเข้า',");
     expect(read('src/components/jobs/PostingLinksList.tsx')).toContain('เจ้าหน้าที่สรรหา ${owner}');

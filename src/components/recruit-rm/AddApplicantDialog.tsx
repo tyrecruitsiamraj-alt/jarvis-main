@@ -12,7 +12,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { fetchResponsibleNames } from '@/lib/applicationImportApi';
 import { THAI_PROVINCE_NAMES_SORTED } from '@/lib/thaiProvinces';
 import districtsByProvince from '@/data/thaiDistrictsByProvince.json';
 import { recruitChannelLabel, type RecruitChannelMatch } from '@/lib/recruitPostings';
@@ -89,12 +88,10 @@ const AddApplicantDialog: React.FC<{
   const [openJobs, setOpenJobs] = useState<JobRequest[]>([]);
   const [callMode, setCallMode] = useState<CallMode | ''>('');
   const [education, setEducation] = useState('');
-  const [responsible, setResponsible] = useState('');
   /** ช่องทางที่ผู้สมัครมาจาก — 1:1 ตาม ChannelPicker แบบใหม่ (2 ก.ย. 2569) */
   const [channel, setChannel] = useState<RecruitChannelMatch | null>(null);
   const [licenses, setLicenses] = useState<string[]>([]);
 
-  const [staff, setStaff] = useState<Array<{ id: string; name: string; label?: string }>>([]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -111,18 +108,12 @@ const AddApplicantDialog: React.FC<{
     setJobPick(job?.id ?? NO_JOB);
     setCallMode('');
     setEducation('');
-    setResponsible('');
     setChannel(null);
     setLicenses([]);
     setConsent(false);
     setError(null);
     setSaving(false);
     // 🔴 ห้ามกลับไปใช้ /api/app-users (admin เท่านั้น — คนอื่นได้ลิสต์ว่าง · 11 ต.ค. 2569)
-    // คนนำเข้า = สายงานออนไลน์ (คนหารายชื่อ) ชุดเดียวกับป๊อปนำเข้า Excel และหน้ารายละเอียด (เจ้าของ 27 พ.ย. 2569 "คนนำเข้าทำไม เจมส์ ใหม่ หาย")
-    // เดิมอ่านสายงานสรรหา (21 ต.ค. 2569) — เจมส์/ใหม่/ว่านอยู่สายงานออนไลน์ เลยไม่ขึ้น · เก็บชื่อเต็มเหมือนเดิม
-    void fetchResponsibleNames('online')
-      .then(setStaff)
-      .catch(() => setStaff([]));
     // ใบขอที่เปิดอยู่ (สิทธิ์ BU ตามบัญชี) — ชุดเดียวกับช่อง "ลงหน่วยงาน" ของนัด
     void fetchSiamrajUnitRequests(500)
       .then(setOpenJobs)
@@ -170,7 +161,8 @@ const AddApplicantDialog: React.FC<{
         district: district || null,
         position_interest: picked ? publicJobTitle(picked) : (fromProp?.positionLabel ?? null),
         education: education || null,
-        responsible_name: staff.find((u) => u.id === responsible)?.name ?? null,
+        // 2 ธ.ค. 2569 เจ้าของ "ทำไมต้องเลือก ทำไมไม่ Lock ตามคนกด" — คนนำเข้า = บัญชีที่กดบันทึก (server จด created_by_name)
+        responsible_name: null,
         channel_id: channel?.id ?? null,
         channel_label: channel ? recruitChannelLabel(channel) : null,
         license_types: licenses,
@@ -302,15 +294,6 @@ const AddApplicantDialog: React.FC<{
                 value={education}
                 onChange={setEducation}
                 options={[{ value: '', label: 'ไม่ระบุ' }, ...RM_EDUCATION_LEVELS.map((d) => ({ value: d, label: d }))]}
-              />
-            </div>
-            <div className="space-y-1.5">
-              <label className={labelCls}>คนนำเข้า</label>
-              <FieldSelect
-                ariaLabel="คนนำเข้า"
-                value={responsible}
-                onChange={setResponsible}
-                options={[{ value: '', label: 'ไม่ระบุ' }, ...staff.map((u) => ({ value: u.id, label: u.label ?? u.name }))]}
               />
             </div>
             <div className="space-y-1.5 sm:col-span-2">

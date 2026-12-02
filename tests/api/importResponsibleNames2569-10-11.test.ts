@@ -79,16 +79,12 @@ describe('/api/app-user-names', () => {
     expect(parseResponsibleNames([])).toEqual([]);
   });
 
-  it('🔴 ป๊อปนำเข้า + เพิ่มข้อมูลผู้สมัคร ห้ามกลับไปโหลดผู้รับผิดชอบจาก /api/app-users', () => {
+  it('🔴 ป๊อปนำเข้า + เพิ่มข้อมูลผู้สมัคร ไม่มีช่องเลือกคนนำเข้า และไม่โหลดรายชื่อผู้ใช้ (เจ้าของ 2 ธ.ค. 2569 "ทำไมไม่ Lock ตามคนกด")', () => {
     for (const f of ['ImportApplicantsDialog.tsx', 'AddApplicantDialog.tsx']) {
       const src = readFileSync(`src/components/recruit-rm/${f}`, 'utf8');
       expect(src).not.toMatch(/apiFetch\('\/api\/app-users/);
-      // ฟอร์มเพิ่มผู้สมัครขอเฉพาะสายงานสรรหา (21 ต.ค. 2569) — ยังเป็นเส้นเดียวกัน ไม่กลับไป /api/app-users
-      expect(src).toMatch(/fetchResponsibleNames\(('recruiter'|'online')?\)/);
+      expect(src).not.toContain('fetchResponsibleNames');
+      expect(src).not.toContain('aria-label="คนนำเข้า"');
     }
-    // นำเข้า Excel = ชื่อเล่นทีม Online (เจ้าของ 28 ต.ค. 2569 "มันต้องชื่อทีม Online สิ" · แทน 27 ต.ค. สายสรรหา)
-    const imp = readFileSync('src/components/recruit-rm/ImportApplicantsDialog.tsx', 'utf8');
-    expect(imp).toContain("fetchResponsibleNames('online')");
-    expect(imp).toContain('{u.label ?? u.name}');
   });
 });

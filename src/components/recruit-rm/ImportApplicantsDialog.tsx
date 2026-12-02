@@ -4,7 +4,6 @@ import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import {
   Dialog,
@@ -26,7 +25,6 @@ import {
   attachApplicationDocument,
   downloadApplicationImportTemplate,
   downloadImportDuplicates,
-  fetchResponsibleNames,
   readFileAsBase64,
   runApplicationImport,
   type ApplicationImportResult,
@@ -46,7 +44,6 @@ import {
  * ส่ง `job` มา = ทุกแถวผูกใบนั้น + บันทึกแล้วส่ง AI โทรเลย · ตารางตัวอย่างคือรายชื่อที่จะโทร (กติกาปุ่มยิงสายต้องเห็นรายชื่อ)
  * ใบยังไม่ตั้งรายได้ = บอกก่อนกดว่า AI ยังไม่โทร (นำเข้าได้ ส่งทีหลังได้)
  */
-const NO_STAFF = '__none__';
 const IMPORT_TABLE_HEADS = ['แถว', 'ชื่อ', 'นามสกุล', 'เบอร์โทร', 'ที่อยู่', 'หน่วยงาน', 'เจ้าหน้าที่สรรหา', 'เพศ', 'อายุ', 'วันที่สมัคร', 'ผล', 'ไฟล์แนบ'];
 const GENDER_TH = { male: 'ชาย', female: 'หญิง' } as const;
 
@@ -58,8 +55,6 @@ const ImportApplicantsDialog: React.FC<{
   /** นำเข้าตามกล่อง — ผูกใบขอนี้ + ส่ง AI โทรเลย · ไม่ส่ง = นำเข้าแบบเดิม (AI ยังไม่โทร) */
   job?: { id: string; title?: string | null; unitName?: string | null; recruiterName?: string | null; label?: string | null } | null;
 }> = ({ open, onClose, onSaved, job = null }) => {
-  const [staff, setStaff] = useState<Array<{ id: string; name: string; label?: string }>>([]);
-  const [responsible, setResponsible] = useState(NO_STAFF);
   const [channel, setChannel] = useState<RecruitChannelMatch | null>(null);
   const [fileName, setFileName] = useState<string | null>(null);
   const [fileBase64, setFileBase64] = useState<string | null>(null);
@@ -89,26 +84,17 @@ const ImportApplicantsDialog: React.FC<{
     setAttached({});
     pendingFiles.current = {};
     setConsent(false);
-    setResponsible(NO_STAFF);
     setChannel(null);
     setFileName(null);
     setFileBase64(null);
     setPreview(null);
     setBusy(null);
     setError(null);
-    // 🔴 ห้ามกลับไปใช้ /api/app-users (admin เท่านั้น — คนอื่นได้ลิสต์ว่าง นำเข้าไม่ได้ · 11 ต.ค. 2569)
-    // ชื่อเล่นทีม Online (เจ้าของ 28 ต.ค. 2569 "มันต้องชื่อทีม Online สิ" · เดิม 27 ต.ค. ใช้สายสรรหา ว่านไม่อยู่ในลิสต์)
-    // ตั้งสายงาน Online + ชื่อเล่นที่ ตั้งค่า › ผู้ใช้งาน · ฟอร์มเพิ่มผู้สมัครยังเป็นสายสรรหา (21 ต.ค. 2569)
-    void fetchResponsibleNames('online')
-      .then(setStaff)
-      .catch((e) => {
-        setStaff([]);
-        setError(e instanceof Error ? e.message : 'โหลดรายชื่อคนนำเข้าไม่สำเร็จ');
-      });
   }, [open]);
 
   const shared = () => ({
-    responsibleName: staff.find((u) => u.id === responsible)?.name ?? null,
+    // 2 ธ.ค. 2569 เจ้าของ "ทำไมต้องเลือก ทำไมไม่ Lock ตามคนกด" — คนนำเข้า = บัญชีที่กดนำเข้า (server จด created_by_name) ไม่มีช่องให้เลือก
+    responsibleName: null,
     channelId: channel?.id ?? null,
     channelLabel: channel ? recruitChannelLabel(channel) : null,
     job,
@@ -196,8 +182,8 @@ const ImportApplicantsDialog: React.FC<{
   const ready = preview?.dryRun ? (preview.ready ?? 0) : 0;
   const rows = preview?.rows ?? [];
   const dupes = preview?.duplicates ?? [];
-  /** ต้องเลือกทั้งผู้รับผิดชอบและช่องทางก่อนนำเข้า (เจ้าของ 4 ต.ค. 2569) */
-  const sharedPicked = responsible !== NO_STAFF && channel !== null;
+  /** ต้องเลือกช่องทางก่อนนำเข้า (เจ้าของ 4 ต.ค. 2569) · คนนำเข้า = คนที่กด ไม่ต้องเลือก (2 ธ.ค. 2569) */
+  const sharedPicked = channel !== null;
   const aiBlock = job && sendAi && preview?.dryRun ? (preview.ai_block ?? null) : null;
   const ai = saved ? preview?.ai : undefined;
 
@@ -315,27 +301,9 @@ const ImportApplicantsDialog: React.FC<{
               />
             </div>
 
-            {/* 3. หลังเลือกไฟล์ถึงโผล่ (ลำดับเจ้าของ 4 ต.ค. 2569) — รายชื่อชุดนี้มาจากไหน ใครดูแล (ต้องเลือกทั้งคู่) */}
+            {/* 3. หลังเลือกไฟล์ถึงโผล่ (ลำดับเจ้าของ 4 ต.ค. 2569) — รายชื่อชุดนี้มาจากช่องทางไหน · คนนำเข้า = คนที่กด (2 ธ.ค. 2569) */}
             {fileBase64 ? (
               <div className="grid gap-3 sm:grid-cols-2" data-testid="import-shared">
-                <div className="space-y-1.5">
-                  <Label className="text-xs text-muted-foreground">คนนำเข้ารายชื่อชุดนี้</Label>
-                  <Select value={responsible} onValueChange={setResponsible} disabled={saved || busy === 'saving'}>
-                    <SelectTrigger className="h-9 text-sm" aria-label="คนนำเข้า">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value={NO_STAFF} disabled>
-                        เลือกคนนำเข้า
-                      </SelectItem>
-                      {staff.map((u) => (
-                        <SelectItem key={u.id} value={u.id}>
-                          {u.label ?? u.name}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
                 <div className="space-y-1.5">
                   <Label className="text-xs text-muted-foreground">รายชื่อชุดนี้มาจากช่องทาง</Label>
                   <ChannelPicker value={channel} onChange={setChannel} reloadKey={open} />
@@ -485,7 +453,7 @@ const ImportApplicantsDialog: React.FC<{
                   disabled={ready === 0 || busy !== null || !sharedPicked || !consent}
                   title={
                     !sharedPicked && fileBase64
-                      ? 'เลือกคนนำเข้าและช่องทางก่อน'
+                      ? 'เลือกช่องทางก่อน'
                       : !consent && fileBase64
                         ? PDPA_CONSENT_REQUIRED_MESSAGE_STAFF
                         : undefined

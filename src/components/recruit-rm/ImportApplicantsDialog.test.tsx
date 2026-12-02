@@ -87,10 +87,9 @@ describe('ImportApplicantsDialog', () => {
     expect(await screen.findByText('สมัครเข้ามาแล้วภายใน 14 วัน (ได้ตั้งแต่ 9/10/2569)')).toBeTruthy();
     expect(runApplicationImport.mock.calls[0][0]).toMatchObject({ fileBase64: 'BASE64', dryRun: true, responsibleName: null });
     const save = screen.getByRole('button', { name: /นำเข้า 1 คน/ });
-    // 🔴 ต้องเลือกผู้รับผิดชอบ + ช่องทางก่อน (4 ต.ค. 2569) — สองช่องโผล่หลังเลือกไฟล์
+    // 🔴 ต้องเลือกช่องทางก่อน (4 ต.ค. 2569) · ไม่มีช่องเลือกคนนำเข้า = คนที่กด (2 ธ.ค. 2569)
     expect((save as HTMLButtonElement).disabled).toBe(true);
-    fireEvent.click(screen.getByRole('combobox', { name: 'คนนำเข้า' }));
-    fireEvent.click(await screen.findByRole('option', { name: 'คุณเอ ทดสอบ' }));
+    expect(screen.queryByRole('combobox', { name: 'คนนำเข้า' })).toBeNull();
     fireEvent.click(await screen.findByText('เลือกช่องทางทดสอบ'));
     // 🔴 PDPA (15 ต.ค. 2569) — ยังไม่ติ๊กยินยอม = กดนำเข้าไม่ได้
     await new Promise((r) => setTimeout(r, 50));
@@ -102,7 +101,7 @@ describe('ImportApplicantsDialog', () => {
     await waitFor(() => expect(onSaved).toHaveBeenCalledWith(1));
     expect(runApplicationImport.mock.calls[1][0]).toMatchObject({
       dryRun: false,
-      responsibleName: 'คุณเอ ทดสอบ',
+      responsibleName: null,
       channelLabel: 'Facebook Group',
       pdpaConsent: true,
     });
@@ -118,14 +117,15 @@ describe('ImportApplicantsDialog', () => {
     expect((await screen.findByRole('alert')).textContent).toBe('ไฟล์ไม่มีคอลัมน์: เบอร์โทร');
   });
 
-  it('🔴 รายชื่อผู้รับผิดชอบ = ทีม Online (เจ้าของ 28 ต.ค. 2569 "มันต้องชื่อทีม Online สิ")', async () => {
+  it('🔴 ไม่ให้เลือกคนนำเข้า — คนนำเข้า = บัญชีที่กดนำเข้า (เจ้าของ 2 ธ.ค. 2569 "ทำไมไม่ Lock ตามคนกด")', async () => {
     const { apiFetch } = await import('@/lib/apiFetch');
     render(<ImportApplicantsDialog open onClose={() => {}} onSaved={() => {}} />);
-    await waitFor(() => expect(vi.mocked(apiFetch).mock.calls.some(([u]) => u === '/api/app-user-names?lane=online')).toBe(true));
-    expect(vi.mocked(apiFetch).mock.calls.some(([u]) => u === '/api/app-user-names?lane=recruiter')).toBe(false);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(vi.mocked(apiFetch).mock.calls.some(([u]) => String(u).startsWith('/api/app-user-names'))).toBe(false);
+    expect(screen.queryByRole('combobox', { name: 'คนนำเข้า' })).toBeNull();
   });
 
-  it('🔴 ผู้รับผิดชอบ/ช่องทางยังไม่โผล่จนกว่าจะเลือกไฟล์', () => {
+  it('🔴 ช่องทางยังไม่โผล่จนกว่าจะเลือกไฟล์', () => {
     render(<ImportApplicantsDialog open onClose={() => {}} onSaved={() => {}} />);
     expect(screen.queryByTestId('import-shared')).toBeNull();
   });
