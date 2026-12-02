@@ -1672,7 +1672,10 @@ const RmWorkspace: React.FC<{
             onHoldSelected={tab === 'candidates' ? () => void keepSelectedForSelf() : undefined}
             holdingSelected={holdingSelected}
             onSendAiSelected={() => askSendAi(selectedIds)}
-            /* ปุ่ม "ไม่โทร" บนแถบถอดแล้ว (เจ้าของ 26 พ.ย. 2569 "ถอดปุ่ม ไม่โทร ออกด้วย") — ใช้ปุ่มในแถว */
+            /* ไม่โทรหลายคนทีเดียว (เจ้าของ 2 ธ.ค. 2569 "เพิ่มไม่โทรให้หน่อย" · 26 พ.ย. เคยถอด) — เหตุผลชุดเดียวกับปุ่มในแถว */
+            noCallReasons={noCallReasons.filter((x) => x.active)}
+            onNoCallSelected={tab === 'candidates' ? (reasonId) => void pickNoCall(reasonId, selectedIds) : undefined}
+            noCallBusy={noCallBusy}
             /* กล่องที่ส่ง AI ไม่ได้ = ปุ่มรวมกดไม่ได้ พร้อมเหตุ (26 พ.ย. 2569) */
             sendAiBlockedReason={
               tab === 'candidates' && !bucket

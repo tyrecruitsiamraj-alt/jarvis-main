@@ -1,6 +1,7 @@
 import React from 'react';
 import { Button } from '@/components/ui/button';
-import { UserPlus, PhoneCall, Bot, FileSpreadsheet, Download, Printer, UserMinus } from 'lucide-react';
+import { UserPlus, PhoneCall, Bot, FileSpreadsheet, Download, Printer, UserMinus, PhoneOff, ChevronDown } from 'lucide-react';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { cn } from '@/lib/utils';
 import { DASH, TONE } from '@/lib/designTokens';
 import SearchField from '@/components/shared/SearchField';
@@ -49,6 +50,13 @@ const RmSearchBar: React.FC<{
   holdingSelected?: boolean;
   /** "ส่ง AI โทร" ทีละหลายคน — 🔴 ยิงสายจริง ผู้เรียกต้องมี popup ยืนยันรายชื่อก่อนเสมอ */
   onSendAiSelected?: () => void;
+  /**
+   * ไม่โทรหลายคนทีเดียว (เจ้าของ 2 ธ.ค. 2569 "เพิ่มไม่โทรให้หน่อย เผื่อเขาเลือกหลายรายการจะได้กดทีเดียวเลย")
+   * — เมนูเหตุผลชุดเดียวกับปุ่มในแถว เลือกแล้วย้ายกล่องทันที · 26 พ.ย. เคยถอดออก คำสั่งล่าสุดใส่กลับ
+   */
+  noCallReasons?: ReadonlyArray<{ id: number; label: string }>;
+  onNoCallSelected?: (reasonId: number) => void;
+  noCallBusy?: boolean;
   /** กล่องที่ส่ง AI ไม่ได้ (26 พ.ย. 2569 · `RM_AI_SEND_BLOCKED`) — มีค่า = ปุ่มกดไม่ได้ พร้อมบอกเหตุ */
   sendAiBlockedReason?: string | null;
   /** "ถอย Lead" ของแท็บการติดต่อ — ส่งแถวที่ติ๊กกลับแท็บผู้สมัคร · ไม่ส่ง = ไม่มีปุ่ม */
@@ -70,6 +78,9 @@ const RmSearchBar: React.FC<{
   onHoldSelected,
   holdingSelected = false,
   onSendAiSelected,
+  noCallReasons = [],
+  onNoCallSelected,
+  noCallBusy = false,
   sendAiBlockedReason = null,
   onReleaseSelected,
   releasing = false,
@@ -154,6 +165,34 @@ const RmSearchBar: React.FC<{
         <Bot className="h-3.5 w-3.5" aria-hidden />
         ส่ง AI โทร{selectedCount > 0 ? ` (${selectedCount})` : ''}
       </button>
+    ) : null}
+
+    {onNoCallSelected && noCallReasons.length > 0 ? (
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button
+            type="button"
+            variant="outline"
+            size="xs"
+            className="shrink-0"
+            disabled={selectedCount === 0 || noCallBusy || holdingSelected}
+            title={selectedCount === 0 ? 'ติ๊กเลือกแถวก่อน' : `ไม่โทร ${selectedCount} คน — เลือกเหตุผลแล้วย้ายกล่องทันที`}
+            data-testid="bulk-nocall"
+          >
+            <PhoneOff aria-hidden />
+            {noCallBusy ? 'กำลังบันทึก…' : `ไม่โทร${selectedCount > 0 ? ` (${selectedCount})` : ''}`}
+            <ChevronDown aria-hidden />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="start">
+          <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">ไม่โทรเพราะ</DropdownMenuLabel>
+          {noCallReasons.map((x) => (
+            <DropdownMenuItem key={x.id} onSelect={() => onNoCallSelected(x.id)} data-testid={`bulk-nocall-reason-${x.id}`}>
+              {x.label}
+            </DropdownMenuItem>
+          ))}
+        </DropdownMenuContent>
+      </DropdownMenu>
     ) : null}
 
     {/* "ถอย Lead" (เจ้าของสั่ง 5 ต.ค. 2569: *"ถ้าติ๊ก Lead ให้มีคำว่า ถอยLead ขึ้นมา แล้วมันจะถูกย้ายไป หน้า ผู้สมัคร"*)

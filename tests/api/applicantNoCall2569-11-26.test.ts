@@ -75,9 +75,14 @@ describe('ทุกทางเคารพไม่โทร', () => {
     const ws = readFileSync('src/components/recruit-rm/RmWorkspace.tsx', 'utf8');
     expect(ws).toContain("if (row.no_call_reason_id != null) void pickNoCall(null, [row.id]);");
   });
-  it('ไม่มีปุ่มไม่โทรบนแถบเครื่องมือ (ถอด 26 พ.ย. 2569) — เหลือปุ่มในแถว', () => {
+  // 2 ธ.ค. 2569 เจ้าของ "เพิ่มไม่โทรให้หน่อย เผื่อเขาเลือกหลายรายการจะได้กดทีเดียวเลย" — ใส่กลับเป็นเมนูเหตุผล (ไม่มีป๊อป)
+  it('แถบเครื่องมือมีปุ่มไม่โทรแบบเมนูเหตุผล ใช้กับที่ติ๊กไว้ · ป๊อปเดิมไม่กลับมา', () => {
     const bar = readFileSync('src/components/recruit-rm/RmSearchBar.tsx', 'utf8');
     expect(bar).not.toContain('rm-no-call');
+    expect(bar).toContain('data-testid="bulk-nocall"');
+    expect(bar).toContain('onSelect={() => onNoCallSelected(x.id)}');
+    const ws = readFileSync('src/components/recruit-rm/RmWorkspace.tsx', 'utf8');
+    expect(ws).toContain('(reasonId) => void pickNoCall(reasonId, selectedIds)');
   });
   it('ป๊อปรายละเอียดผู้สมัครไม่มีกล่องส่งเอกสาร (ถอด 26 พ.ย. 2569) — ปุ่มบนแถวแท็บการติดต่อยังอยู่', () => {
     expect(readFileSync('src/components/recruit-rm/ApplicantContactDialog.tsx', 'utf8')).not.toContain('<SendDocumentsSection');
