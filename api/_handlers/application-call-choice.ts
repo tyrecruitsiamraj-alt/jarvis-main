@@ -300,7 +300,8 @@ export async function chooseAi(
   for (const [jobId, apps] of byJob) {
     // ปั๊มก่อนส่ง — ล้มกลางทางแล้วใบยังออกจากกองรอ ดีกว่ารอบถัดไปยิงซ้ำคนเดิม
     await stampChoice(apps.map((a) => a.id), 'ai', actorName);
-    const outcome = await enqueueLumosInterviewForApplications(jobId, apps, { autoPush: true, offerIds });
+    // คนกดเอง = แถวเดิมที่จบแล้ว (โทรไม่ติดครบรอบ/คุยจบ) เปิดโทรใหม่ได้ — 2 ธ.ค. 2569 ข้าม 198 คน "อยู่ในคิว AI อยู่แล้ว" ทั้งที่จบแล้ว
+    const outcome = await enqueueLumosInterviewForApplications(jobId, apps, { autoPush: true, offerIds, reviveFinished: true });
     done += outcome.queued;
     for (const s of outcome.skipped) {
       skipped.push({ name: s.name, reason: s.reason });
@@ -316,7 +317,7 @@ export async function chooseAi(
   // บททักทายทั่วไป — ใบที่ไม่ผูกใบขอ (อายุเกิน/เบอร์ใช้ไม่ได้ ตัวส่งข้ามพร้อมเหตุผลเอง)
   if (greet.length > 0) {
     await stampChoice(greet.filter((a) => !isOverAge(a.age, appBu.get(a.id))).map((a) => a.id), 'ai', actorName);
-    const outcome = await enqueueLumosGreetingForApplications(greet, { autoPush: true });
+    const outcome = await enqueueLumosGreetingForApplications(greet, { autoPush: true, reviveFinished: true });
     done += outcome.queued;
     for (const s of outcome.skipped) skipped.push({ name: s.name, reason: s.reason });
     await recordAiBlockReasons(outcome.skipped);

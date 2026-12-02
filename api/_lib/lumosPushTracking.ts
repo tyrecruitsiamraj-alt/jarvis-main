@@ -59,8 +59,24 @@ async function mark(sql: string, params: unknown[], what: string): Promise<boole
   }
 }
 
-/** คีย์กันซ้ำประจำแถว — ต้องเหมือนเดิมทุกครั้งที่ยิงแถวนี้ (รอบแรก + ทุกรอบส่งซ้ำ) */
-export const idempotencyKeyForRow = (channel: LumosPushChannel, id: string) => `${channel}-${id}`;
+/**
+ * รอบที่เจ้าหน้าที่ส่ง AI ใหม่ให้แถวเดิมที่จบไปแล้ว (2 ธ.ค. 2569) — ติดป้าย `::g<เวลา>` ไว้ใน `client_interview_id`
+ * (ผลจับกลับด้วย `client_candidate_id` ไม่เปลี่ยน) · ไม่มีป้าย = '' (แถวปกติ คีย์เดิมทุกอย่าง)
+ */
+export function reviveGenOf(payload: unknown): string {
+  const id = payload && typeof payload === 'object' ? String((payload as Record<string, unknown>).client_interview_id ?? '') : '';
+  const m = /::g(\d+)(?:::r\d+)?$/.exec(id);
+  return m ? m[1] : '';
+}
+
+/**
+ * คีย์กันซ้ำประจำแถว — ต้องเหมือนเดิมทุกครั้งที่ยิงแถวนี้ (รอบแรก + ทุกรอบส่งซ้ำ)
+ * แถวที่ถูกส่งใหม่หลังจบแล้วต่อท้าย `-g<เวลา>` — คีย์เดิม Lumos ตอบผลเก่าแล้วไม่โทร (บทเรียนแผนติดตาม 13 ก.ย. 2569)
+ */
+export const idempotencyKeyForRow = (channel: LumosPushChannel, id: string, payload?: unknown) => {
+  const gen = reviveGenOf(payload);
+  return gen ? `${channel}-${id}-g${gen}` : `${channel}-${id}`;
+};
 
 async function pushOne(channel: LumosPushChannel, payload: Record<string, unknown>, key: string): Promise<LumosPushResponse> {
   return channel === 'interview'
@@ -105,7 +121,7 @@ export async function pushQueueRowsTracked(
       'started',
     );
     try {
-      const res = await pushOne(channel, payload, keyFor ? keyFor(row.id) : idempotencyKeyForRow(channel, row.id));
+      const res = await pushOne(channel, payload, keyFor ? keyFor(row.id) : idempotencyKeyForRow(channel, row.id, payload));
       // 🔴 ตอบ 202 แต่ไม่รับรายการ (accepted 0 / status failed) = ไม่ถึงเหมือนกัน — ห้ามจดว่าถึง
       if (res && (res.status === 'failed' || (typeof res.accepted === 'number' && res.accepted < 1))) {
         throw new Error(`Lumos ไม่รับรายการ (status ${String(res.status)} · accepted ${String(res.accepted)})`);

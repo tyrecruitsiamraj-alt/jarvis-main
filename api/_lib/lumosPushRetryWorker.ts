@@ -34,7 +34,7 @@ import { getCallFollowupPolicy } from './callFollowupPolicyStore.js';
 import { listSuppressedPhones, stopOpenInterviewCalls } from './callFollowup.js';
 import { listHeldPhones } from './candidateCallHolds.js';
 import { releaseDueCallBatches } from './callBatchStore.js';
-import { pushQueueRowsTracked, QUIET_WAIT_PUSH_STATE, type LumosPushChannel } from './lumosPushTracking.js';
+import { pushQueueRowsTracked, QUIET_WAIT_PUSH_STATE, reviveGenOf, type LumosPushChannel } from './lumosPushTracking.js';
 import { checkQueueImports } from './lumosQueueImportWatch.js';
 import { listSiamrajUnitRequests } from './siamrajUnitRequests.js';
 import {
@@ -307,8 +307,11 @@ export function buildRetryPayload(
 }
 
 /** คีย์กันซ้ำประจำรอบโทรซ้ำ — ช่อง interview · งานติดตาม `follow-` · reminder อื่น (เลน Match คนของเรา) `reminder-` */
-export const retryKeyFor = (channel: LumosPushChannel, id: string, attempt: number, personRef = '') =>
-  `${channel === 'interview' ? 'interview' : personRef.startsWith('follow-') ? 'follow' : 'reminder'}-${id}-r${attempt}`;
+export const retryKeyFor = (channel: LumosPushChannel, id: string, attempt: number, personRef = '', payload?: unknown) => {
+  // แถวที่เจ้าหน้าที่ส่งใหม่หลังจบแล้ว (`::g<เวลา>` · 2 ธ.ค. 2569) — รอบโทรซ้ำต้องไม่ชนคีย์ -r<n> ของรอบก่อนหน้า
+  const gen = reviveGenOf(payload);
+  return `${channel === 'interview' ? 'interview' : personRef.startsWith('follow-') ? 'follow' : 'reminder'}-${id}${gen ? `-g${gen}` : ''}-r${attempt}`;
+};
 
 /**
  * ใบขอที่ยังเปิด — ชุดเดียวกับกล่องงาน (feed เดียวกัน · สำเนาอายุสั้นตัวเดียวกับที่อุ่นตอนบูต)
@@ -593,7 +596,7 @@ export async function runLumosPushRetryOnce(
         r.channel,
         [{ id: r.id, payload: r.payload }],
         (p) => buildRetryPayload(r.channel, p, attempt, r.step_position, iso),
-        (id) => retryKeyFor(r.channel, id, attempt, r.person_ref),
+        (id) => retryKeyFor(r.channel, id, attempt, r.person_ref, r.payload),
       );
       if (res.pushed) {
         run.retriesSent += 1;

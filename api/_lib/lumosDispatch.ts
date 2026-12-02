@@ -403,6 +403,8 @@ export async function enqueueLumosInterviewForApplications(
      * ⇒ เข้ากติกาเดียวกับจับคู่งาน: AI เสนอแล้วภายใน N วัน/มีงานอื่นเสนออยู่ = ไม่ส่ง · โทรรอบเดียวแล้วส่งให้คน
      */
     offerIds?: ReadonlySet<string>;
+    /** เจ้าหน้าที่กดส่ง AI เอง — แถวเดิมที่จบแล้วเปิดโทรใหม่ได้ (`REVIVE_FINISHED_ON_CONFLICT` · 2 ธ.ค. 2569) */
+    reviveFinished?: boolean;
   },
 ): Promise<LumosDispatchOutcome> {
   // บทฉบับแก้จากหน้าตั้งค่า — โหลดก่อนประกอบบทเสมอ (ล้มก็ใช้บทเดิม ไม่ทำให้สายล้ม)
@@ -470,7 +472,9 @@ export async function enqueueLumosInterviewForApplications(
     items.push({ personRef: `app-${app.id}`, payload, matchRank: opts?.offerIds?.has(app.id) ? MATCH_RANK_UNKNOWN : null });
   }
   await attachInterviewAdminPhone(items, requestNoFromJobRef(jobId));
-  const { added, held, suppressed, declined, guarded, employed, matchBusy, suppressedWhy } = await insertQueueItems('interview', jobId, items);
+  const { added, held, suppressed, declined, guarded, employed, matchBusy, suppressedWhy } = await insertQueueItems('interview', jobId, items, {
+    reviveFinished: opts?.reviveFinished === true,
+  });
   const addedSet = new Set(added);
   const heldSet = new Set(held);
   /**
@@ -569,7 +573,7 @@ export async function enqueueLumosGreetingForApplications(
     age?: number | null;
     created_by_name?: string | null;
   }>,
-  opts?: { autoPush?: boolean },
+  opts?: { autoPush?: boolean; /** เจ้าหน้าที่กดส่งเอง (2 ธ.ค. 2569) */ reviveFinished?: boolean },
 ): Promise<LumosDispatchOutcome> {
   await ensureCallScriptsFresh();
   await loadAiAgePolicy();
@@ -589,7 +593,9 @@ export async function enqueueLumosGreetingForApplications(
     items.push({ personRef: `app-${app.id}`, payload, matchRank: null });
   }
   await attachInterviewAdminPhone(items, null);
-  const { added, held, suppressed, declined, guarded, employed, suppressedWhy } = await insertQueueItems('interview', GREETING_JOB_REF, items);
+  const { added, held, suppressed, declined, guarded, employed, suppressedWhy } = await insertQueueItems('interview', GREETING_JOB_REF, items, {
+    reviveFinished: opts?.reviveFinished === true,
+  });
   const nameByRef = new Map(applications.map((a) => [`app-${a.id}`, a.full_name]));
   const reasons: Array<[readonly string[], string]> = [
     [held, HELD_REASON],
@@ -664,6 +670,22 @@ const REVIVE_CANCELLED_ON_CONFLICT = `on conflict (channel, job_ref, person_ref)
 const REVIVE_CANCELLED_ON_CONFLICT_NO_RANK = `on conflict (channel, job_ref, person_ref) do update
         ${REVIVE_CANCELLED_SET}
         where ${queueTable}.status = 'cancelled'`;
+
+/**
+ * ═══ เจ้าหน้าที่กด "ส่ง AI" เอง = เปิดแถวที่ **จบแล้ว** ให้โทรใหม่ด้วย (2 ธ.ค. 2569) ═══
+ * แจ้งปัญหา: ส่ง AI แล้วถูกข้าม 198 คน "อยู่ในคิว AI อยู่แล้ว" ทั้งที่แถวเดิมจบไปแล้ว
+ * (นายอัสรี ดามิ คิว 44175 · failed/no_answer 29 พ.ย. — ไม่มีอะไรรอโทร) ต้นเหตุ: revive แค่ `cancelled`
+ * ⇒ `failed`/`completed` ของคู่ (คน, ใบ) เดิมกินสิทธิ์ไว้ แล้วถูกนับเป็น duplicated
+ * ยังอยู่ในคิวจริง = `pending` (รอโทร/รอรอบถัดไป) · `delivered` (Lumos ถือสายอยู่) → กันซ้ำเหมือนเดิม
+ * 🔴 ใช้ได้เฉพาะเส้นที่คนกดเอง (`application-call-choice`) — ตัวส่งอัตโนมัติ (ทุก 5 นาที/รายได้พร้อม/รอเลือกวิธีโทร)
+ * ใช้ตัวเดิม ไม่งั้นมันวนโทรคนที่จบไปแล้วทุกรอบ · ประวัติ first_result_at / last_result_at ไม่ถูกล้าง (ชุด SET เดียวกัน)
+ */
+const REVIVE_FINISHED_ON_CONFLICT = `on conflict (channel, job_ref, person_ref) do update
+        ${REVIVE_CANCELLED_SET}, match_rank = excluded.match_rank
+        where ${queueTable}.status in ('cancelled', 'failed', 'completed')`;
+const REVIVE_FINISHED_ON_CONFLICT_NO_RANK = `on conflict (channel, job_ref, person_ref) do update
+        ${REVIVE_CANCELLED_SET}
+        where ${queueTable}.status in ('cancelled', 'failed', 'completed')`;
 
 /**
  * insert คิว — คืน ref ที่เข้าคิวใหม่จริง (`added`) กับ ref ที่ไม่ส่งเพราะคนถือไปโทรเอง (`held`)
@@ -812,6 +834,8 @@ async function insertQueueItems(
    * ตั้งตาราง (แถววันอนาคตต้องไม่ถูกเสิร์ฟ+bump มาโทรวันนี้) · จะ max กับ quiet-hours
    */
   items: Array<{ personRef: string; payload: unknown; matchRank?: number | null; scheduledFor?: string | null }>,
+  /** `reviveFinished` = เจ้าหน้าที่กดส่งเอง เปิดแถวที่จบแล้ว (failed/completed) ให้โทรใหม่ — ตัวส่งอัตโนมัติห้ามใช้ */
+  insertOpts?: { reviveFinished?: boolean },
 ): Promise<{
   added: string[];
   held: string[];
@@ -972,14 +996,23 @@ async function insertQueueItems(
         itemNextAttempt = (sched.getTime() > base.getTime() ? sched : base).toISOString();
       }
     }
-    const base = [channel, jobRef, item.personRef, JSON.stringify(item.payload), itemNextAttempt];
+    // คนกดส่งเอง (เปิดแถวที่จบแล้วได้) — ติดป้ายรอบ `::g<เวลา>` ที่รหัสสาย ให้ Lumos เห็นเป็นงานใหม่ (คีย์กันซ้ำเปลี่ยนตาม · `reviveGenOf`)
+    // ผลยังจับกลับด้วย `client_candidate_id` เดิม · แถวใหม่ที่ไม่ชนก็ติดได้ไม่เสียหาย
+    const payloadOut =
+      insertOpts?.reviveFinished && channel === 'interview' && item.payload && typeof item.payload === 'object'
+        ? {
+            ...(item.payload as Record<string, unknown>),
+            client_interview_id: `${String((item.payload as Record<string, unknown>).client_interview_id ?? '').replace(/::g\d+$/, '')}::g${Date.now()}`,
+          }
+        : item.payload;
+    const base = [channel, jobRef, item.personRef, JSON.stringify(payloadOut), itemNextAttempt];
     const rank = item.matchRank ?? null;
     let rows: Array<{ id: number }>;
     try {
       ({ rows } = await dbQuery<{ id: number }>(
         `insert into ${queueTable} (channel, job_ref, person_ref, payload, next_attempt_at, match_rank)
          values ($1, $2, $3, $4::jsonb, $5, $6)
-         ${REVIVE_CANCELLED_ON_CONFLICT}
+         ${insertOpts?.reviveFinished ? REVIVE_FINISHED_ON_CONFLICT : REVIVE_CANCELLED_ON_CONFLICT}
          returning id`,
         [...base, rank],
       ));
@@ -989,7 +1022,7 @@ async function insertQueueItems(
       ({ rows } = await dbQuery<{ id: number }>(
         `insert into ${queueTable} (channel, job_ref, person_ref, payload, next_attempt_at)
          values ($1, $2, $3, $4::jsonb, $5)
-         ${REVIVE_CANCELLED_ON_CONFLICT_NO_RANK}
+         ${insertOpts?.reviveFinished ? REVIVE_FINISHED_ON_CONFLICT_NO_RANK : REVIVE_CANCELLED_ON_CONFLICT_NO_RANK}
          returning id`,
         base,
       ));

@@ -176,7 +176,8 @@ describe('API — ส่งบททักทาย (greeting: true)', () => {
     await handler(req({ ids: [FREE, BOUND], choice: 'ai', greeting: true }) as never, res as never);
     const greeted = (enqueueGreet.mock.calls[0][0] as Array<{ id: string; province: string }>).map((a) => [a.id, a.province]);
     expect(greeted).toEqual([[FREE, 'ชลบุรี']]);
-    expect(enqueueGreet.mock.calls[0][1]).toEqual({ autoPush: true });
+    // คนกดเอง = เปิดแถวที่จบแล้วได้ (2 ธ.ค. 2569 `aiResendFinished2569-12-02.test.ts`)
+    expect(enqueueGreet.mock.calls[0][1]).toEqual({ autoPush: true, reviveFinished: true });
     expect(enqueueJob.mock.calls.map((c) => c[0])).toEqual(['J1']);
     expect(dbQuery.mock.calls.some((c) => /set job_id = \$2/.test(String(c[0])))).toBe(false);
     expect(json.mock.calls[0][0]).toMatchObject({ done: 2, skipped: [] });
