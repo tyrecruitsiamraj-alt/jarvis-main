@@ -47,7 +47,7 @@ export function isDueForCheck(p: PhoneBoxTrackedPost, now: number): boolean {
   const st = p.status ?? '';
   if (!st || PHONE_BOX_ACTIVE_STATUSES.has(st)) return age >= PHONE_BOX_TRACK_EVERY_MS - 5_000;
   if (PHONE_BOX_RECHECK_STATUSES.has(st) || (st === 'submitted' && !p.post_url)) return age >= PHONE_BOX_RECHECK_EVERY_MS - 5_000;
-  if (st === 'submitted' || st === 'failed' || st === 'cancelled' || st === 'send_failed') return false;
+  if (st === 'submitted' || st === 'failed' || st === 'cancelled' || st === 'send_failed' || st === 'not_found') return false;
   // สถานะที่ไม่รู้จัก = ยังไม่จบ อ่านต่อแบบช้า
   return age >= PHONE_BOX_RECHECK_EVERY_MS - 5_000;
 }
@@ -57,7 +57,7 @@ async function getPost(baseUrl: string, key: string, path: string, fetchImpl: ty
   const timer = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
   try {
     const res = await fetchImpl(`${baseUrl}${path}`, { headers: { authorization: `Bearer ${key}`, accept: 'application/json' }, signal: ctrl.signal });
-    if (!res.ok) throw new Error(`phone-box ตอบ ${res.status}`);
+    if (!res.ok) throw Object.assign(new Error(`phone-box ตอบ ${res.status}`), { httpStatus: res.status });
     return await res.json();
   } finally {
     clearTimeout(timer);
@@ -80,6 +80,10 @@ export async function refreshTrackedPost(
     if (got.post_id && p.post_id && got.post_id !== p.post_id) return { post: { ...p, checked_at: nowIso, check_error: 'phone-box ตอบรหัสไม่ตรง' }, ok: false };
     return { post: { ...p, ...got, checked_at: nowIso, check_error: null }, ok: true };
   } catch (e) {
+    // 404 = phone-box ไม่มีรายการนี้แล้ว (เจอจริง 2 ธ.ค. 2569: 17 รายการของใบช่วงแรก) — จบ ไม่อ่านซ้ำทุกนาที
+    if ((e as { httpStatus?: number }).httpStatus === 404) {
+      return { post: { ...p, status: 'not_found', checked_at: nowIso, check_error: null }, ok: true };
+    }
     return { post: { ...p, checked_at: nowIso, check_error: e instanceof Error ? e.message.slice(0, 200) : 'อ่านไม่ได้' }, ok: false };
   }
 }

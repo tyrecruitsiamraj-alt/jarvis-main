@@ -87,6 +87,12 @@ describe('อ่านสถานะ', () => {
     }) as unknown as typeof fetch;
     const r2 = await refreshTrackedPost('https://pb.example', 'k', before, '2026-12-02T08:01:00.000Z', ok);
     expect(r2.post).toMatchObject({ status: 'submitted', post_url: 'https://www.facebook.com/groups/1/posts/2', check_error: null });
+    // 404 = ไม่มีรายการนี้ที่ phone-box แล้ว → จบ ไม่อ่านซ้ำ (เจอจริง 17 รายการ 2 ธ.ค. 2569)
+    const gone = vi.fn(async () => new Response('{}', { status: 404 })) as unknown as typeof fetch;
+    const r3 = await refreshTrackedPost('https://pb.example', 'k', before, '2026-12-02T08:02:00.000Z', gone);
+    expect(r3.post.status).toBe('not_found');
+    expect(isDueForCheck(r3.post, Date.parse('2026-12-03T08:00:00Z'))).toBe(false);
+    expect(phoneBoxStatusText(r3.post).text).toBe('phone-box ไม่พบรายการนี้');
   });
 
   it('🔴 ตัวเฝ้าอ่านอย่างเดียว ไม่ POST · เฉพาะเซิร์ฟเวอร์จริง · ลงทะเบียนในเซิร์ฟเวอร์', () => {

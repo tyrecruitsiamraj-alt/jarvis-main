@@ -79,6 +79,8 @@ export function phoneBoxStatusText(v: { status?: string | null; post_url?: strin
       return { text: 'ยกเลิกแล้ว', tone: 'neutral' };
     case 'send_failed':
       return { text: 'ส่งไม่ถึง phone-box', tone: 'danger' };
+    case 'not_found':
+      return { text: 'phone-box ไม่พบรายการนี้', tone: 'neutral' };
     case 'error':
       return { text: 'อ่านสถานะไม่ได้', tone: 'danger' };
     case '':
@@ -115,7 +117,7 @@ export function parsePhoneBoxPost(json: unknown): Partial<PhoneBoxTrackedPost> {
 /** สถานะ phone-box → กองของตาราง Autopost (So Scraping) — ใช้นับยอดต่อใบให้ตรงผลจริง */
 export function soStatusOfPhoneBox(status: string | null | undefined): 'posted' | 'failed' | 'waiting' {
   if (status === 'submitted') return 'posted';
-  if (status === 'failed' || status === 'cancelled' || status === 'send_failed') return 'failed';
+  if (status === 'failed' || status === 'cancelled' || status === 'send_failed' || status === 'not_found') return 'failed';
   return 'waiting';
 }
 
