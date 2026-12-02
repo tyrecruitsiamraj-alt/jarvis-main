@@ -61,6 +61,12 @@ export type RecruitChannel = {
    * ⚠️ จำเป็นเพราะชื่อช่องทางรองซ้ำกันข้ามพ่อได้จริง — ของจริงมีชื่อลูกซ้ำในพ่อเดียวกัน 53 คู่
    */
   parentName?: string | null;
+  /**
+   * คนนำเข้าของผู้สมัครที่มาเองทางช่องทางนี้ (TikTok Live · LINE Broadcast · สมัครเองหน้าเว็บ) — ตั้งที่หน้าจัดช่องทาง
+   * เจ้าของ 2 ธ.ค. 2569 "ให้เป็นว่านไปถ้ามาจาก Tiktok live แต่ถ้ามาจาก line broadcast ให้เป็นเจมส์" · null = ไม่ตั้ง
+   */
+  defaultImporterUserId?: string | null;
+  defaultImporterName?: string | null;
 };
 
 /**

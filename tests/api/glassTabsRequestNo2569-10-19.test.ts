@@ -86,7 +86,8 @@ describe('ป๊อปผู้สมัคร: รายชื่อผู้�
   it('ไม่อ่านรายชื่อทีมชุดเก่า — ลบบัญชี ต่อ แล้วต้องหาย · เพิ่ม ไอซ์ แล้วต้องขึ้น', () => {
     const src = read('src/components/recruit-rm/ApplicantInfoPanel.tsx');
     expect(src).toContain("withCurrent(lane('recruiter'), draft.recruiter_name)");
-    expect(src).toContain("withCurrent(lane('online'), draft.responsible_name)");
+    // คนนำเข้าแก้ทับไม่ได้แล้ว (เจ้าของ 2 ธ.ค. 2569) — ไม่มีรายชื่อทีม Online ให้เลือกในป๊อปนี้
+    expect(src).not.toContain("withCurrent(lane('online'), draft.responsible_name)");
     expect(src).not.toContain('roster?.recruiters');
   });
 });

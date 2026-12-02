@@ -60,6 +60,9 @@ type ChannelRow = {
   name: string;
   sort_order: number;
   is_active: boolean;
+  /** คนนำเข้าของผู้สมัครที่มาเองทางช่องทางนี้ (205 · เจ้าของ 2 ธ.ค. 2569) — เฉพาะคิวรีหน้าจัดช่องทาง */
+  default_importer_user_id?: string | null;
+  default_importer_name?: string | null;
 };
 
 function mapChannel(r: ChannelRow): RecruitChannel {
@@ -69,6 +72,9 @@ function mapChannel(r: ChannelRow): RecruitChannel {
     name: r.name,
     sortOrder: Number(r.sort_order) || 0,
     isActive: !!r.is_active,
+    ...(r.default_importer_user_id !== undefined
+      ? { defaultImporterUserId: r.default_importer_user_id ?? null, defaultImporterName: r.default_importer_name ?? null }
+      : {}),
   };
 }
 
@@ -134,7 +140,8 @@ export async function listRecruitChannelRootsPage(
   // ⚠️ อย่า push ทับ params ตัวเดิม — คิวรีนับใช้อยู่ (บทเรียนเดียวกับ listRecruitChannelChildren)
   const pageParams = [...params, limit, offset];
   const { rows } = await dbQuery<ChannelRow & { child_count: string }>(
-    `SELECT c.id, c.parent_id, c.name, c.sort_order, c.is_active,
+    `SELECT c.id, c.parent_id, c.name, c.sort_order, c.is_active, c.default_importer_user_id::text AS default_importer_user_id,
+            (SELECT coalesce(nullif(btrim(iu.nickname), ''), nullif(btrim(iu.full_name), '')) FROM ${usersTable} iu WHERE iu.id = c.default_importer_user_id) AS default_importer_name,
             (SELECT count(*) FROM ${channelsTable} k
               WHERE k.parent_id = c.id ${includeInactive ? '' : 'AND k.is_active = true'}) AS child_count
        FROM ${channelsTable} c
@@ -201,7 +208,9 @@ export async function listRecruitChannelChildren(
   // ⚠️ อย่า push ทับ params ตัวเดิม — คิวรีนับใช้อยู่ ต่อท้ายแล้วจะอ่านย้อนหลังไม่ตรง
   const pageParams = [...params, limit, offset];
   const { rows } = await dbQuery<MatchRow>(
-    `SELECT c.id, c.parent_id, c.name, c.sort_order, c.is_active, p.name AS parent_name
+    `SELECT c.id, c.parent_id, c.name, c.sort_order, c.is_active, p.name AS parent_name,
+            c.default_importer_user_id::text AS default_importer_user_id,
+            (SELECT coalesce(nullif(btrim(iu.nickname), ''), nullif(btrim(iu.full_name), '')) FROM ${usersTable} iu WHERE iu.id = c.default_importer_user_id) AS default_importer_name
        FROM ${channelsTable} c
        LEFT JOIN ${channelsTable} p ON p.id = c.parent_id
       WHERE ${where}
@@ -280,10 +289,23 @@ export async function createRecruitChannel(input: {
 export async function updateRecruitChannel(
   id: string,
   /** `parentId` (28 ต.ค. 2569 ย้ายไปอยู่ใต้ช่องทางหลัก) — null = เป็นช่องทางหลัก · ไม่ส่ง = ไม่แตะ */
-  patch: { name?: string; sortOrder?: number; isActive?: boolean; parentId?: string | null },
+  patch: { name?: string; sortOrder?: number; isActive?: boolean; parentId?: string | null; defaultImporterUserId?: string | null },
 ): Promise<RecruitChannel | null> {
   const sets: string[] = [];
   const params: unknown[] = [];
+  // คนนำเข้าของช่องทาง (205) — ต้องเป็นบัญชีที่ยังใช้งาน · null = ไม่ตั้ง (ถอยไปเจ้าหน้าที่สรรหาของใบขอ)
+  if (patch.defaultImporterUserId !== undefined) {
+    const uid = patch.defaultImporterUserId ? trimTo(patch.defaultImporterUserId, 64) : null;
+    if (uid) {
+      const { rows } = await dbQuery<{ id: string }>(
+        `SELECT id::text AS id FROM ${usersTable} WHERE id::text = $1 AND coalesce(is_active, true) = true`,
+        [uid],
+      );
+      if (!rows[0]) throw new Error('ไม่พบผู้ใช้ที่เลือก หรือบัญชีถูกปิดแล้ว');
+    }
+    params.push(uid);
+    sets.push(`default_importer_user_id = $${params.length}::uuid`);
+  }
   if (patch.parentId !== undefined) {
     const parentId = patch.parentId ? trimTo(patch.parentId, 64) : null;
     if (parentId) {
@@ -326,6 +348,29 @@ export async function updateRecruitChannel(
     if (isPgUniqueViolation(e)) throw new Error('มีช่องทางชื่อนี้อยู่แล้ว');
     throw e;
   }
+}
+
+/**
+ * ═══ คนนำเข้าตามช่องทาง (205 · เจ้าของ 2 ธ.ค. 2569) — ตัวตัดสินที่เดียว ═══
+ * ใช้กับใบที่ **ไม่มีคนกด** เท่านั้น (ไม่มีลิงก์ + ไม่มี created_by_name = TikTok Live / LINE Broadcast ผ่านบอท · สมัครเองหน้าเว็บ)
+ * เจ้าของ: "ให้เป็นว่านไปถ้ามาจาก Tiktok live แต่ถ้ามาจาก line broadcast ให้เป็นเจมส์" — ตั้งที่หน้าจัดช่องทาง
+ * ช่องทางของใบ (channel_id › ชื่อ "หลัก · รอง" เมื่อไม่มี id) → คนนำเข้าของช่องทางนั้น › ของช่องทางหลัก · ไม่ได้ตั้ง = null
+ * ผู้ใช้ 2 ที่: ใบประวัติ (`job-applications` IMPORTER_SQL) และหน้าภาพรวมสรรหา (`recruit-overview` bringer) — ห้ามเขียนซ้ำที่อื่น
+ */
+export function channelImporterSql(appAlias: string): string {
+  const a = appAlias;
+  const nick = (u: string) => `coalesce(nullif(btrim(${u}.nickname), ''), nullif(btrim(${u}.full_name), ''))`;
+  return `(select coalesce(
+              (select ${nick('ciu')} from ${usersTable} ciu where ciu.id = cc.default_importer_user_id),
+              (select ${nick('cpu')} from ${usersTable} cpu where cpu.id = cp.default_importer_user_id))
+         from ${channelsTable} cc
+         left join ${channelsTable} cp on cp.id = cc.parent_id
+        where ${a}.link_id is null and nullif(btrim(${a}.created_by_name), '') is null
+          and (cc.default_importer_user_id is not null or cp.default_importer_user_id is not null)
+          and (cc.id = ${a}.channel_id
+               or (${a}.channel_id is null
+                   and lower(btrim(case when cp.id is null then cc.name else cp.name || ' · ' || cc.name end)) = lower(btrim(${a}.channel_label))))
+        limit 1)`;
 }
 
 /** ลบช่องทาง — ลิงก์ที่เคยสร้างไว้ยังใช้ได้ (channel_id เป็น null แต่ channel_label ยังอยู่) */

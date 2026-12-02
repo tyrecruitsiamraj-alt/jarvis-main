@@ -107,9 +107,7 @@ const ApplicantInfoPanel: React.FC<{
   // ⇒ อ่านจากหน้าผู้ใช้งาน (ชื่อเล่น + สายงาน) ที่เดียว · ลบบัญชี/ถอดสายงาน = หายจากลิสต์
   const lane = (l: string) => (roster?.directory ?? []).filter((d) => d.lanes.includes(l)).map((d) => d.name);
   const recruiterOptions = withCurrent(lane('recruiter'), draft.recruiter_name);
-  const responsibleOptions = withCurrent(lane('online'), draft.responsible_name);
   const jobRecruiter = (jobRecruiterName === undefined ? recruiterName : jobRecruiterName)?.trim() || null;
-  const linkOwner = (a.posting_owner_name ?? '').trim() || null;
   /** กล่องลอย (ไม่มีใบขอ) — ผู้สรรหา = เจ้าหน้าที่สรรหาที่เลือกตอน Gen link (23 พ.ย. 2569) */
   const linkRecruiter = jobRecruiter ? null : applicantLinkRecruiter(a);
   const set = <K extends keyof ProfileDraft>(key: K, value: ProfileDraft[K]) => onDraft({ ...draft, [key]: value });
@@ -311,30 +309,9 @@ const ApplicantInfoPanel: React.FC<{
           show(applicantRecruiterName(a, recruiterName))
         )}
       </Field>
-      {/* ใบที่เจ้าหน้าที่นำเข้า/คีย์เอง: คนนำเข้า = คนที่กด (1 ธ.ค. 2569) เป็นข้อเท็จจริง ไม่ให้เลือกทับ — เลือกแล้วจอไม่เปลี่ยน */}
-      <Field label="คนนำเข้า">
-        {editing && !a.importer_name?.trim() ? (
-          <Select
-            value={draft.responsible_name || NO_PREFIX}
-            onValueChange={(v) => set('responsible_name', v === NO_PREFIX ? '' : v)}
-            disabled={disabled}
-          >
-            <SelectTrigger className="h-9 text-sm" aria-label="คนนำเข้า">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={NO_PREFIX}>{linkOwner ? `ตามลิงก์ (${linkOwner})` : 'ไม่ระบุ'}</SelectItem>
-              {responsibleOptions.map((n) => (
-                <SelectItem key={n} value={n}>
-                  {n}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        ) : (
-          show(applicantResponsibleName(a, jobRecruiter))
-        )}
-      </Field>
+      {/* คนนำเข้า = คนที่กด / คนกดลิงก์ / คนสั่ง Scrap / คนนำเข้าของช่องทาง — ข้อเท็จจริง ไม่ให้แก้ทับ
+          (เจ้าของ 2 ธ.ค. 2569 Choice "ปิด เปลี่ยนไม่ได้" · เดิมใบที่มาทางลิงก์/สมัครเองกดแก้ไขแล้วเลือกคนอื่นทับได้) */}
+      <Field label="คนนำเข้า">{show(applicantResponsibleName(a, jobRecruiter))}</Field>
       <Field label="วุฒิการศึกษา">
         {editing ? (
           <Select value={draft.education || undefined} onValueChange={(v) => set('education', v)} disabled={disabled}>

@@ -82,7 +82,7 @@ import { loadBoardPhoneSet } from '../_lib/applicationBoardLink.js';
 import { toE164Thai } from '../_lib/thaiPhone.js';
 import { logError, logWarn } from '../_lib/logger.js';
 import { loadStaffDisplay } from '../_lib/staffDisplay.js';
-import { linkOwnerSql, linkRecruiterSql } from '../_lib/recruitPostings.js';
+import { channelImporterSql, linkOwnerSql, linkRecruiterSql } from '../_lib/recruitPostings.js';
 
 const tbl = tableInAppSchema('public_job_applications');
 const queueTbl = tableInAppSchema('lumos_dispatch_queue');
@@ -324,7 +324,9 @@ const IMPORTER_SQL = `coalesce(
     (select nullif(btrim(iu.nickname), '')
        from ${tableInAppSchema('users')} iu
       where a.link_id is null and a.created_by_name not like '%@%' and nullif(btrim(a.responsible_name), '') is not null
-        and lower(btrim(iu.full_name)) = lower(btrim(a.responsible_name)) limit 1)
+        and lower(btrim(iu.full_name)) = lower(btrim(a.responsible_name)) limit 1),
+    -- ไม่มีคนกด (TikTok Live / LINE Broadcast / สมัครเอง) = คนนำเข้าที่ตั้งไว้ที่ช่องทาง (205 · เจ้าของ 2 ธ.ค. 2569)
+    ${channelImporterSql('a')}
   ) as importer_name`;
 
 /**

@@ -10,7 +10,8 @@ describe('ใครเอาเข้ามา: ไม่มีลิงก์ �
   it('ถอยไปเจ้าหน้าที่สรรหาของใบขอ (siamraj_unit_assignments) · ใบขอชั่วคราวคีย์ id เต็มมาก่อน', async () => {
     const { factsSql } = await import('../../api/_handlers/recruit-overview');
     const sql = factsSql();
-    expect(sql).toMatch(/else coalesce\(nullif\(btrim\(a\.created_by_name\), ''\),\s*\(select nullif\(btrim\(ua\.recruiter_name\), ''\) from \S*siamraj_unit_assignments/);
+    // 2 ธ.ค. 2569: คนกด › คนนำเข้าของช่องทาง (ตั้งที่หน้าจัดช่องทาง) › เจ้าหน้าที่สรรหาของใบขอ
+    expect(sql).toMatch(/else coalesce\(nullif\(btrim\(a\.created_by_name\), ''\),\s*\(select coalesce\([\s\S]*?default_importer_user_id[\s\S]*?limit 1\),\s*\(select nullif\(btrim\(ua\.recruiter_name\), ''\) from \S*siamraj_unit_assignments/);
     expect(sql).toContain("where ua.request_no in (split_part(a.job_id, ':', 2), a.job_id)");
     expect(readFileSync('src/components/recruit-rm/ApplicantInfoPanel.tsx', 'utf8')).toContain('show(applicantResponsibleName(a, jobRecruiter))');
   });

@@ -27,6 +27,7 @@ import {
   updateRecruitChannel,
 } from '@/lib/recruitPostingsApi';
 import type { RecruitChannel } from '@/lib/recruitPostings';
+import { fetchResponsibleNames } from '@/lib/applicationImportApi';
 import {
   CHANNEL_ADMIN_PAGE_SIZE,
   CHANNEL_ADMIN_VIEW_LABEL,
@@ -60,6 +61,8 @@ const fieldCls =
 const VIEWS: ChannelAdminView[] = ['roots', 'children'];
 /** ค่าในตัวเลือกย้าย = เป็นช่องทางหลัก (Select ของ shadcn ใช้ค่าว่างไม่ได้) */
 const ROOT_VALUE = '__root__';
+/** ค่าในช่องคนนำเข้าเมื่อยังไม่ตั้ง (Select ของ shadcn ใช้ค่าว่างไม่ได้) */
+const NO_IMPORTER = '__no_importer__';
 
 /** dropdown เลือกช่องทางหลัก ที่พิมพ์ค้นได้ — ใช้ทั้งตอนกรองและตอนเพิ่มช่องทางรอง */
 const ParentSelect: React.FC<{
@@ -191,6 +194,16 @@ const RecruitChannelsPage: React.FC = () => {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editName, setEditName] = useState('');
   const [busyId, setBusyId] = useState<string | null>(null);
+  /**
+   * คนนำเข้าตามช่องทาง (เจ้าของ 2 ธ.ค. 2569 "ให้เป็นว่านไปถ้ามาจาก Tiktok live แต่ถ้ามาจาก line broadcast ให้เป็นเจมส์")
+   * ใช้กับผู้สมัครที่มาเองไม่มีคนกด (TikTok Live · LINE Broadcast · สมัครเองหน้าเว็บ) · รายชื่อ = ทีม Online ชุดเดียวกับที่เคยเลือกตอนนำเข้า
+   */
+  const [importers, setImporters] = useState<Array<{ id: string; name: string; label?: string }>>([]);
+  useEffect(() => {
+    void fetchResponsibleNames('online')
+      .then(setImporters)
+      .catch(() => setImporters([]));
+  }, []);
   /**
    * เลือกหลายแถวแล้วลบทีเดียว (เจ้าของ 7 ต.ค. 2569: *"ทำให้เลือกมี Checkbox และ ลบทีละหลายๆรายการได้"*)
    * เก็บทั้งแถว (ไม่ใช่แค่ id) — ต้องรู้จำนวนช่องทางรองของแต่ละพ่อตอนสรุปก่อนลบ · เลือกข้ามหน้าได้ · เปลี่ยนแท็บ/คำค้น = ล้าง
@@ -360,6 +373,20 @@ const RecruitChannelsPage: React.FC = () => {
       flash(parentId ? `ย้ายไปอยู่ใต้ ${roots.find((r) => r.id === parentId)?.name ?? 'ช่องทางหลัก'} แล้ว` : 'ตั้งเป็นช่องทางหลักแล้ว');
     } catch (e) {
       setError(e instanceof Error ? e.message : 'ย้ายไม่สำเร็จ');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const onSetImporter = async (row: RecruitChannel, userId: string | null) => {
+    setBusyId(row.id);
+    setError('');
+    try {
+      await updateRecruitChannel(row.id, { defaultImporterUserId: userId });
+      await load();
+      flash('บันทึกคนนำเข้าแล้ว');
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'บันทึกไม่สำเร็จ');
     } finally {
       setBusyId(null);
     }
@@ -702,6 +729,27 @@ const RecruitChannelsPage: React.FC = () => {
                                 อยู่ใต้ {r.name}
                               </SelectItem>
                             ))}
+                        </SelectContent>
+                      </Select>
+                      <Select
+                        value={row.defaultImporterUserId ?? NO_IMPORTER}
+                        onValueChange={(v) => void onSetImporter(row, v === NO_IMPORTER ? null : v)}
+                        disabled={busyId === row.id}
+                      >
+                        <SelectTrigger className="h-7 w-40 text-xs" aria-label={`คนนำเข้าของ ${row.name}`}>
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value={NO_IMPORTER}>คนนำเข้า: ไม่ตั้ง</SelectItem>
+                          {/* ชื่อที่ตั้งไว้แต่ไม่อยู่ในทีม Online แล้ว ยังต้องโชว์ ไม่งั้นช่องว่างเปล่า */}
+                          {row.defaultImporterUserId && !importers.some((u) => u.id === row.defaultImporterUserId) ? (
+                            <SelectItem value={row.defaultImporterUserId}>คนนำเข้า: {row.defaultImporterName ?? '—'}</SelectItem>
+                          ) : null}
+                          {importers.map((u) => (
+                            <SelectItem key={u.id} value={u.id}>
+                              คนนำเข้า: {u.label ?? u.name}
+                            </SelectItem>
+                          ))}
                         </SelectContent>
                       </Select>
                       <Button type="button" size="xs" variant="outline" onClick={() => void onToggleActive(row)}>

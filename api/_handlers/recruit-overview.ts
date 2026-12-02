@@ -78,6 +78,7 @@ import { getDistrictOptionsForProvince } from '../../src/lib/thaiDistricts.js';
 import { requestSectorOf, type RecruitRequestRow } from '../../src/lib/recruitRequestTab.js';
 import { onlineRequestStateOf, type OnlineRequestRow } from '../../src/lib/homeOnline.js';
 import { loadChannelPlacement } from '../_lib/channelPlacementSql.js';
+import { channelImporterSql } from '../_lib/recruitPostings.js';
 import { loadInformDaysByPhone, loadIrecruitApplicantDays, loadIrecruitRegsByPhone } from '../_lib/applicantSourceSql.js';
 import { ERP_INFORM_SINCE, firstDaySince, firstInformDay, informedByPhone, irecruitSourceAt, phone9Of } from '../../src/lib/applicantSourceMatch.js';
 import { SO_LINK_NOTE } from '../../src/lib/soScraping.js';
@@ -189,7 +190,9 @@ export function factsSql(
               from ${POSTING_LINKS} l left join ${POSTINGS_TABLE} pp on pp.id = l.posting_id where l.id = a.link_id)
          -- ไม่มีลิงก์ + ไม่มีคนคีย์ (บอท LINE · สมัครเองหน้าเว็บ) = เจ้าหน้าที่สรรหาของใบขอ (เจ้าของ 19 พ.ย. 2569 Choice
          -- "เจ้าหน้าที่สรรหาของใบขอ" — "ทำไมพอเข้ามาทาง Line มันไม่ระบุเจ้าหน้าที่สรรหา") · ใบขอชั่วคราวคีย์ด้วย id เต็ม
+         -- 2 ธ.ค. 2569 ไม่มีคนกด = คนนำเข้าที่ตั้งไว้ที่ช่องทางก่อน (TikTok Live → ว่าน · LINE Broadcast → เจมส์ ตั้งที่หน้าจัดช่องทาง)
          else coalesce(nullif(btrim(a.created_by_name), ''),
+                       ${channelImporterSql('a')},
                        (select nullif(btrim(ua.recruiter_name), '') from ${UNIT_ASSIGN} ua
                          where ua.request_no in (split_part(a.job_id, ':', 2), a.job_id) and nullif(btrim(ua.recruiter_name), '') is not null
                          order by (ua.request_no = a.job_id) desc limit 1)) end as bringer,
