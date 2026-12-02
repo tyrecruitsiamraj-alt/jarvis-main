@@ -179,8 +179,12 @@ const RM_TAB_BOARD_VIEW: Record<RmTab, string> = { candidates: 'list', contact: 
  */
 
 const PAGE_SIZE_DEFAULT: PageSizeOption = 20;
-/** ชุดแรกที่ขอก่อน (ใบล่าสุด) — พอให้หน้าแรกของทุกชิปขึ้นได้ระหว่างรอชุดเต็ม */
-const FIRST_BATCH = 150;
+/**
+ * ชุดแรกที่ขอก่อน (ใบสมัครล่าสุดตามเวลาเข้า) — ขึ้นตารางได้เฉพาะเมื่อหน้าที่ดูอยู่ "ครบและเรียงถูกแน่นอน" (`partialPageSure`)
+ * 2 ธ.ค. 2569 วัดจากข้อมูลจริง 4,843 ใบ: 600 ใบพอให้หน้าแรกของ รอโทร/ไม่สนใจ/คุยแล้วไม่ได้คำตอบ/ไม่รับสาย ขึ้นได้ (ขอ 600 ใช้ ~0.5 วิ)
+ * กล่อง "สนใจ" เรียงตามเวลาเข้ากล่อง ต้องใช้เกือบทั้งหมด (4,409) ⇒ รอชุดเต็มเสมอ
+ */
+const FIRST_BATCH = 600;
 
 function isRmTab(v: string | null): v is RmTab {
   return !!v && (RM_TABS as readonly string[]).includes(v);
@@ -263,6 +267,8 @@ const RmWorkspace: React.FC<{
    * เจ้าของ 2 ธ.ค. 2569 Choice "หน้าแรกก่อน ที่เหลือตามหลัง" — เดิมรอทั้ง 4,500 ใบ ~20 วิ กว่าแถวแรกจะขึ้น
    */
   const [partial, setPartial] = useState(false);
+  /** เวลาเข้าของใบที่เก่าสุดในชุดแรก — ใบที่เข้าหลังจากนี้อยู่ในชุดแรกครบแน่นอน (server เรียงเวลาเข้าใหม่สุดก่อน) */
+  const [partialCutoff, setPartialCutoff] = useState<number | null>(null);
   const countsLoading = loading || partial;
   const [loadError, setLoadError] = useState<string | null>(null);
   /**
@@ -461,6 +467,10 @@ const RmWorkspace: React.FC<{
           if (seq === loadSeq.current && loadingRef.current) {
             setRows(firstRows);
             rowsScopeRef.current = rowsScope;
+            // ได้น้อยกว่าที่ขอ = ได้ครบทุกใบแล้ว (ไม่มีจุดตัด)
+            setPartialCutoff(
+              firstRows.length < FIRST_BATCH ? Number.NEGATIVE_INFINITY : Math.min(...firstRows.map((r) => new Date(r.created_at).getTime() || 0)),
+            );
             setPartial(true);
             setLoading(false);
           }
@@ -980,6 +990,25 @@ const RmWorkspace: React.FC<{
 
   const totalPages = getTotalPages(shown.length, pageSize);
   const currentPage = Math.min(page, totalPages);
+  /**
+   * ระหว่างรอชุดเต็ม (`partial`) ตารางขึ้นได้เมื่อหน้าที่ดูอยู่ครบและเรียงถูกแน่นอนเท่านั้น (เจ้าของ 2 ธ.ค. 2569 "เพิ่มชุดแรกให้หน้าแรกเต็ม 20 คน"
+   * — รอบแรกกล่องสนใจขึ้น 1–18 คนที่ไม่ใช่คนบนสุดจริง แล้วแถวขยับตอนชุดเต็มมา)
+   * แน่นอน = รายการเรียงตามเวลาเข้า (ไม่ใช่กล่องสนใจ/เรียงตามเข้ากล่อง · แท็บผู้สมัคร) และใบในหน้านี้ทุกใบเข้าหลังจุดตัดของชุดแรก
+   * ไม่แน่ใจ = ขึ้น "กำลังโหลด" รอชุดเต็ม (ห้ามขึ้นครึ่งเดียวแล้วขยับ)
+   */
+  const partialPageSure = useMemo(() => {
+    if (!partial) return true;
+    if (partialCutoff === null) return false;
+    if (tab !== 'candidates' || listView === 'interested' || enteredSort) return false;
+    const need = currentPage * pageSize;
+    let sure = 0;
+    for (const r of shown) {
+      if ((new Date(r.created_at).getTime() || 0) > partialCutoff) sure += 1;
+      else break;
+      if (sure >= need) return true;
+    }
+    return partialCutoff === Number.NEGATIVE_INFINITY;
+  }, [partial, partialCutoff, tab, listView, enteredSort, currentPage, pageSize, shown]);
   const pageRows = useMemo(
     () => shown.slice((currentPage - 1) * pageSize, currentPage * pageSize),
     [shown, currentPage, pageSize],
@@ -1824,7 +1853,7 @@ const RmWorkspace: React.FC<{
                 ลองใหม่
               </Button>
             </p>
-          ) : loading ? (
+          ) : loading || !partialPageSure ? (
             <p className={cn('rounded-xl border px-3 py-6 text-center text-sm', DASH.card, DASH.muted)}>
               กำลังโหลดใบสมัคร…
             </p>
