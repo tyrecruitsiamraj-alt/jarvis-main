@@ -769,7 +769,7 @@ export const API_CATALOG: ApiCatalogEntry[] = [
    "GET",
    "POST"
   ],
-  "doc": "POST /api/erp-inform-dates { phones: string[] } → { dates: { [เบอร์ 9 ตัวท้าย]: 'YYYY-MM-DD' } }\nวันแจ้งเข้าล่าสุดจาก ERP (อ่านอย่างเดียว) — เติมวันเริ่มงานที่ว่าง (เจ้าของเคาะ 17 ต.ค. 2569)\nใช้ POST เพราะส่งเบอร์ทีละหลายร้อย (ไม่ใส่เบอร์ใน URL) · ไม่เขียนอะไร",
+  "doc": "POST /api/erp-inform-dates { phones: string[] } → { dates: { [เบอร์ 9 ตัวท้าย]: 'YYYY-MM-DD' } }\nPOST /api/erp-inform-dates { requestNos: string[] } → { byRequest: { [เลขที่ใบขอ]: { first, last, count } } }\n  วันที่คนเริ่มงานจริงต่อใบขอ (คอลัมน์ \"วันที่เริ่มงาน\" ตารางใบขอบน Dashboard · 2 ธ.ค. 2569)\nวันแจ้งเข้าล่าสุดจาก ERP (อ่านอย่างเดียว) — เติมวันเริ่มงานที่ว่าง (เจ้าของเคาะ 17 ต.ค. 2569)\nใช้ POST เพราะส่งเบอร์ทีละหลายร้อย (ไม่ใส่เบอร์ใน URL) · ไม่เขียนอะไร",
   "query": [],
   "body": [
    "js"
@@ -1111,6 +1111,19 @@ export const API_CATALOG: ApiCatalogEntry[] = [
   "reachesPeople": true
  },
  {
+  "path": "/api/interview-restart",
+  "file": "api/_handlers/interview-restart.ts",
+  "methods": [
+   "POST"
+  ],
+  "doc": "POST /api/interview-restart { ids: string[], mode: 'resume' | 'silent', at: ISO, later_at?: ISO }\n\nนัด AI โทรสัมภาษณ์รอบใหม่ทั้งชุดตามเวลา (เจ้าของ 2 ธ.ค. 2569) — ตัวทำงานอยู่ `interviewRestart.ts`\n- `resume` = กลุ่มคุยแล้วแต่สัมภาษณ์ไม่จบ · บทโทรต่อจากข้อที่ค้าง · ตอบเกินครึ่งโทร `at` ที่เหลือ `later_at`\n- `silent` = สายที่ส่งถึง Lumos แล้วไม่มีผลกลับ · ส่งบทเดิมใหม่ตามเวลา\nเฉพาะ Admin / Supervisor · เวลาโทรต้องอยู่ 09:00–19:00 (เวลากรุงเทพ) และยังไม่ผ่านไป",
+  "query": [],
+  "body": [
+   "js"
+  ],
+  "reachesPeople": false
+ },
+ {
   "path": "/api/irecruit-replace-sync",
   "file": "api/_handlers/irecruit-replace-sync.ts",
   "methods": [
@@ -1165,6 +1178,7 @@ export const API_CATALOG: ApiCatalogEntry[] = [
    "bucket",
    "bu",
    "lead",
+   "first",
    "cancelled"
   ],
   "body": [
@@ -2216,7 +2230,8 @@ export const API_CATALOG: ApiCatalogEntry[] = [
    "name",
    "sortOrder",
    "id",
-   "isActive"
+   "isActive",
+   "defaultImporterUserId"
   ],
   "reachesPeople": false
  },
@@ -2586,6 +2601,7 @@ export const API_CATALOG: ApiCatalogEntry[] = [
    "from",
    "to",
    "done",
+   "flow",
    "closed",
    "limit",
    "mode",

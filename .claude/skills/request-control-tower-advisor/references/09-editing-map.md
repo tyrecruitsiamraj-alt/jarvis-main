@@ -14928,3 +14928,14 @@ Choice: ข้อ 5 "เหลือแค่ที่ยังไม่จบ" 
   · ตัวส่ง AI ทุกเส้นต้อง `await loadAiAgePolicy()` ก่อนตัดสิน/ประกอบ SQL: `lumosDispatch.ts` (2 ตัว enqueue) · `application-call-choice.ts` · `callChoiceWorker.ts` · `application-dispatch.ts` · `incomeReadyDispatch.ts` · `applicationDispatchRetry.ts` · `recruit-overview.ts`
   · หน้าเว็บ: `AppLayout.tsx` โหลดค่าครั้งเดียวตอนเปิด (ค่าเปลี่ยน = วาดลูกใหม่) · ผู้ใช้ `isOverAge(age, bu)` = `recruitRm.ts` (department_code) · `homeTopicReport.ts` · `homeOnline.ts` · `homeProportion.ts` · `applicantAiAnswerText.ts` · Scrap ไม่รู้ BU ใช้ค่าใบที่ไม่รู้ BU · เทสต์ `tests/api/aiAgePolicy.test.ts` + `tests/api/overAge2569-10-05.test.ts`
 - 30 พ.ย. 2569 ดึก (ต่อจากสถานะทำงานสมการเดียว) เจ้าของ *"แต่ lbd เขาบอกเริ่มงานร้อยกว่าคนเลยนะ"* · Choice "นับทุกคน รวมคนแทน" (ไม่รวมงาน PE กฟภ./กฟจ. ที่แจ้งเข้าตรงไม่มีใบขอ) — **ขอคนแทน**: แจ้งเข้าในช่วงที่ไม่ได้ลดเหลือหาของใบ (ใบที่ ERP ปิดไปก่อนช่วง / เกินจำนวนที่ขอ) นับทั้งฝั่งขอ (บรรทัดเล็กกล่องใบขอทั้งหมด) และหาได้แล้ว (กล่องปิดแล้ว) · `WorkFlowRow.replacement` คิดใน `workFlowRowsOf(..., informs)` · ใบไม่เปลี่ยน (ใบพวกนั้นนับปิดไปแล้วในเดือนที่ ERP ปิด) · รายการตอนกดปิดแล้ว ป้าย "คนแทน" (`workFlowFilledLabel`) · LBD พ.ย. 173 + 133 + 48 − 106 − 33 = 215
+
+## 2 ธ.ค. 2569 (ค่ำ) — โทรต่อจากข้อที่ค้าง + นัดโทรสัมภาษณ์รอบใหม่ทั้งชุด
+
+| ไฟล์ | อะไร |
+|---|---|
+| `api/_lib/lumosInterviewOutcome.ts` | `lastAnsweredQuestionIndex` · `buildResumeQuestions` · `resumePayloadOf` · `RESUME_OPENING` (คำของเจ้าของ ห้ามแต่ง) · `RESUME_SCRIPT_KEY = 'interview_resume'` |
+| `api/_lib/callFollowup.ts` | โทรกลับสายหลุด (`dropRetry`) เปลี่ยน payload เป็นบทโทรต่อ + ปั๊ม `script_key` |
+| `api/_lib/lumosPushRetryWorker.ts` | `retryCapOf` — 🔴 เพดาน "โทร 1 ครั้ง" ของหน้าตั้งค่าเคยปิดนัดโทรกลับสายหลุด (unresponsive) และปุ่ม "ส่ง AI ใหม่" ของสายเงียบ (`push_gave_up`) ทิ้งตอนถึงเวลา · ตอนนี้ unresponsive = เพดาน 3 · resume/push_gave_up = ไม่มีเพดาน |
+| `api/_lib/interviewRestart.ts` | **ใหม่** `scheduleInterviewRestart(ids, {mode, at, laterAt})` — แถวคิวเดิม → `retry_scheduled` ตามเวลา ตัวส่งซ้ำยิงเอง · `isLiveQueueRow` = รอผลจริง (แถว `closed`/`needs_human` ที่ status ค้าง pending ไม่นับ) |
+| `api/_handlers/interview-restart.ts` | **ใหม่** `POST /api/interview-restart` Admin/Supervisor · เวลาโทร 09:00–19:00 เท่านั้น · ≤ 1,000 คน |
+| `tests/api/interviewResume2569-12-02.test.ts` | เทสต์ทั้งชุด |

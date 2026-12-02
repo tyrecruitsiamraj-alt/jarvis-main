@@ -81,6 +81,7 @@ import followOldIdRepushHandler from './follow-oldid-repush.js';
 import homeMoneyHandler from './home-money.js';
 import applicationDispatchHandler from './application-dispatch.js';
 import applicationCallChoiceHandler from './application-call-choice.js';
+import interviewRestartHandler from './interview-restart.js';
 import selectionProgressHandler from './selection-progress.js';
 import aftercareHandler from './aftercare.js';
 import applicationAutoMoveHandler from './application-auto-move.js';
@@ -315,6 +316,7 @@ export const apiRoutes: Record<string, ApiHandler> = {
   '/api/application-dispatch': applicationDispatchHandler as ApiHandler,
   // "ใครจะโทรหาคนนี้" — ปุ่มเก็บไปโทรเอง (claim+ล็อกเบอร์) / ส่ง AI โทร · กอง "เลือกวิธีโทร"
   '/api/application-call-choice': applicationCallChoiceHandler as ApiHandler,
+  '/api/interview-restart': interviewRestartHandler as ApiHandler,
   // ขั้นในกระบวนการจ้าง "ชุดเดียว" — เส้นของคนที่ยังไม่มีใบสมัคร (คนจาก match)
   '/api/selection-progress': selectionProgressHandler as ApiHandler,
   // "ดูแลหลังเริ่มงาน" — คนที่ตามครบแล้วและเข้าช่วงดูแล (Phase 7)

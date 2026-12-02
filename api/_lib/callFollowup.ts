@@ -14,7 +14,15 @@ import { GREETING_JOB_REF } from '../../src/lib/greetingCall.js';
 import { tableInAppSchema } from './schema.js';
 import { toE164Thai } from './thaiPhone.js';
 import { notifyRoles, notifyUsers } from './appNotifications.js';
-import { callbackReasonOf, DROP_CALLBACK_MAX_ATTEMPTS, dropCallbackAt, isDropAfterAnswers, isStaffCallbackRequest } from './lumosInterviewOutcome.js';
+import {
+  callbackReasonOf,
+  DROP_CALLBACK_MAX_ATTEMPTS,
+  dropCallbackAt,
+  isDropAfterAnswers,
+  isStaffCallbackRequest,
+  RESUME_SCRIPT_KEY,
+  resumePayloadOf,
+} from './lumosInterviewOutcome.js';
 import {
   DEFAULT_CALL_FOLLOWUP_POLICY,
   isCallOutcome,
@@ -352,14 +360,18 @@ export async function applyCallFollowupToQueueRow(input: {
     if (effectiveRetry) {
       // ⚠️ ห้ามเพิ่ม first_delivered_at/first_result_at/last_result_at ลง reset นี้ (088)
       // — เป็นหลักฐานประวัติเขียนครั้งเดียว ล้างแล้ว "โทรแล้ว/เวลารอโทร" บน dashboard พัง
+      // โทรกลับสายหลุด = บทโทรต่อ (เปิดสาย "ครั้งก่อนสายหลุด…" แล้วถามต่อจากข้อที่ค้าง · เจ้าของ 2 ธ.ค. 2569) · อ่านบทไม่ได้ = บทเดิม
+      const resumePayload = dropRetry ? resumePayloadOf(row.payload, input.result) : null;
       await dbQuery(
         `update ${queueTable}
             set status = 'pending', result = null, delivered_at = null, delivery_count = 0,
                 attempt_count = attempt_count + 1,
                 next_attempt_at = $2::timestamptz,
-                last_outcome = $3, followup_state = 'retry_scheduled', updated_at = now()
+                last_outcome = $3, followup_state = 'retry_scheduled', updated_at = now(),
+                payload = coalesce($4::jsonb, payload),
+                script_key = case when $4::jsonb is null then script_key else $5 end
           where id = $1`,
-        [row.id, decision.nextAttemptAt, storedOutcome],
+        [row.id, decision.nextAttemptAt, storedOutcome, resumePayload ? JSON.stringify(resumePayload) : null, RESUME_SCRIPT_KEY],
       );
     } else {
       const state = decision.action === 'needs_human' ? 'needs_human' : 'closed';

@@ -44,6 +44,7 @@ import {
   type CallFollowupPolicy,
 } from '../../src/lib/callFollowupPolicy.js';
 import { UNREACHED_CALL_OUTCOMES } from '../../src/lib/callOutcomeBuckets.js';
+import { DROP_CALLBACK_MAX_ATTEMPTS, RESUME_SCRIPT_KEY } from './lumosInterviewOutcome.js';
 import { queueLane } from '../../src/lib/officeTeam.js';
 import {
   decideLumosPushRetry,
@@ -125,6 +126,8 @@ type RetryCandidate = Candidate & {
   push_state: string | null;
   step_position: number | null;
   last_outcome: string | null;
+  /** ป้ายบท — `interview_resume` = รอบโทรต่อจากข้อที่ค้าง (เจ้าหน้าที่สั่ง/โทรกลับสายหลุด) */
+  script_key?: string | null;
   last_call_at: string | Date | null;
   follow_exists: boolean;
   follow_closed: boolean;
@@ -166,7 +169,7 @@ export function buildCandidateSql(): string {
  */
 export function buildRetryDueSql(): string {
   return `select q.id::text as id, q.channel, q.person_ref, q.job_ref, q.payload, q.created_at, q.next_attempt_at,
-                 q.attempt_count, q.push_state, q.step_position, q.last_outcome,
+                 q.attempt_count, q.push_state, q.step_position, q.last_outcome, q.script_key,
                  coalesce(q.last_result_at, q.first_result_at) as last_call_at,
                  (a.id is not null) as app_exists,
                  (a.claimed_by is not null) as claimed,
@@ -304,6 +307,20 @@ export function buildRetryPayload(
   if (own && typeof own === 'object') out.steps = [{ ...(own as Record<string, unknown>), scheduled_at: iso }];
   if ('scheduled_at' in out) out.scheduled_at = iso;
   return out;
+}
+
+/**
+ * เพดานครั้งของแถวรอโทรซ้ำ — โทรซ้ำคนไม่รับสายใช้เพดานหน้าตั้งค่า · โทรกลับสายหลุด (สัมภาษณ์ · ผลรอบก่อน unresponsive)
+ * ใช้ `DROP_CALLBACK_MAX_ATTEMPTS` · รอบโทรต่อที่เจ้าหน้าที่สั่ง (`interview_resume`) ไม่มีเพดาน (คนสั่งเอง ทีละรอบ)
+ */
+export function retryCapOf(
+  r: { channel: string; last_outcome: string | null; script_key?: string | null; push_state?: string | null },
+  policyMax: number,
+): number {
+  // ส่ง AI ใหม่ของสายที่ส่งถึงแล้วเงียบ (`push_gave_up` · ปุ่ม "ส่ง AI ใหม่") = เจ้าหน้าที่สั่งรอบเดียว ไม่ใช่โทรซ้ำตามเพดาน
+  if (r.script_key === RESUME_SCRIPT_KEY || r.push_state === 'push_gave_up') return Number.POSITIVE_INFINITY;
+  if (r.channel === 'interview' && r.last_outcome === 'unresponsive') return Math.max(policyMax, DROP_CALLBACK_MAX_ATTEMPTS);
+  return policyMax;
 }
 
 /** คีย์กันซ้ำประจำรอบโทรซ้ำ — ช่อง interview · งานติดตาม `follow-` · reminder อื่น (เลน Match คนของเรา) `reminder-` */
@@ -539,7 +556,9 @@ export async function runLumosPushRetryOnce(
     }
     // a1) เพดานโทรซ้ำลดลงหลังนัดไว้ (เจ้าของ 18 พ.ย. 2569 ตั้ง "สายเดียวจบ") ⇒ นัดที่ค้างเกินเพดานไม่โทร ส่งให้คนตาม
     //     attempt_count ของแถวรอโทรซ้ำ = ครั้งที่กำลังจะโทร · ขอให้โทรกลับไม่อยู่ในชุดนี้ (ใช้เพดานของตัวเอง)
-    if (!isFollow && UNREACHED.has(String(r.last_outcome ?? '')) && (Number(r.attempt_count) || 1) > policy.maxAttempts) {
+    //     🔴 โทรกลับสายหลุด (last_outcome unresponsive · เพดานของตัวเอง) + รอบโทรต่อที่เจ้าหน้าที่สั่ง ไม่อยู่ใต้เพดานนี้
+    //     (2 ธ.ค. 2569 — นัดโทรกลับ 09:00 ถูกปิดทิ้ง "โทรครบ 1 ครั้ง" ทั้งที่เป็นสายที่ต้องโทรกลับ)
+    if (!isFollow && UNREACHED.has(String(r.last_outcome ?? '')) && (Number(r.attempt_count) || 1) > retryCapOf(r, policy.maxAttempts)) {
       run.retriesClosed += 1;
       await closeRetry(r.id, 'needs_human', `โทรครบ ${policy.maxAttempts} ครั้งแล้วยังไม่ติด — ต้องให้คนตาม`);
       continue;

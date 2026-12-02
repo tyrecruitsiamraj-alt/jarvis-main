@@ -17,6 +17,7 @@
  * ไฟล์นี้ pure — เทสต์ที่ `tests/api/lumosInterviewOutcome.test.ts`
  */
 import { isCallOutcome, type CallOutcome } from '../../src/lib/callFollowupPolicy.js';
+import { stripThaiNamePrefix } from './lumosCallScript.js';
 
 /**
  * คำของช่องสัมภาษณ์ที่ต้องแปล — คำอื่น (`declined` · `no_answer` · `busy` ·
@@ -129,6 +130,64 @@ export function answeredQuestionCount(result: unknown): number {
     if (tr.slice(at + 1, at + 4).some((t) => t.role === 'candidate' && squash(t.text))) answered += 1;
   }
   return answered;
+}
+
+/**
+ * ข้อสุดท้ายที่ผู้สมัครตอบแล้ว (ลำดับในบท) — ใช้ตัดบทโทรต่อ · ข้อแรก (ทัก) ไม่นับ · ไม่มีข้อที่ตอบ = 0
+ * นับแบบเดียวกับ `answeredQuestionCount` (AI พูดต้นคำถามจากบท แล้วมีคำตอบของผู้สมัครตามมาภายใน 3 ช่วง)
+ */
+export function lastAnsweredQuestionIndex(result: unknown): number {
+  if (!result || typeof result !== 'object') return 0;
+  const r = result as { transcript?: unknown; questions?: unknown };
+  const tr = Array.isArray(r.transcript) ? (r.transcript as Array<{ role?: unknown; text?: unknown }>) : [];
+  const qs = Array.isArray(r.questions) ? (r.questions as unknown[]) : [];
+  let last = 0;
+  for (let qi = 1; qi < qs.length; qi += 1) {
+    const key = squash(qs[qi]).slice(0, 14);
+    if (key.length < 6) continue;
+    const at = tr.findIndex((t) => t.role === 'agent' && squash(t.text).includes(key));
+    if (at < 0) continue;
+    if (tr.slice(at + 1, at + 4).some((t) => t.role === 'candidate' && squash(t.text))) last = qi;
+  }
+  return last;
+}
+
+/** ประโยคเปิดสายรอบโทรต่อ — คำของเจ้าของ (2 ธ.ค. 2569 ข้อความแจ้ง "คุยแล้วแต่สัมภาษณ์ไม่จบ") ห้ามแต่งเพิ่ม */
+export const RESUME_OPENING = 'ครั้งก่อนสายหลุดไประหว่างคุย ขอคุยต่ออีกประมาณ 2 นาทีนะคะ';
+
+/**
+ * บทโทรต่อจากข้อที่ค้าง (เจ้าของ 2 ธ.ค. 2569 "AI ไม่ต้องถามข้อที่ผู้สมัครตอบไปแล้วซ้ำ ให้ถามต่อจากข้อที่ค้าง")
+ * ข้อแรก = ทักชื่อ + ประโยคเปิดสาย · ต่อด้วยข้อถัดจากข้อสุดท้ายที่ตอบแล้ว (บทเดิมจากผลรอบก่อน ไม่มี = บทในคิว)
+ * ตอบครบทุกข้อแล้ว = เหลือข้อปิดท้าย · อ่านบทไม่ได้ = null (ใช้บทเดิมทั้งชุด)
+ */
+export function buildResumeQuestions(input: {
+  result: unknown;
+  questions?: readonly unknown[] | null;
+  candidateName?: string | null;
+}): string[] | null {
+  const fromResult = input.result && typeof input.result === 'object' ? (input.result as { questions?: unknown }).questions : null;
+  const qs = (Array.isArray(fromResult) && fromResult.length > 0 ? fromResult : input.questions ?? [])
+    .filter((q): q is string => typeof q === 'string' && q.trim().length > 0);
+  if (qs.length < 2) return null;
+  const last = lastAnsweredQuestionIndex({ ...(input.result as object), questions: qs });
+  const rest = qs.slice(Math.min(last + 1, qs.length - 1));
+  const name = (input.candidateName ?? '').trim();
+  return [name ? `คุณ${name} คะ ${RESUME_OPENING}` : RESUME_OPENING, ...rest];
+}
+
+/** ป้ายบทในคิว (`lumos_dispatch_queue.script_key`) ของรอบโทรต่อ — ตัวส่งซ้ำใช้ป้ายนี้แยกจากโทรซ้ำคนไม่รับสาย */
+export const RESUME_SCRIPT_KEY = 'interview_resume';
+
+/** payload รอบโทรต่อ = payload เดิม เปลี่ยนเฉพาะ `questions` · ทำบทต่อไม่ได้ = null */
+export function resumePayloadOf(payload: unknown, result: unknown): Record<string, unknown> | null {
+  if (!payload || typeof payload !== 'object') return null;
+  const p = payload as Record<string, unknown>;
+  const questions = buildResumeQuestions({
+    result,
+    questions: Array.isArray(p.questions) ? (p.questions as unknown[]) : null,
+    candidateName: stripThaiNamePrefix(typeof p.candidate_name === 'string' ? p.candidate_name : null),
+  });
+  return questions ? { ...p, questions } : null;
 }
 
 /** สายนี้หลุดหลังผู้สมัครตอบไปแล้ว ≥ 3 ข้อไหม */
