@@ -43,6 +43,12 @@ export function normalizeInterviewOutcome(outcome: string | null | undefined, re
   if (!raw) return null;
   // ขอคุยกับเจ้าหน้าที่ (27 พ.ย. 2569) — ดู `isStaffCallbackRequest`
   if (raw === 'declined' && isStaffCallbackRequest(result)) return 'confirmed';
+  // คุยจบแต่ผลบอกไม่สนใจ/ยังไม่ตัดสินใจ = ใช้ผลที่ Lumos บอก (เจ้าของ 2 ธ.ค. 2569 Choice "ใช้ผลที่ Lumos บอก")
+  if (raw === 'completed') {
+    const verdict = interviewVerdictOf(result);
+    if (verdict === 'not_interested') return 'declined';
+    if (verdict === 'undecided') return 'unresponsive';
+  }
   const alias = INTERVIEW_OUTCOME_ALIAS[raw];
   if (alias) return alias;
   return isCallOutcome(raw) ? raw : null;
@@ -68,4 +74,16 @@ export function callbackReasonOf(result: unknown): string {
   if (!isStaffCallbackRequest(result)) return '';
   const reason = ((result as { next_action: { reason?: unknown } }).next_action).reason;
   return typeof reason === 'string' ? reason.trim() : '';
+}
+
+/**
+ * ═══ ผลการตัดสินใจที่ Lumos แนบมากับสาย "คุยจบ" (`interview_outcome_status`) — เจ้าของ 2 ธ.ค. 2569 ═══
+ * เดิมเราอ่านแค่ `outcome = completed` แล้วแปลเป็นสนใจทุกสาย · ตั้งแต่ 1 พ.ย. 2569 สาย assistant_closing_no_tool
+ * ที่คุยจบแต่บอก not_interested 79 สาย · undecided 49 สาย ไปอยู่กล่องสนใจผิด
+ * not_interested = ไม่สนใจ · undecided = คุยแล้วไม่ได้คำตอบ · อื่น ๆ (interested/ไม่มีค่า) = ตามเดิม
+ */
+export function interviewVerdictOf(result: unknown): 'not_interested' | 'undecided' | null {
+  if (!result || typeof result !== 'object') return null;
+  const v = (result as { interview_outcome_status?: unknown }).interview_outcome_status;
+  return v === 'not_interested' || v === 'undecided' ? v : null;
 }
