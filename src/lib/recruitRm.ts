@@ -189,6 +189,7 @@ export const RM_LIST_VIEWS = [
   'irecruit_dup',
   'ai_at_risk',
   'no_pickup',
+  'no_pickup_3',
   'ai_talked',
   'retry_wait',
   'irecruit_pull',
@@ -276,6 +277,8 @@ export const RM_LIST_VIEWS_SHOWN = [
   'ai_waiting',
   'interested',
   'no_pickup',
+  // ไม่รับสายครบ 3 ครั้งขึ้นไป (เจ้าของ 2 ธ.ค. 2569 "เพิ่มกล่องไม่รับสาย 3 ครั้งให้หน่อย") — แยกจากไม่รับสาย ไม่ทับกัน
+  'no_pickup_3',
   'ai_talked',
   'appt_failed',
   'offered_recently',
@@ -363,6 +366,7 @@ export const RM_LIST_VIEW_LABEL: Record<RmListView, string> = {
   ai_at_risk: 'AI ไม่ได้ผล',
   ai_waiting: 'รอโทร',
   no_pickup: 'ไม่รับสาย',
+  no_pickup_3: 'ไม่รับสาย 3 ครั้ง',
   ai_talked: 'คุยแล้วไม่ได้คำตอบ',
   retry_wait: 'รอติดต่อซ้ำ',
   // 20 ต.ค. 2569 เจ้าของ: "แก้คำ ยังไม่ได้ เป็น iRecruit" + Choice แยกกล่อง — ดึงจาก iRecruit (คนกดส่ง AI เอง) แยกจากที่ยังไม่ส่ง AI
@@ -422,6 +426,9 @@ export function isAppointmentFailedReturn(r: Pick<PublicApplication, 'status' | 
 /** รับสาย/คุยแล้วแต่ไม่ได้คำตอบที่ตัดสินได้ (ถังกลาง `classifyCallMicro`) — ไม่ใช่ "ไม่รับสาย" */
 const TALKED_NO_ANSWER = new Set(['talked_unclear', 'not_yet', 'picked_silent']);
 
+/** ไม่รับสายกี่ครั้งขึ้นไปถึงย้ายกล่อง "ไม่รับสาย 3 ครั้ง" (เจ้าของ 2 ธ.ค. 2569) */
+export const NO_PICKUP_MANY_ATTEMPTS = 3;
+
 /** ใบที่ระบบดึงจาก iRecruit เอง (`irecruitApplicantImport.ts` · created_by_name = 'iRecruit') */
 export const IRECRUIT_PULL_CREATED_BY = 'iRecruit';
 
@@ -443,7 +450,13 @@ export function rmShownViewOf(r: PublicApplication): RmBoxView {
   if (isNotInterestedApplicant(r)) return 'declined';
   // อายุเกินเกณฑ์ของ BU (ตั้งค่า › อายุที่ AI ไม่โทร · ค่าเริ่ม 58) — กล่องของตัวเอง (25 พ.ย. 2569) · คนโทรเองแล้วได้คำตอบสนใจ/ไม่สนใจ ยังอยู่กล่องคำตอบ
   if (isOverAge(r.age, r.department_code)) return 'over_age';
-  const talkedOrNot = (): 'ai_talked' | 'no_pickup' => (r.ai_answer && TALKED_NO_ANSWER.has(r.ai_answer.micro) ? 'ai_talked' : 'no_pickup');
+  const talkedOrNot = (): 'ai_talked' | 'no_pickup' | 'no_pickup_3' =>
+    r.ai_answer && TALKED_NO_ANSWER.has(r.ai_answer.micro)
+      ? 'ai_talked'
+      : // AI โทรใบนี้ไม่ติดครบ 3 ครั้งขึ้นไป = กล่องของตัวเอง (2 ธ.ค. 2569) · จำนวนครั้ง = รอบโทรของคิวล่าสุด (`last_call_attempts`)
+        (r.last_call_attempts ?? 0) >= NO_PICKUP_MANY_ATTEMPTS
+        ? 'no_pickup_3'
+        : 'no_pickup';
   const q = aiQueueStatusOf(r);
   if (q) {
     // AI โทรครบทุกรอบแล้วยังไม่ได้คำตอบ (needs_human) = จบฝั่ง AI แล้ว ไปตามผลที่ได้ · ที่เหลือ (รอสายแรก · นัดโทรซ้ำ · เงียบ · Lumos ไม่รับ) = รอโทร

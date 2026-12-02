@@ -14,7 +14,9 @@ const CASES: Array<[Partial<PublicApplication>, string]> = [
   [{ last_call_outcome: 'declined', last_call_at: '2026-10-13T01:00:00Z' }, 'declined'],
   [{ age: 60 }, 'over_age'],
   [{ irecruit_dup_at: '2026-10-10T00:00:00Z' }, 'irecruit_dup'],
-  [{ last_call_status: 'pending', last_call_followup: 'needs_human', last_call_attempts: 3, last_call_prev_outcome: 'no_answer' }, 'no_pickup'],
+  [{ last_call_status: 'pending', last_call_followup: 'needs_human', last_call_attempts: 2, last_call_prev_outcome: 'no_answer' }, 'no_pickup'],
+  // ไม่รับสายครบ 3 ครั้ง = กล่องของตัวเอง (เจ้าของ 2 ธ.ค. 2569)
+  [{ last_call_status: 'pending', last_call_followup: 'needs_human', last_call_attempts: 3, last_call_prev_outcome: 'no_answer' }, 'no_pickup_3'],
   [{ last_call_status: 'failed', last_call_followup: 'needs_human', last_call_outcome: 'no_answer', ai_answer: { micro: 'no_pickup', at: null } }, 'no_pickup'],
   [{ last_call_status: 'pending', last_call_followup: 'retry_scheduled', last_call_attempts: 2, last_call_prev_outcome: 'busy', last_call_next_at: FUTURE }, 'ai_waiting'],
   [{}, 'ready'],
@@ -28,7 +30,7 @@ const CASES: Array<[Partial<PublicApplication>, string]> = [
   [{ age: 60, irecruit_dup_at: '2026-10-10T00:00:00Z' }, 'over_age'],
   [{ last_call_status: 'cancelled' }, 'ai_cancelled'],
   // 27 ต.ค. 2569 เจ้าของ (คำสั่งล่าสุด): ไม่รับสายอยู่รอติดต่อซ้ำ · ครบ 3 ครั้ง = ไม่รับสาย (ไม่ใช่ไม่สนใจ)
-  [{ last_call_status: 'failed', last_call_followup: 'needs_human', last_call_outcome: 'unresponsive', last_call_attempts: 3, last_call_at: '2026-10-27T05:00:00Z' }, 'no_pickup'],
+  [{ last_call_status: 'failed', last_call_followup: 'needs_human', last_call_outcome: 'unresponsive', last_call_attempts: 2, last_call_at: '2026-10-27T05:00:00Z' }, 'no_pickup'],
   // เลยนัดโทรซ้ำแล้วยังไม่มีผล = ยังอยู่รอติดต่อซ้ำ (เดิมไป AI ไม่ได้ผล)
   [{ last_call_status: 'pending', last_call_followup: 'retry_scheduled', last_call_attempts: 2, last_call_prev_outcome: 'no_answer', last_call_next_at: '2026-10-01T05:00:00Z' }, 'ai_waiting'],
   // ส่ง AI แล้วรอสายแรก = รอโทร (เดิมปนในยังไม่ส่ง AI)
@@ -80,7 +82,7 @@ describe('ทำไมยังไม่ส่ง AI (27 ต.ค. 2569)', () => 
     expect(RM_LIST_VIEWS_SHOWN).toEqual([
       'all',
       'ready', 'request_closed', 'no_job', 'irecruit_pull', 'irecruit_dup', 'ai_cancelled',
-      'ai_waiting', 'interested', 'no_pickup', 'ai_talked', 'appt_failed', 'offered_recently', 'kept',
+      'ai_waiting', 'interested', 'no_pickup', 'no_pickup_3', 'ai_talked', 'appt_failed', 'offered_recently', 'kept',
       'no_income', 'bad_data', 'no_name', 'phone_paused', 'over_age', 'declined_job', 'employed', 'declined',
     ]);
   });
@@ -99,7 +101,7 @@ describe('บรรทัดบนแถว = ชื่อชิป + ข้อ�
   it('ทุกเคสในตาราง: หัวข้อแถวตรงกับชิปที่อยู่', async () => {
     const { rmRowStatusOf } = await import('@/lib/applicantAiAnswerText');
     const TITLE: Record<string, string> = {
-      ai_waiting: 'รอ AI โทร', no_pickup: 'ไม่รับสาย', interested: 'สนใจ', declined: 'ไม่สนใจ',
+      ai_waiting: 'รอ AI โทร', no_pickup: 'ไม่รับสาย', no_pickup_3: 'ไม่รับสาย 3 ครั้ง', interested: 'สนใจ', declined: 'ไม่สนใจ',
       ai_talked: 'คุยแล้วไม่ได้คำตอบ', ready: 'พร้อมส่ง AI', irecruit_dup: 'ซ้ำ iRecruit', bad_data: 'เบอร์โทรผิด', ai_cancelled: 'ยกเลิกสาย AI',
       over_age: 'อายุเกิน', irecruit_pull: 'iRecruit', no_job: 'ไม่ผูกใบขอ',
     };

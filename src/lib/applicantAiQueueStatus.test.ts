@@ -106,7 +106,9 @@ describe('ชิป "รอโทร" ของแท็บผู้สมัค
     const { isInRmListView } = await import('@/lib/recruitRm');
     const base = { id: 'a', status: 'new' } as never;
     const row = (x: object) => ({ ...(base as object), ...x }) as Parameters<typeof isInRmListView>[0];
-    expect(isInRmListView(row({ last_call_status: 'pending', last_call_followup: 'needs_human', last_call_attempts: 3 }), 'no_pickup')).toBe(true);
+    expect(isInRmListView(row({ last_call_status: 'pending', last_call_followup: 'needs_human', last_call_attempts: 2 }), 'no_pickup')).toBe(true);
+    // ครบ 3 ครั้ง = กล่อง "ไม่รับสาย 3 ครั้ง" (2 ธ.ค. 2569)
+    expect(isInRmListView(row({ last_call_status: 'pending', last_call_followup: 'needs_human', last_call_attempts: 3 }), 'no_pickup_3')).toBe(true);
     expect(
       isInRmListView(
         row({

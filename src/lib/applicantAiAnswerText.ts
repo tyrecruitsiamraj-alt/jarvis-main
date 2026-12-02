@@ -113,9 +113,10 @@ export function rmRowStatusOf(r: PublicApplication, now: number = Date.now()): R
       if (q?.kind === 'not_imported') return { view, title: 'รอ AI โทร', detail: 'Lumos ไม่รับรายชื่อนี้ · AI ยังไม่ได้โทร', tone: 'danger' };
       return { view, title: 'รอ AI โทร', detail: q?.sub ?? null, tone: 'neutral' };
     }
-    case 'no_pickup': {
+    case 'no_pickup':
+    case 'no_pickup_3': {
       const last = OUTCOME_SHORT[(r.last_call_outcome ?? r.last_call_prev_outcome ?? '').trim()] ?? 'ไม่รับสาย';
-      return { view, title: 'ไม่รับสาย', detail: join(times, `ล่าสุด ${last}`, rowWhen(r.last_call_at)), tone: 'warn' };
+      return { view, title: RM_LIST_VIEW_LABEL[view], detail: join(times, `ล่าสุด ${last}`, rowWhen(r.last_call_at)), tone: 'warn' };
     }
     case 'interested':
       return { view, title: 'สนใจ', detail: join(times, rowWhen(r.ai_answer?.at ?? r.last_call_at)), tone: 'success' };

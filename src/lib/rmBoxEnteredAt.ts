@@ -36,6 +36,7 @@ function eventAt(r: PublicApplication, view: RmBoxView): string | null {
       return r.last_call_sent_at ?? null;
     case 'ai_cancelled':
     case 'no_pickup':
+    case 'no_pickup_3':
     case 'ai_talked':
       return r.last_call_at ?? r.ai_answer?.at ?? null;
     case 'kept':
