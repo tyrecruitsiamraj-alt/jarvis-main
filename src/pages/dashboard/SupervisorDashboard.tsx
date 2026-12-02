@@ -1150,9 +1150,22 @@ const SupervisorDashboard: React.FC = () => {
     }
     const keyOfRecord = (r: { requestNo?: string; jobId?: string }) => (r.requestNo ?? '').trim() || (r.jobId ?? '').trim();
     const wanted = new Map<string, RequestLeadKind | undefined>();
-    for (const r of cohortScope.records) {
-      const k = keyOfRecord(r);
-      if (k && !wanted.has(k)) wanted.set(k, r.leadKind);
+    /**
+     * ตารางปิดทัน/ไม่ทัน = ชุดเดียวกับการ์ดสถานะทำงาน (ยกมา + ขอใหม่) เมื่อสมการโหลดแล้ว
+     * (เจ้าของ 2 ธ.ค. 2569 Choice "ตารางนับใบค้างด้วย ให้เท่า 288" — เดิมนับแค่ใบเข้าเดือนนี้ 133 การ์ดบอก 288)
+     * สมการยังไม่มา/ทางถอย `?done=` = ชุดใบเข้าในช่วงแบบเดิม
+     */
+    if (flowScope) {
+      for (const r of flowScope) {
+        if (!(r.carry || r.isNew)) continue;
+        const k = (r.requestNo ?? '').trim() || (r.jobId ?? '').trim();
+        if (k && !wanted.has(k)) wanted.set(k, r.leadKind ?? undefined);
+      }
+    } else {
+      for (const r of cohortScope.records) {
+        const k = keyOfRecord(r);
+        if (k && !wanted.has(k)) wanted.set(k, r.leadKind);
+      }
     }
     const seen = new Set<string>();
     const records = slaControlRecords.filter((r) => {
@@ -1169,7 +1182,7 @@ const SupervisorDashboard: React.FC = () => {
     // ชนิดใบขอ = ของชุดการ์ด (แถวตารางเท่าแถวการ์ดรายชนิด)
     const kindOf = (r: RequestControlRecord) => wanted.get(r.requestNo) ?? wanted.get(r.id);
     return { records, extraUnknown, kindOf };
-  }, [cohortScope.records, slaControlRecords, period, closedAllJobs]);
+  }, [cohortScope.records, slaControlRecords, period, closedAllJobs, flowScope]);
   const slaByLeadKind = useMemo(
     () => buildSlaByLeadKind(slaCohort.records, new Date(), slaCohort.extraUnknown, slaCohort.kindOf),
     [slaCohort],
