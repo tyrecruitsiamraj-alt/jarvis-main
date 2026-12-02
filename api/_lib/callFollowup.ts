@@ -14,7 +14,7 @@ import { GREETING_JOB_REF } from '../../src/lib/greetingCall.js';
 import { tableInAppSchema } from './schema.js';
 import { toE164Thai } from './thaiPhone.js';
 import { notifyRoles, notifyUsers } from './appNotifications.js';
-import { callbackReasonOf, isStaffCallbackRequest } from './lumosInterviewOutcome.js';
+import { callbackReasonOf, dropCallbackAt, isDropAfterAnswers, isStaffCallbackRequest } from './lumosInterviewOutcome.js';
 import {
   DEFAULT_CALL_FOLLOWUP_POLICY,
   isCallOutcome,
@@ -309,13 +309,27 @@ export async function applyCallFollowupToQueueRow(input: {
         // ไม่รับสาย ⇒ เวลาโทรซ้ำถัดไปจากหน้า ตั้งค่า › โทรซ้ำคนไม่รับสาย (ทุกงาน · 26 ต.ค. 2569)
       });
   /**
+   * สายหลุดกลางสัมภาษณ์หลังตอบไปแล้ว ≥ 3 ข้อ = นัดโทรกลับเองภายใน 2 ชม. (09:00–19:00) — เจ้าของ 2 ธ.ค. 2569 Choice "ทำ"
+   * เดิม unresponsive = ปิดเรื่อง ไม่โทรอีก · ยังไม่ครบเพดานโทรเท่านั้น (กันวน) · สายจับคู่งาน/ตารางติดตามไม่แตะ
+   */
+  const policyNow = input.now ?? new Date();
+  const dropRetry =
+    row.channel === 'interview' &&
+    row.match_rank == null &&
+    (policyOutcome === 'unresponsive' || policyOutcome === 'no_answer') &&
+    isDropAfterAnswers(input.result) &&
+    (Number(row.attempt_count) || 1) < (await getCallFollowupPolicy().catch(() => DEFAULT_CALL_FOLLOWUP_POLICY)).maxAttempts;
+  const rawDecisionWithDrop: CallFollowupDecision = dropRetry
+    ? { action: 'retry', nextAttemptAt: dropCallbackAt(policyNow).toISOString(), suppressUntil: null, reason: 'สายหลุดกลางสัมภาษณ์ — โทรกลับภายใน 2 ชม.' }
+    : rawDecision;
+  /**
    * 🔴 สายจับคู่งาน: AI โทร **รอบเดียว** แล้วส่งต่อให้คน (เจ้าของ 25 พ.ย. 2569 *"Ai โทรให้รอบแรกแบบเดียวกันกับสัมภาษณ์
    *    ถ้าจะโทรต่อก็ให้คนเก็บไปโทรเอง"*) — ไม่รับสาย/ขอให้โทรกลับ = ขึ้น "ต้องคนตาม" ไม่นัดโทรซ้ำ
    */
   const decision: CallFollowupDecision =
-    row.match_rank != null && rawDecision.action === 'retry'
+    row.match_rank != null && rawDecisionWithDrop.action === 'retry'
       ? { action: 'needs_human', nextAttemptAt: null, suppressUntil: null, reason: 'สายจับคู่งาน AI โทรรอบเดียว — ให้คนโทรต่อ' }
-      : rawDecision;
+      : rawDecisionWithDrop;
   // จับคู่งาน: ตอบไม่สนใจ / รับแล้วเงียบ / ไม่ใช่เจ้าตัว → หยุดเสนอใบอื่นของเบอร์นี้ที่ค้างอยู่ (ฐาน + Lumos) · ล้ม = log
   if (row.match_rank != null && ['declined', 'unresponsive', 'wrong_person'].includes(policyOutcome)) {
     const phone = phoneFromPayload(row.payload);

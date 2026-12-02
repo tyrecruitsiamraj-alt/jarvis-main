@@ -87,3 +87,60 @@ export function interviewVerdictOf(result: unknown): 'not_interested' | 'undecid
   const v = (result as { interview_outcome_status?: unknown }).interview_outcome_status;
   return v === 'not_interested' || v === 'undecided' ? v : null;
 }
+
+/* ═══ สายหลุดกลางสัมภาษณ์ → นัดโทรกลับเองภายใน 2 ชม. (เจ้าของ 2 ธ.ค. 2569 Choice "ทำ") ═══
+ * แจ้งปัญหา: คุยแล้วแต่สัมภาษณ์ไม่จบ 312 คน — เดิม unresponsive = ปิดเรื่อง ไม่โทรอีก
+ * ระบบนับเองจากผลที่ Lumos ส่งมา (ended_reason + transcript + questions) ไม่ต้องรอ Lumos ทำเพิ่ม
+ * pure — เทสต์ `tests/api/interviewDropCallback2569-12-02.test.ts`
+ */
+
+/** เหตุที่สายจบแบบ "คุยอยู่แล้วหลุด" (ขอคุยคน wants_human ไม่นับ — ให้คนโทร) */
+export const DROP_ENDED_REASONS: ReadonlySet<string> = new Set(['candidate_disconnected', 'idle_timeout']);
+/** ตอบไปแล้วอย่างน้อยกี่ข้อถึงโทรกลับ */
+export const DROP_CALLBACK_MIN_ANSWERS = 3;
+/** โทรกลับหลังหลุดกี่นาที (ภายใน 2 ชม.) */
+export const DROP_CALLBACK_AFTER_MIN = 60;
+/** ช่วงที่โทรกลับได้ (เวลากรุงเทพ) — นอกช่วง = เลื่อนเป็น 09:00 */
+export const DROP_CALLBACK_FROM_HOUR = 9;
+export const DROP_CALLBACK_TO_HOUR = 19;
+
+const squash = (s: unknown) => (typeof s === 'string' ? s.replace(/\s+/g, '') : '');
+
+/**
+ * ผู้สมัครตอบคำถามสัมภาษณ์ไปแล้วกี่ข้อ — คำถามที่ AI ถามแล้ว (ข้อความ AI มีต้นคำถามจากบท) และมีคำตอบจากผู้สมัครตามมา
+ * ข้อแรก (ทัก + ยังสนใจไหม) ไม่นับ · บท/บทสนทนาไม่มี = 0
+ */
+export function answeredQuestionCount(result: unknown): number {
+  if (!result || typeof result !== 'object') return 0;
+  const r = result as { transcript?: unknown; questions?: unknown };
+  const tr = Array.isArray(r.transcript) ? (r.transcript as Array<{ role?: unknown; text?: unknown }>) : [];
+  const qs = Array.isArray(r.questions) ? (r.questions as unknown[]) : [];
+  let answered = 0;
+  for (let qi = 1; qi < qs.length; qi += 1) {
+    const key = squash(qs[qi]).slice(0, 14);
+    if (key.length < 6) continue;
+    const at = tr.findIndex((t) => t.role === 'agent' && squash(t.text).includes(key));
+    if (at < 0) continue;
+    if (tr.slice(at + 1, at + 4).some((t) => t.role === 'candidate' && squash(t.text))) answered += 1;
+  }
+  return answered;
+}
+
+/** สายนี้หลุดหลังผู้สมัครตอบไปแล้ว ≥ 3 ข้อไหม */
+export function isDropAfterAnswers(result: unknown): boolean {
+  if (!result || typeof result !== 'object') return false;
+  const ended = (result as { ended_reason?: unknown }).ended_reason;
+  if (typeof ended !== 'string' || !DROP_ENDED_REASONS.has(ended)) return false;
+  return answeredQuestionCount(result) >= DROP_CALLBACK_MIN_ANSWERS;
+}
+
+/** เวลาโทรกลับ: หลุด + 60 นาที · ก่อน 09:00 = 09:00 วันนั้น · ตั้งแต่ 19:00 = 09:00 วันถัดไป (เวลากรุงเทพ) */
+export function dropCallbackAt(now: Date): Date {
+  const BKK = 7 * 3_600_000;
+  const at = new Date(now.getTime() + DROP_CALLBACK_AFTER_MIN * 60_000);
+  const local = new Date(at.getTime() + BKK);
+  const h = local.getUTCHours();
+  if (h >= DROP_CALLBACK_FROM_HOUR && h < DROP_CALLBACK_TO_HOUR) return at;
+  const day = Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate()) + (h >= DROP_CALLBACK_TO_HOUR ? 86_400_000 : 0);
+  return new Date(day + DROP_CALLBACK_FROM_HOUR * 3_600_000 - BKK);
+}
