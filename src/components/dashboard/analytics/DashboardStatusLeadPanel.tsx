@@ -11,6 +11,7 @@ import { CANCEL_GROUP_LABEL, cancelReasonBreakdown, cancelTagKey, effectiveCance
 import { useCancelReasons } from '@/lib/requestCancelReasonsApi';
 import { CancelReasonCell, CancelReasonSummary } from '@/components/dashboard/analytics/DashboardCancelReasons';
 import type { JobRequest } from '@/types';
+import { fetchRequestStartDates, type RequestStartDates } from '@/lib/erpInformDatesApi';
 
 /**
  * การ์ด "ใบขอเร่งด่วนแค่ไหน" ตอนกดกล่องบน Dashboard (เจ้าของ 29 ต.ค. 2569 แบบร่างที่เคาะ "ทำเลย" · ร่าง 2 "อันนั้นแก้เลย")
@@ -20,6 +21,19 @@ import type { JobRequest } from '@/types';
 const NUM = new Intl.NumberFormat('th-TH');
 /** วาดรายการทีละก้อน — กล่อง "เข้ามา" ทั้งหมดมีหลายพันใบ วาดทีเดียวแล้วจอหน่วง */
 const PAGE = 200;
+
+/** เลขที่ใบขอที่ใช้ถาม ERP (ใบจาก throughput มีเลขดิบ · ใบจาก feed ใช้เลขบนใบ) */
+const startKeyOf = (r: StatusLeadRow): string => (r.rawRequestNo ?? r.job?.request_no ?? r.requestNo ?? '').trim();
+
+/**
+ * ช่อง "วันที่เริ่มงาน" = วันที่คนที่หาได้เริ่มงานจริง (วันแจ้งเข้า ERP · เจ้าของ 2 ธ.ค. 2569 Choice "วันที่คนเริ่มงานจริง")
+ * คนเดียว/วันเดียว = วันเดียว · หลายวัน = คนแรก – คนล่าสุด · ยังไม่มีคนเข้า = "—" · ยังโหลด = "…"
+ */
+function startDatesText(s: RequestStartDates | undefined, loaded: boolean, failed: boolean): string {
+  if (!loaded) return failed ? 'โหลดไม่ได้' : '…';
+  if (!s) return '—';
+  return s.first === s.last ? formatYmdDmyBe(s.first) : `${formatYmdDmyBe(s.first)} – ${formatYmdDmyBe(s.last)}`;
+}
 
 export default function DashboardStatusLeadPanel({
   label,
@@ -78,6 +92,27 @@ export default function DashboardStatusLeadPanel({
       (!cancelMode || ((!reasonGroup || reasonOfRow(r).group === reasonGroup) && (!reasonLabel || reasonOfRow(r).label === reasonLabel))),
   );
   const visible = rows.slice(0, shown);
+
+  // วันที่เริ่มงานของใบที่อยู่บนจอ — ขอเฉพาะใบที่ยังไม่เคยขอ (กด "แสดงเพิ่ม" = ขอเพิ่มเฉพาะชุดใหม่)
+  const [starts, setStarts] = useState<Map<string, RequestStartDates>>(() => new Map());
+  const [startsAsked, setStartsAsked] = useState<Set<string>>(() => new Set());
+  const [startsDone, setStartsDone] = useState<Set<string>>(() => new Set());
+  const [startsFailed, setStartsFailed] = useState(false);
+  const visibleKeys = visible.map(startKeyOf).filter(Boolean).join(',');
+  useEffect(() => {
+    const need = [...new Set(visibleKeys.split(',').filter((k) => k && !startsAsked.has(k)))];
+    if (need.length === 0) return;
+    setStartsAsked((prev) => new Set([...prev, ...need]));
+    void fetchRequestStartDates(need).then((got) => {
+      if (got === null) {
+        setStartsFailed(true);
+        return;
+      }
+      setStarts((prev) => new Map([...prev, ...got]));
+      setStartsDone((prev) => new Set([...prev, ...need]));
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- ขอใหม่เมื่อใบบนจอเปลี่ยนเท่านั้น
+  }, [visibleKeys]);
   const max = Math.max(1, ...STATUS_LEAD_ORDER.map((k) => panel.kinds[k].positions));
 
   return (
@@ -230,6 +265,7 @@ export default function DashboardStatusLeadPanel({
               <TableHead className="text-xs">สถานะ</TableHead>
               <TableHead className="text-xs">เร่งด่วน</TableHead>
               <TableHead className="text-xs">ต้องการคน</TableHead>
+              <TableHead className="text-xs">วันที่เริ่มงาน</TableHead>
               <TableHead className="text-right text-xs">{amountLabel}</TableHead>
               {cancelMode ? <TableHead className="text-xs">เหตุผล</TableHead> : null}
             </TableRow>
@@ -237,7 +273,7 @@ export default function DashboardStatusLeadPanel({
           <TableBody>
             {rows.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={cancelMode ? 9 : 8} className={cn('py-4 text-center text-sm', DASH.muted)}>
+                <TableCell colSpan={cancelMode ? 10 : 9} className={cn('py-4 text-center text-sm', DASH.muted)}>
                   ไม่มีใบขอ
                 </TableCell>
               </TableRow>
@@ -267,6 +303,9 @@ export default function DashboardStatusLeadPanel({
                     </span>
                   </TableCell>
                   <TableCell className="whitespace-nowrap text-sm tabular-nums">{formatYmdDmyBe(r.required)}</TableCell>
+                  <TableCell className="whitespace-nowrap text-sm tabular-nums" data-testid="dashboard-status-lead-start">
+                    {startDatesText(starts.get(startKeyOf(r)), startsDone.has(startKeyOf(r)), startsFailed)}
+                  </TableCell>
                   <TableCell className="text-right text-sm font-medium tabular-nums">{NUM.format(r.amount)}</TableCell>
                   {cancelMode ? (
                     <TableCell className="text-sm">

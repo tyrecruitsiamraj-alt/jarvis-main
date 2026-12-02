@@ -52,3 +52,46 @@ export async function erpInformDatesByPhones(phones: readonly string[]): Promise
   }
   return out;
 }
+
+/** ส่งเลขที่ใบขอได้ครั้งละไม่เกินเท่านี้ (หน้าเว็บขอทีละหน้า 200 ใบ) */
+export const ERP_START_REQUEST_LIMIT = 500;
+
+export type RequestStartDates = { first: string; last: string; count: number };
+
+/**
+ * เลขที่ใบขอ → วันที่คนเริ่มงานจริง (วันแจ้งเข้าแรก–ล่าสุด + จำนวนคน) — คอลัมน์ "วันที่เริ่มงาน" ตารางใบขอบน Dashboard
+ * (เจ้าของ 2 ธ.ค. 2569 Choice "วันที่คนเริ่มงานจริง" · ERP ไม่มีวันเริ่มงานของใบขอแยก: `employ_from` ว่าง 2,182/2,185 ใบปีนี้)
+ * ใช้ `inform_date` ตามที่เคาะ 17 ต.ค. (`begin_date` เป็นวันเริ่มสัญญา เช่น LBM6903001 = 1 มี.ค. แต่คนเข้าจริง 18–24 มี.ค.)
+ * ใบแจ้งเข้าที่ยกเลิกไม่นับ (`activeInformWhereSql`) · อ่านอย่างเดียว · ใบที่ยังไม่มีคนเข้า = ไม่มีคีย์
+ */
+export async function erpStartDatesByRequestNos(requestNos: readonly string[]): Promise<Map<string, RequestStartDates>> {
+  const keys = [...new Set(requestNos.map((n) => String(n ?? '').trim()).filter((n) => /^[A-Za-z0-9-]{3,30}$/.test(n)))].slice(0, ERP_START_REQUEST_LIMIT);
+  const out = new Map<string, RequestStartDates>();
+  if (keys.length === 0) return out;
+  const params: Record<string, string> = {};
+  const marks = keys.map((k, i) => {
+    params[`r${i}`] = k;
+    return `@r${i}`;
+  });
+  const rows = await siamrajSqlQuery<{ request_no: string | null; first_day: Date | string | null; last_day: Date | string | null; cnt: number | string | null }>(
+    `
+    SELECT RTRIM(IH.request_no) AS request_no,
+           MIN(CONVERT(date, IH.inform_date)) AS first_day,
+           MAX(CONVERT(date, IH.inform_date)) AS last_day,
+           COUNT_BIG(*) AS cnt
+      FROM st_inform_head IH
+     WHERE ${activeInformWhereSql('IH')}
+       AND IH.inform_date IS NOT NULL
+       AND IH.request_no IN (${marks.join(', ')})
+     GROUP BY RTRIM(IH.request_no)
+  `,
+    params,
+  );
+  for (const r of rows) {
+    const no = String(r.request_no ?? '').trim();
+    const first = r.first_day ? toBangkokYmd(r.first_day) : '';
+    const last = r.last_day ? toBangkokYmd(r.last_day) : '';
+    if (no && first && last) out.set(no, { first, last, count: Number(r.cnt) || 0 });
+  }
+  return out;
+}
