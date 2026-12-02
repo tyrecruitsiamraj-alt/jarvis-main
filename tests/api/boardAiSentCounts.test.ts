@@ -17,20 +17,20 @@ describe('SQL ของ aiCounts ต้องแม่นและไม่โ�
   it('🔴 sent จับด้วย person_ref = app-<id> (ไม่พึ่งเบอร์ที่ซ้ำข้ามใบได้)', () => {
     const at = HANDLER.indexOf('let aiCounts');
     expect(at).toBeGreaterThan(-1);
-    const block = HANDLER.slice(at, at + 900);
+    const block = HANDLER.slice(at, at + 1500);
     expect(block).toContain("'app-' || a.id::text");
     expect(block).toContain('q.person_ref =');
   });
 
   it('🔴 total = ชุดเดียวกับ counts บนการ์ด (job_id not null · not is_lead)', () => {
     const at = HANDLER.indexOf('let aiCounts');
-    const block = HANDLER.slice(at, at + 900);
+    const block = HANDLER.slice(at, at + 1500);
     expect(block).toContain('a.job_id is not null and not a.is_lead');
   });
 
   it('🔴 อ่านไม่ได้ = ไม่ส่งคีย์ ไม่ใช่ส่งศูนย์', () => {
     const at = HANDLER.indexOf('let aiCounts');
-    const block = HANDLER.slice(at, at + 1100);
+    const block = HANDLER.slice(at, at + 1700);
     expect(block).toContain('aiCounts = undefined;');
     // response ต่อคีย์เฉพาะเมื่อมีค่า
     expect(HANDLER).toContain('...(aiCounts ? { aiCounts } : {}),');
@@ -38,14 +38,15 @@ describe('SQL ของ aiCounts ต้องแม่นและไม่โ�
 
   it('เคารพ department scope เหมือนตัวนับอื่น', () => {
     const at = HANDLER.indexOf('let aiCounts');
-    const block = HANDLER.slice(at, at + 900);
+    const block = HANDLER.slice(at, at + 1500);
     expect(block).toContain('scopedJobIds');
   });
 });
 
 describe('ฝั่ง client ต้องรับ aiCounts และมี default ปลอดภัย', () => {
   it('type + ส่งต่อ + fallback ครบ', () => {
-    expect(CLIENT).toContain('aiCounts: Record<string, { sent: number; total: number }>');
+    // + called = โทรแล้ว (2 ธ.ค. 2569 คอลัมน์ "คนกรอก" หน้าใบขอ)
+    expect(CLIENT).toContain('aiCounts: Record<string, { sent: number; total: number; called?: number }>');
     expect(CLIENT).toContain('aiCounts: body.aiCounts ?? {}');
     // 🔴 QA 5 ต.ค. 2569: !r.ok ต้องโยน — ก้อนว่างทำให้กล่องงานขึ้น "ยังไม่มีผู้สมัคร" ทุกใบตอน server พัง
     // (การ์ดขึ้น "โหลดยอดผู้สมัครไม่ได้" แทน · ดู tests/api/qaLoadingErrorStates2569-10-05.test.ts)

@@ -462,7 +462,7 @@ export type JobApplicantBreakdown = {
    * ส่ง AI โทรแล้วกี่คน จากกี่คน ต่อใบขอ (22 ก.ย. 2569) — ไม่มีคีย์ของใบไหน =
    * server ยังบอกไม่ได้ (ห้ามตีเป็น 0/0)
    */
-  aiCounts: Record<string, { sent: number; total: number }>;
+  aiCounts: Record<string, { sent: number; total: number; called?: number }>;
   /** ผู้สมัครต่อกล่องลอย (16 พ.ย. 2569 · ชุดเดียวกับปุ่ม "ดูรายชื่อ" บนการ์ดกล่องลอย) · null = server ยังบอกไม่ได้ */
   standaloneCounts: Record<string, number> | null;
 };
@@ -475,7 +475,7 @@ export async function fetchJobApplicantBreakdown(): Promise<JobApplicantBreakdow
     counts?: Record<string, number>;
     countsByOrigin?: Record<string, Partial<Record<ApplicationOrigin, number>>>;
     leadCounts?: Record<string, number>;
-    aiCounts?: Record<string, { sent: number; total: number }>;
+    aiCounts?: Record<string, { sent: number; total: number; called?: number }>;
     standaloneCounts?: Record<string, number>;
   };
   return {

@@ -30,7 +30,7 @@ import UnitRequestReplacementBadge from '@/components/jobs/UnitRequestReplacemen
 import RequestGapsLine from '@/components/jobs/RequestGapsLine';
 import { matchesRequestGapFilter, REQUEST_GAP_FILTER_OPTIONS } from '@/lib/publishReadiness';
 import { APPLICANT_PRESENCE_FILTER_OPTIONS, boardApplicantsPathOfJob, matchesApplicantPresenceFilter } from '@/lib/jobListApplicants';
-import { fetchJobApplicationCounts } from '@/lib/publicApplicationsApi';
+import { fetchJobApplicantBreakdown } from '@/lib/publicApplicationsApi';
 import { buildJobKeyIndex } from '@/lib/jobKeyIndex';
 import PrequestBadge from '@/components/jobs/PrequestBadge';
 import { UnitRequestNotePreview } from '@/components/jobs/UnitRequestNoteField';
@@ -211,14 +211,19 @@ const JobListPage: React.FC = () => {
    * คีย์ของยอดเป็น job_id ฝั่งเรา (`sql:`) ⇒ เทียบสองคีย์ผ่าน jobKeyIndex เหมือนกล่องงาน
    */
   const [applicantCounts, setApplicantCounts] = useState<Record<string, number> | null>(null);
+  /** โทรแล้วต่อใบ (AI หรือเจ้าหน้าที่ · 2 ธ.ค. 2569 Choice "โทรแล้ว/คนกรอก") — ไม่มีคีย์ = server ยังบอกไม่ได้ */
+  const [calledCounts, setCalledCounts] = useState<Record<string, number> | null>(null);
   const [applicantCountsFailed, setApplicantCountsFailed] = useState(false);
   const [applicantCountsRev, setApplicantCountsRev] = useState(0);
   useEffect(() => {
     let cancelled = false;
-    fetchJobApplicationCounts()
-      .then((c) => {
+    fetchJobApplicantBreakdown()
+      .then((b) => {
         if (cancelled) return;
-        setApplicantCounts(c);
+        setApplicantCounts(b.counts);
+        const called: Record<string, number> = {};
+        for (const [k, v] of Object.entries(b.aiCounts)) if (typeof v.called === 'number') called[k] = v.called;
+        setCalledCounts(called);
         setApplicantCountsFailed(false);
       })
       .catch(() => {
@@ -235,6 +240,16 @@ const JobListPage: React.FC = () => {
   const applicantCountOf = useCallback(
     (j: JobRequest): number | null => (applicantCounts ? (applicantKeyIdx.get(j.id)?.n ?? 0) : null),
     [applicantCounts, applicantKeyIdx],
+  );
+  /** คนกรอกที่โทรแล้วของใบ — ใบที่มีคนกรอกแต่ server ไม่ส่งยอดโทร = null (ขึ้นขีด ไม่ใช่ 0) · ไม่มีคนกรอก = 0 */
+  const calledCountOf = useCallback(
+    (j: JobRequest): number | null => {
+      if (!calledCounts) return null;
+      const key = applicantKeyIdx.get(j.id)?.key;
+      if (!key) return 0;
+      return calledCounts[key] ?? null;
+    },
+    [calledCounts, applicantKeyIdx],
   );
   /**
    * รายชื่อจาก Scrap ต่อใบ (เจ้าของ 17 พ.ย. 2569 รูปตารางใบขอ "เพิ่ม Scrap มาด้วย") — ผูกด้วยเลขใบขอจริงใน ERP
@@ -1039,7 +1054,7 @@ const JobListPage: React.FC = () => {
                       {j.filled_positions != null ? ` · หาได้ ${j.filled_positions}` : ''}
                       {' · เหลือหา '}
                       {remainingPositionsOf(j)}
-                      {` · คนกรอก ${applicantCountOf(j) ?? '—'}`}
+                      {` · คนกรอก ${applicantCountOf(j) == null ? '—' : `${calledCountOf(j) ?? '—'}/${applicantCountOf(j)}`}`}
                       {` · โทร/Scrap ${scrapCountOf(j) == null ? '—' : `${scrapCalledOf(j) ?? 0}/${scrapCountOf(j)}`}`}
                     </span>
                   </div>
@@ -1257,7 +1272,8 @@ const JobListPage: React.FC = () => {
                               openApplicantsOfJob(j);
                             }}
                           >
-                            {(scrapCalledOf(j) ?? 0).toLocaleString('en-US')}/{n.toLocaleString('en-US')}
+                            {/* โทรแล้ว/คนกรอก (2 ธ.ค. 2569) — เดิมพลาดใช้เลขโทรของ Scrap (OPL6905114 ขึ้น 0/163) */}
+                            {calledCountOf(j)?.toLocaleString('en-US') ?? '—'}/{n.toLocaleString('en-US')}
                           </Button>
                         );
                       })()}

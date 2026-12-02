@@ -27,7 +27,7 @@ import {
   loadApplicationScopeRowOrNull,
   staffEntryDepartment,
 } from '../_lib/applicationScope.js';
-import { IRECRUIT_LIST_SINCE, bucketCondition, isOverviewBucket, type OverviewBucket } from '../_lib/applicantOverviewSql.js';
+import { CALLED_SQL, IRECRUIT_LIST_SINCE, bucketCondition, isOverviewBucket, type OverviewBucket } from '../_lib/applicantOverviewSql.js';
 import { backlogIds, isBacklogBucket } from './recruit-overview.js';
 import { loadMatchingBuScope } from '../_lib/departmentScope.js';
 import { pickDashboardBuSet } from '../_lib/homeBuSql.js';
@@ -1750,14 +1750,17 @@ async function handler(req: AuthedReq, res: ApiRes) {
        * ชุดเดียวกับ `counts` ข้างบน ให้ x/y หารกับเลข "ผู้สมัคร N คน" ได้ตรง)
        * ⚠️ อ่านไม่ได้ = ไม่ส่งคีย์ (ห้ามส่งศูนย์ — ศูนย์ = "ยังไม่ส่งสักคน" คนละเรื่องกับ "ยังบอกไม่ได้")
        */
-      let aiCounts: Record<string, { sent: number; total: number }> | undefined;
+      let aiCounts: Record<string, { sent: number; total: number; called: number }> | undefined;
       try {
-        const aiRows = await withoutCancelled<{ job_id: string; total: string; sent: string }>(
+        // called = โทรแล้ว (AI หรือเจ้าหน้าที่ · หลักฐานชุดเดียวกับภาพรวม `CALLED_SQL`) — คอลัมน์ "คนกรอก" หน้าใบขอ
+        // ขึ้น "โทรแล้ว/คนกรอก" (เจ้าของ 2 ธ.ค. 2569 Choice · เดิมพลาดเอาเลขโทรของ Scrap มาใส่ OPL6905114 ขึ้น 0/163)
+        const aiRows = await withoutCancelled<{ job_id: string; total: string; sent: string; called: string }>(
           (f) => `select a.job_id,
                   count(*)::text as total,
                   count(*) filter (where exists (
                     select 1 from ${queueTbl} q where q.person_ref = 'app-' || a.id::text
-                  ))::text as sent
+                  ))::text as sent,
+                  count(*) filter (where ${CALLED_SQL})::text as called
              from ${tbl} a
             where a.job_id is not null and not a.is_lead ${f}
             group by a.job_id`,
@@ -1765,7 +1768,7 @@ async function handler(req: AuthedReq, res: ApiRes) {
         aiCounts = {};
         for (const r of aiRows) {
           if (scopedJobIds && !scopedJobIds.has(r.job_id)) continue;
-          aiCounts[r.job_id] = { sent: Number(r.sent), total: Number(r.total) };
+          aiCounts[r.job_id] = { sent: Number(r.sent), total: Number(r.total), called: Number(r.called) };
         }
       } catch (e) {
         // queue table มีจริงเสมอ (คิวเดินอยู่) — จับเฉพาะ schema เก่าที่ยังไม่มีคอลัมน์

@@ -60,7 +60,8 @@ describe('หน้าใบขอ: คนกรอกต่อใบ + ตั�
 
   it('หน้าใบขอ: ยอดตัวเดียวกับกล่องงาน · มีตัวกรอง · โหลดไม่ได้บอกบนจอ', () => {
     const page = readFileSync('src/pages/jobs/JobListPage.tsx', 'utf8');
-    expect(page).toContain('fetchJobApplicationCounts()');
+    // ตัวเดียวกับกล่องงาน (`?counts=1`) — 2 ธ.ค. 2569 ใช้ก้อนเต็มเพื่อเอายอดโทรแล้วด้วย
+    expect(page).toContain('fetchJobApplicantBreakdown()');
     expect(page).toContain("['applicants', 'center']");
     expect(page).toContain('id="job-list-applicants"');
     expect(page).toContain('matchesApplicantPresenceFilter(applicantCountOf(j), applicantFilter)');
