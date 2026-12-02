@@ -1,4 +1,4 @@
-import { applicantAreaOf, sortByApplicantArea, type ApplicantArea } from '@/lib/applicantArea';
+import { applicantAreaOf, type ApplicantArea } from '@/lib/applicantArea';
 import { isNoCallView, noCallViewOf, ownBoxReasons, type NoCallReason, type NoCallView } from '@/lib/applicantNoCall';
 import { fetchNoCallReasons, setApplicationNoCall } from '@/lib/applicantNoCallApi';
 import { jobBuOf } from '@/lib/soScraping';
@@ -761,9 +761,10 @@ const RmWorkspace: React.FC<{
     if (bucket) return baseFiltered;
     const out = applyApplicantFilters(baseFiltered, applicantFilterState, applicantFacts);
     if (tab === 'candidates' && enteredSort) return sortByBoxEntered(out, enteredSort);
-    // รายชื่อคนที่สนใจ: คนใกล้งานขึ้นก่อน ไม่ตัดใครทิ้ง (Choice 24 พ.ย. 2569) · ระดับเดียวกันคงลำดับเดิม
-    return tab === 'candidates' && listView === 'interested' && areaOf ? sortByApplicantArea(out, areaOf) : out;
-  }, [bucket, baseFiltered, applicantFilterState, applicantFacts, tab, listView, areaOf, enteredSort]);
+    // รายชื่อคนที่สนใจ: เข้ากล่องล่าสุดขึ้นบน (เจ้าของ 2 ธ.ค. 2569 "หน้านี้เรียงตามการเข้ามาสิ ใหม่ๆอยู่บน"
+    // — แทน Choice 24 พ.ย. ที่เรียงคนใกล้งานก่อน · ป้ายความใกล้ยังอยู่ในช่องที่อยู่ ไม่ตัดใครทิ้ง)
+    return tab === 'candidates' && listView === 'interested' ? sortByBoxEntered(out, 'desc') : out;
+  }, [bucket, baseFiltered, applicantFilterState, applicantFacts, tab, listView, enteredSort]);
   const applicantFacets = useMemo(
     () => (bucket ? [] : buildApplicantFacets(baseFiltered, applicantFilterState, applicantFacts)),
     [bucket, baseFiltered, applicantFilterState, applicantFacts],

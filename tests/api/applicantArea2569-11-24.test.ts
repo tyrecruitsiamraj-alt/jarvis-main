@@ -71,10 +71,12 @@ describe('ตัวกรอง BU + ใกล้งานแค่ไหน ใ
 });
 
 describe('ต่อสายครบ', () => {
-  it('API ส่ง BU + ที่ตั้งกล่องลอย · หน้ารายชื่อคนสนใจเรียงคนใกล้ก่อน · แถวมีป้าย', () => {
+  it('API ส่ง BU + ที่ตั้งกล่องลอย · หน้ารายชื่อคนสนใจเรียงเข้ากล่องล่าสุดก่อน · แถวยังมีป้ายความใกล้', () => {
     expect(read('api/_handlers/job-applications.ts')).toContain('as posting_location');
     const ws = read('src/components/recruit-rm/RmWorkspace.tsx');
-    expect(ws).toContain("listView === 'interested' && areaOf ? sortByApplicantArea(out, areaOf)");
+    // 🔴 2 ธ.ค. 2569 เจ้าของ "หน้านี้เรียงตามการเข้ามาสิ ใหม่ๆอยู่บน" — แทนการเรียงคนใกล้ก่อน (24 พ.ย.)
+    expect(ws).toContain("listView === 'interested' ? sortByBoxEntered(out, 'desc') : out");
+    expect(ws).not.toContain('sortByApplicantArea(out');
     expect(read('src/components/recruit-rm/RmTable.tsx')).toContain('data-testid="applicant-area"');
   });
 });
