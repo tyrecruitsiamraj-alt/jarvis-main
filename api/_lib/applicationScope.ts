@@ -21,8 +21,13 @@ export type ApplicationScopeRow = {
  * 🔴 ตัวเดียวกับด่านอ่าน (`buildApplicationsListQuery`) — 16 พ.ย. 2569 ด่านเขียนไม่มีข้อนี้ คนที่ไม่ใช่แอดมิน (pakkorn ดู 5 BU)
  *    เปิดป๊อปได้แต่กดบันทึกแล้วขึ้น "ไม่มีสิทธิ์เข้าถึงใบสมัครของแผนกอื่น"
  */
-export const isUnassignedIrecruitRow = (row: ApplicationScopeRow): boolean =>
-  (row.created_by_name ?? '').trim() === 'iRecruit' && !row.job_id && !(row.department_code ?? '').trim();
+/**
+ * 2 ธ.ค. 2569 เจ้าของ "ทำให้เห็นเลยไอที่ไม่ระบุ" — ขยายจากเฉพาะ iRecruit เป็นทุกใบที่ไม่ผูกใบขอและไม่มี BU
+ * (คีย์เองไม่เลือกใบขอ 32 · สมัครเองไม่ผ่านลิงก์ 31 — เดิมคนล็อก BU มองไม่เห็นเลย ค้างเงียบ)
+ */
+export const isUnassignedPoolRow = (row: ApplicationScopeRow): boolean => !row.job_id && !(row.department_code ?? '').trim();
+/** ชื่อเดิม — คงไว้ให้ที่เรียกอยู่ (กติกาเดียวกับ `isUnassignedPoolRow`) */
+export const isUnassignedIrecruitRow = isUnassignedPoolRow;
 
 /**
  * ใบสมัครนี้อยู่ในสิทธิ์ "เขียน" ของผู้ใช้ไหม — ต้องตรงกับด่านฝั่ง **อ่าน**
@@ -42,7 +47,7 @@ export async function isApplicationInWriteScope(
   if (row.job_id && scopedJobIds.has(row.job_id)) return true;
 
   const dept = await loadUserDepartmentScope(user);
-  if (dept.mode === 'code' && isUnassignedIrecruitRow(row)) return true;
+  if (dept.mode === 'code' && isUnassignedPoolRow(row)) return true;
   if (dept.mode === 'code' && row.department_code) {
     // หลาย BU (26 ต.ค. 2569) — ใบที่ประทับ BU ใดก็ได้ในสิทธิ์
     return dept.codes.includes(normalizeDepartmentCode(row.department_code) ?? '');

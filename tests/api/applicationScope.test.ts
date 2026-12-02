@@ -56,9 +56,12 @@ describe('isApplicationInWriteScope', () => {
     ).toBe(false);
   });
 
-  it('ไม่มี job และไม่มี department_code → deny', async () => {
+  // 2 ธ.ค. 2569 เจ้าของ "ทำให้เห็นเลยไอที่ไม่ระบุ" — ไม่ผูกใบขอ + ไม่มีแผนก = คลังกลาง ทุก BU ทำงานได้ (เดิม deny)
+  it('ไม่มี job และไม่มี department_code → คลังกลาง ผ่าน · ไม่มีสิทธิ์ BU เลย = ไม่ผ่าน', async () => {
     loadScopedJobIdSet.mockResolvedValue(new Set(['x']));
     loadUserDepartmentScope.mockResolvedValue({ mode: 'code', code: 'LBD', codes: ['LBD'] });
+    expect(await isApplicationInWriteScope(user, { job_id: null, department_code: null })).toBe(true);
+    loadUserDepartmentScope.mockResolvedValue({ mode: 'none' });
     expect(await isApplicationInWriteScope(user, { job_id: null, department_code: null })).toBe(false);
   });
 });

@@ -26,9 +26,10 @@ describe('แผนกของใบ iRecruit', () => {
   it('คนที่ล็อกแผนก: ใบ iRecruit ที่หาเจ้าหน้าที่ไม่เจอ (ไม่มีแผนก) = ทุกแผนกเห็น · ใบที่มีแผนกแล้วตามแผนกปกติ', () => {
     const q = buildApplicationsListQuery({ viewerId: 'u1', scopedJobIds: new Set(['siamraj-sql:OPL6911001']), viewerDepartment: ['LBD'] });
     expect(q.sql).toContain("department_code = any(");
-    expect(q.sql).toContain("(created_by_name = 'iRecruit' and job_id is null and nullif(btrim(department_code), '') is null)");
+    // 2 ธ.ค. 2569 ขยายเป็นทุกใบที่ไม่ผูกใบขอและไม่มีแผนก
+    expect(q.sql).toContain("(job_id is null and nullif(btrim(department_code), '') is null)");
     const admin = buildApplicationsListQuery({ viewerId: 'u1' });
-    expect(admin.sql).not.toContain("created_by_name = 'iRecruit' and job_id is null");
+    expect(admin.sql).not.toContain("(job_id is null and nullif(btrim(department_code), '') is null)");
   });
 });
 

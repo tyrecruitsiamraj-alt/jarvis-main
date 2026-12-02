@@ -30,8 +30,8 @@ describe('ใบ iRecruit คลังกลาง เขียนได้เ�
     expect(await isApplicationInWriteScope(user, { job_id: null, department_code: '  ', created_by_name: 'iRecruit' })).toBe(true);
   });
 
-  it('ไม่ใช่ iRecruit / มีแผนกอื่น / ผูกใบขอนอกสิทธิ์ → ยังกันเหมือนเดิม', async () => {
-    expect(await isApplicationInWriteScope(user, { job_id: null, department_code: null, created_by_name: 'pakkorn.k@siamraj.com' })).toBe(false);
+  it('มีแผนกอื่น / ผูกใบขอนอกสิทธิ์ → ยังกันเหมือนเดิม · ไม่ใช่ iRecruit แต่ไม่ผูกใบขอไม่มีแผนก = คลังกลาง (2 ธ.ค. 2569)', async () => {
+    expect(await isApplicationInWriteScope(user, { job_id: null, department_code: null, created_by_name: 'pakkorn.k@siamraj.com' })).toBe(true);
     expect(await isApplicationInWriteScope(user, { job_id: null, department_code: 'XX', created_by_name: 'iRecruit' })).toBe(false);
     expect(isUnassignedIrecruitRow({ job_id: 'siamraj-sql:OTHER', department_code: null, created_by_name: 'iRecruit' })).toBe(false);
   });

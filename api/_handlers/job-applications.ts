@@ -598,9 +598,10 @@ export function buildApplicationsListQuery(input: {
     const byJob = `job_id = any($${params.length}::text[])`;
     if (viewerDepartment) {
       params.push(viewerDepartment);
-      // ใบที่ดึงจาก iRecruit ที่หาเจ้าหน้าที่ดูแลไม่เจอ (ไม่มีแผนก · ไม่ผูกใบขอ) = คลังกลาง ทุกแผนกเห็น (เจ้าของ 10 พ.ย. 2569)
+      // ใบที่ไม่ผูกใบขอและไม่มีแผนก = คลังกลาง ทุกแผนกเห็น (เจ้าของ 10 พ.ย. 2569 เฉพาะ iRecruit →
+      // 2 ธ.ค. 2569 "ทำให้เห็นเลยไอที่ไม่ระบุ" ทุกที่มา) · ตัวเดียวกับด่านเขียน `isUnassignedPoolRow`
       conds.push(
-        `(${byJob} or department_code = any($${params.length}::text[]) or (created_by_name = 'iRecruit' and job_id is null and nullif(btrim(department_code), '') is null))`,
+        `(${byJob} or department_code = any($${params.length}::text[]) or (job_id is null and nullif(btrim(department_code), '') is null))`,
       );
     } else {
       conds.push(byJob);
