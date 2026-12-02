@@ -16,7 +16,7 @@ describe('ชุดแรกขึ้นเฉพาะหน้าที่แ�
   it('🔴 กล่องสนใจ/เรียงตามเข้ากล่อง/แท็บอื่น = รอชุดเต็ม · ใบในหน้านี้ต้องเข้าหลังจุดตัดทุกใบ', () => {
     const at = W.indexOf('const partialPageSure = useMemo');
     const block = W.slice(at, at + 900);
-    expect(block).toContain("if (tab !== 'candidates' || listView === 'interested' || enteredSort) return false;");
+    expect(block).toContain("if (tab !== 'candidates' || listViews.includes('interested') || enteredSort) return false;");
     expect(block).toContain('> partialCutoff');
     expect(block).toContain('const need = currentPage * pageSize;');
   });

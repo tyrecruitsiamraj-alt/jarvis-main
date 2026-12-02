@@ -40,7 +40,8 @@ describe('สลับแท็บ/ตัวกรอง = คนกดเอง
     ['กล่องงาน — สลับแท็บ', /params\.delete\('tab'\);\s*setSearchParams\(params\);/],
     ['RmWorkspace — สลับแท็บ', /params\.set\('tab', next\);\s*setSearchParams\(params\);/],
     ['RmWorkspace — สลับมุมมอง Lead', /next\.delete\('lead'\);\s*setSearchParams\(next\);/],
-    ['RmWorkspace — สลับรายการ', /params\.set\('list', next\);\s*setSearchParams\(params\);/],
+    // เลือกหลายกล่อง (2 ธ.ค. 2569) — ?list=a,b
+    ['RmWorkspace — สลับรายการ', /params\.set\('list', next\.join\(','\)\);\s*setSearchParams\(params\);/],
     ['แผงคุมสรรหา — เลือกถัง', /params\.set\('bucket', bucket\);\s*setSearchParams\(params\);/],
   ];
   const FILES: Record<string, string> = {

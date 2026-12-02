@@ -12,31 +12,61 @@ import type { FilterChip } from '@/components/shared/FilterChips';
 const countText = (c: FilterChip<string>['count']) =>
   c === null ? '…' : c === 'unknown' ? '—' : c.toLocaleString('th-TH');
 
+/** รวมเลขของหลายกล่อง — มีกล่องที่ยังโหลด = ยังโหลด · โหลดไม่ได้ = ไม่รู้ */
+const sumCounts = (list: readonly FilterChip<string>['count'][]): FilterChip<string>['count'] => {
+  if (list.some((c) => c === null)) return null;
+  if (list.some((c) => c === 'unknown')) return 'unknown';
+  return list.reduce<number>((a, c) => a + (typeof c === 'number' ? c : 0), 0);
+};
+
 export default function FilterChipsDropdown<T extends string>({
   chips,
   value,
   onChange,
   ariaLabel,
+  values,
+  onChangeMany,
+  allId,
 }: {
   chips: readonly FilterChip<T>[];
   value: T;
   onChange: (next: T) => void;
   ariaLabel: string;
+  /**
+   * เลือกได้หลายกล่อง (เจ้าของ 2 ธ.ค. 2569 "ทำให้เลือกหลายอันได้หน่อย") — ส่งมา = กดแล้วติ๊ก/เอาติ๊กออก ป๊อปไม่ปิด
+   * `allId` = กล่อง "ทั้งหมด" (เลือกแล้วล้างกล่องอื่น · เลือกกล่องอื่นแล้วเอาทั้งหมดออก)
+   */
+  values?: readonly T[];
+  onChangeMany?: (next: T[]) => void;
+  allId?: T;
 }) {
   const [open, setOpen] = useState(false);
-  const current = chips.find((c) => c.id === value) ?? chips[0];
+  const multi = Boolean(values && onChangeMany);
+  const picked = multi ? values! : [value];
+  const pickedChips = chips.filter((c) => picked.includes(c.id));
+  const current = pickedChips[0] ?? chips[0];
+  const toggle = (id: T) => {
+    if (!onChangeMany) return;
+    if (allId !== undefined && id === allId) return onChangeMany([id]);
+    const rest = picked.filter((x) => x !== allId);
+    const next = rest.includes(id) ? rest.filter((x) => x !== id) : [...rest, id];
+    // เอาออกจนไม่เหลือ = กลับเป็นกล่องเดิมที่กดล่าสุด (ห้ามว่าง)
+    onChangeMany(next.length > 0 ? next : [id]);
+  };
+  const buttonLabel = pickedChips.length > 1 ? `${current?.label} +${pickedChips.length - 1}` : current?.label;
+  const buttonCount = pickedChips.length > 1 ? sumCounts(pickedChips.map((c) => c.count)) : current?.count ?? null;
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <Button type="button" variant="outline" size="sm" aria-label={ariaLabel} data-testid="filter-chips-dropdown">
-          {current?.label}
-          <span className="tabular-nums">{current ? countText(current.count) : ''}</span>
+          {buttonLabel}
+          <span className="tabular-nums">{current ? countText(buttonCount) : ''}</span>
           <ChevronDown className="opacity-60" aria-hidden />
         </Button>
       </PopoverTrigger>
       <PopoverContent align="start" className="max-h-96 w-64 space-y-1 overflow-y-auto p-2" role="group" aria-label={ariaLabel}>
         {chips.map((c) => {
-          const active = c.id === value;
+          const active = picked.includes(c.id);
           return (
             <Button
               key={c.id}
@@ -45,6 +75,7 @@ export default function FilterChipsDropdown<T extends string>({
               size="sm"
               aria-pressed={active}
               onClick={() => {
+                if (multi) return toggle(c.id);
                 onChange(c.id);
                 setOpen(false);
               }}

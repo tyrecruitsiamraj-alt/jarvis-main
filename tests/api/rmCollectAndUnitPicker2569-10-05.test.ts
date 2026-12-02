@@ -22,7 +22,9 @@ describe('ปุ่มมุมมองแท็บผู้สมัคร', (
     const src = readFileSync(join(process.cwd(), 'src/components/recruit-rm/RmWorkspace.tsx'), 'utf8');
     // 26 พ.ย. 2569 + กล่องของเหตุผลไม่โทร (`nocall:<id>`) ต่อท้ายกลุ่มติดเรื่อง
     expect(src).toContain('RM_LIST_VIEWS_SHOWN.flatMap((v)');
-    expect(src).toContain('(rmListViewFromParam(listParam) ?? RM_LIST_VIEW_DEFAULT)');
+    // เลือกหลายกล่อง (2 ธ.ค. 2569): อ่านทีละค่าใน ?list=a,b · ไม่เหลือ = ค่าเริ่ม
+    expect(src).toContain('rmListViewFromParam(x) ?? null');
+    expect(src).toContain('return uniq.length > 0 ? uniq : [RM_LIST_VIEW_DEFAULT];');
     expect(RM_LIST_VIEW_DEFAULT).toBe('interested');
   });
 });

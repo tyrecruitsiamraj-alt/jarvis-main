@@ -242,7 +242,23 @@ const RmWorkspace: React.FC<{
   // "รายชื่อทั้งหมด" จึงต้องมี ?list=all ชัด ๆ · ลิงก์จากตัวเลขที่ต้องการทุกคน (ยังไม่ถูกโทร ฯลฯ) ส่ง list=all มาเอง
   // ลิงก์เก่า ?list=<ชิปที่ถูกยุบ 3 พ.ย. 2569> แปลงเป็นชิปที่รวมมัน (rmListViewFromParam)
   // กล่องของเหตุผล "ไม่โทร" (`?list=nocall:<id>` · 26 พ.ย. 2569) ใช้ได้ทั้งแท็บผู้สมัครและแท็บ Scrap
-  const listView: RmListView | NoCallView = isNoCallView(listParam) ? listParam : (rmListViewFromParam(listParam) ?? RM_LIST_VIEW_DEFAULT);
+  /**
+   * เลือกได้หลายกล่อง (เจ้าของ 2 ธ.ค. 2569 "ทำให้เลือกหลายอันได้หน่อย") — `?list=a,b` · กล่องแรก = `listView` (ใช้กับกติกาที่เป็นกล่องเดียว)
+   * มี "ทั้งหมด" = ทั้งหมด · ค่าที่อ่านไม่ออกตัดทิ้ง · ไม่เหลือ = ค่าเริ่ม
+   */
+  const listViews: Array<RmListView | NoCallView> = useMemo(() => {
+    const parsed = (listParam ?? '')
+      .split(',')
+      .map((x) => x.trim())
+      .filter(Boolean)
+      .map((x): RmListView | NoCallView | null => (isNoCallView(x) ? x : (rmListViewFromParam(x) ?? null)))
+      .filter((x): x is RmListView | NoCallView => x !== null);
+    const uniq = [...new Set(parsed)];
+    if (uniq.includes('all')) return ['all'];
+    return uniq.length > 0 ? uniq : [RM_LIST_VIEW_DEFAULT];
+  }, [listParam]);
+  const listView: RmListView | NoCallView = listViews[0];
+  const multiView = listViews.length > 1;
   /** แท็บ Scrap — ชิปของตัวเอง (`?list=` ร่วมกัน ค่าเริ่ม = รายชื่อทั้งหมด) + ผลประเมิน (`?sres=`) */
   const scrapMode = scrap && tab === 'candidates';
   // ลิงก์เก่า ?list=not_sent (กล่องถอด 26 พ.ย. 2569) → พร้อมส่ง AI
@@ -809,8 +825,8 @@ const RmWorkspace: React.FC<{
     const base = filterApplications(candidateRows, tab, rmFilters, keyword, everyoneContact, Boolean(jobAll));
     // มุมมองย่อยใช้เฉพาะแท็บรายชื่อผู้สมัคร — แท็บอื่นมีความหมายของตัวเองอยู่แล้ว
     if (tab !== 'candidates') return base;
-    return base.filter((r) => isInRmListView(r, listView));
-  }, [rows, candidateRows, tab, keyword, listView, bucket, rmFilters, everyoneContact, jobAll, scrapMode, scrapBase, scrapPick, scrapView, scrapResult]);
+    return base.filter((r) => listViews.some((v) => isInRmListView(r, v)));
+  }, [rows, candidateRows, tab, keyword, listViews, bucket, rmFilters, everyoneContact, jobAll, scrapMode, scrapBase, scrapPick, scrapView, scrapResult]);
 
   /** หัวคอลัมน์ "เข้ากล่อง" (27 พ.ย. 2569 · `rmBoxEnteredAt.ts`) — null = ลำดับเดิมของกล่อง */
   const [enteredSort, setEnteredSort] = useState<'desc' | 'asc' | null>(null);
@@ -824,8 +840,8 @@ const RmWorkspace: React.FC<{
     if (tab === 'candidates' && enteredSort) return sortByBoxEntered(out, enteredSort);
     // รายชื่อคนที่สนใจ: เข้ากล่องล่าสุดขึ้นบน (เจ้าของ 2 ธ.ค. 2569 "หน้านี้เรียงตามการเข้ามาสิ ใหม่ๆอยู่บน"
     // — แทน Choice 24 พ.ย. ที่เรียงคนใกล้งานก่อน · ป้ายความใกล้ยังอยู่ในช่องที่อยู่ ไม่ตัดใครทิ้ง)
-    return tab === 'candidates' && listView === 'interested' ? sortByBoxEntered(out, 'desc') : out;
-  }, [bucket, baseFiltered, applicantFilterState, applicantFacts, tab, listView, enteredSort]);
+    return tab === 'candidates' && !multiView && listView === 'interested' ? sortByBoxEntered(out, 'desc') : out;
+  }, [bucket, baseFiltered, applicantFilterState, applicantFacts, tab, listView, multiView, enteredSort]);
   const applicantFacets = useMemo(
     () => (bucket ? [] : buildApplicantFacets(baseFiltered, applicantFilterState, applicantFacts)),
     [bucket, baseFiltered, applicantFilterState, applicantFacts],
@@ -945,10 +961,11 @@ const RmWorkspace: React.FC<{
     }
   };
 
-  const setListView = (next: RmListView | NoCallView) => {
+  const setListView = (next: RmListView | NoCallView) => setListViews([next]);
+  const setListViews = (next: Array<RmListView | NoCallView>) => {
     const params = new URLSearchParams(searchParams);
-    if (next === RM_LIST_VIEW_DEFAULT) params.delete('list');
-    else params.set('list', next);
+    if (next.length === 1 && next[0] === RM_LIST_VIEW_DEFAULT) params.delete('list');
+    else params.set('list', next.join(','));
     setSearchParams(params);
     setSelectedIds([]);
     setPage(1);
@@ -1000,7 +1017,7 @@ const RmWorkspace: React.FC<{
   const partialPageSure = useMemo(() => {
     if (!partial) return true;
     if (partialCutoff === null) return false;
-    if (tab !== 'candidates' || listView === 'interested' || enteredSort) return false;
+    if (tab !== 'candidates' || listViews.includes('interested') || enteredSort) return false;
     const need = currentPage * pageSize;
     let sure = 0;
     for (const r of shown) {
@@ -1009,7 +1026,7 @@ const RmWorkspace: React.FC<{
       if (sure >= need) return true;
     }
     return partialCutoff === Number.NEGATIVE_INFINITY;
-  }, [partial, partialCutoff, tab, listView, enteredSort, currentPage, pageSize, shown]);
+  }, [partial, partialCutoff, tab, listViews, enteredSort, currentPage, pageSize, shown]);
   const pageRows = useMemo(
     () => shown.slice((currentPage - 1) * pageSize, currentPage * pageSize),
     [shown, currentPage, pageSize],
@@ -1443,6 +1460,9 @@ const RmWorkspace: React.FC<{
             ariaLabel="มุมมองผู้สมัคร"
             value={listView}
             onChange={setListView}
+            values={listViews}
+            onChangeMany={setListViews}
+            allId={'all' as RmListView | NoCallView}
             chips={RM_LIST_VIEWS_SHOWN.flatMap((v) => {
               // โหลดล้ม = ยังไม่รู้เลข (null = "—") ไม่ใช่ 0 (QA 5 ต.ค. 2569)
               const countOf = (k: string) => (countsLoading ? null : loadError ? ('unknown' as const) : (listViewCounts[k] ?? 0));
@@ -1656,7 +1676,9 @@ const RmWorkspace: React.FC<{
             /* กล่องที่ส่ง AI ไม่ได้ = ปุ่มรวมกดไม่ได้ พร้อมเหตุ (26 พ.ย. 2569) */
             sendAiBlockedReason={
               tab === 'candidates' && !bucket
-                ? isNoCallView(scrapMode ? scrapView : listView)
+                ? !scrapMode && multiView
+                  ? null
+                  : isNoCallView(scrapMode ? scrapView : listView)
                   ? 'กดไม่โทรไว้ — ยกเลิกไม่โทรก่อนถึงส่ง AI ได้'
                   : ((RM_AI_SEND_BLOCKED as Partial<Record<string, string>>)[scrapMode ? scrapView : listView] ?? null)
                 : null
