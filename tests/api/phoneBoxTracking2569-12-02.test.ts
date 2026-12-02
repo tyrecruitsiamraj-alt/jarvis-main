@@ -42,7 +42,8 @@ describe('คำบนจอตามสเปก', () => {
     const ui = read('src/components/jobs/PhoneBoxStatusLine.tsx');
     expect(ui).toContain('{it.post_url ? (');
     expect(ui).toContain('เปิดโพสต์ Facebook');
-    expect(ui).toContain("WITH_REASON = new Set(['failed'");
+    // เหตุผลเฉพาะแถวล้มเหลว (เจ้าของ "ทำไมเอาเหตุผลมาไว้ในนี้ มันก็เละ")
+    expect(ui).toContain("WITH_REASON = new Set(['failed', 'send_failed']);");
   });
 });
 

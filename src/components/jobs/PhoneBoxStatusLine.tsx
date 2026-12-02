@@ -6,6 +6,7 @@
 import React from 'react';
 import { ExternalLink } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { fetchPhoneBoxStatus } from '@/lib/jobPostingRequestsApi';
 import { phoneBoxStatusText, type PhoneBoxTrackedPost } from '@/lib/phoneBoxPosts';
 import { DASH, TONE } from '@/lib/designTokens';
@@ -13,8 +14,11 @@ import { cn } from '@/lib/utils';
 
 const REFRESH_MS = 60_000;
 const TIME = new Intl.DateTimeFormat('th-TH', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Bangkok' });
-/** สถานะที่ขึ้นเหตุผลต่อท้าย */
-const WITH_REASON = new Set(['failed', 'send_failed', 'cancelled', 'uncertain', 'pending_approval']);
+/**
+ * ขึ้นเหตุผลเฉพาะแถวที่ล้มเหลว (สเปกข้อ 4) — เจ้าของ 2 ธ.ค. 2569 "ทำไมเอาเหตุผลมาไว้ในนี้ มันก็เละ"
+ * (รอบแรกขึ้นเหตุผลทุกสถานะ "ต้องตรวจผลบน Facebook" 17 แถวซ้ำประโยคเดียวกัน)
+ */
+const WITH_REASON = new Set(['failed', 'send_failed']);
 
 export default function PhoneBoxStatusLine({ orderId }: { orderId: string }) {
   const [items, setItems] = React.useState<PhoneBoxTrackedPost[] | null>(null);
@@ -72,27 +76,40 @@ export default function PhoneBoxStatusLine({ orderId }: { orderId: string }) {
             ))}
             {lastChecked ? <span className={DASH.muted}> · อ่านล่าสุด {lastChecked}</span> : null}
           </p>
-          <ul className="max-h-72 space-y-1 overflow-y-auto text-xs">
-            {items.map((it, i) => {
-              const v = phoneBoxStatusText(it);
-              return (
-                <li key={it.post_id ?? it.request_id ?? i} className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5" data-testid="phone-box-post">
-                  <span className="text-foreground">{it.group_name ?? it.post_id ?? '—'}</span>
-                  <span className={DASH.muted}>·</span>
-                  <span className={cn('font-medium', TONE[v.tone].value)}>{v.text}</span>
-                  {it.reason && WITH_REASON.has(it.status ?? '') ? <span className={DASH.muted}>· {it.reason}</span> : null}
-                  {it.post_url ? (
-                    <Button asChild size="xs" variant="link" className="h-auto p-0 text-xs">
-                      <a href={it.post_url} target="_blank" rel="noopener noreferrer">
-                        <ExternalLink aria-hidden />
-                        เปิดโพสต์ Facebook
-                      </a>
-                    </Button>
-                  ) : null}
-                </li>
-              );
-            })}
-          </ul>
+          <div className="max-h-72 overflow-y-auto rounded-lg border">
+            <Table>
+              <TableHeader className="sticky top-0 z-10 bg-card">
+                <TableRow>
+                  <TableHead className="text-xs">กลุ่ม</TableHead>
+                  <TableHead className="text-xs">สถานะ</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {items.map((it, i) => {
+                  const v = phoneBoxStatusText(it);
+                  return (
+                    <TableRow key={it.post_id ?? it.request_id ?? i} data-testid="phone-box-post">
+                      <TableCell className="py-1.5 text-xs text-foreground">{it.group_name ?? it.post_id ?? '—'}</TableCell>
+                      <TableCell className="py-1.5 text-xs">
+                        <div className="flex flex-wrap items-center gap-x-2">
+                          <span className={cn('whitespace-nowrap font-medium', TONE[v.tone].value)}>{v.text}</span>
+                          {it.post_url ? (
+                            <Button asChild size="xs" variant="link" className="h-auto p-0 text-xs">
+                              <a href={it.post_url} target="_blank" rel="noopener noreferrer">
+                                <ExternalLink aria-hidden />
+                                เปิดโพสต์ Facebook
+                              </a>
+                            </Button>
+                          ) : null}
+                        </div>
+                        {it.reason && WITH_REASON.has(it.status ?? '') ? <p className={cn('mt-0.5', DASH.muted)}>{it.reason}</p> : null}
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
+              </TableBody>
+            </Table>
+          </div>
         </>
       )}
     </div>
