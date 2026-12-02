@@ -103,13 +103,29 @@ const ErpBoardPage: React.FC = () => {
   }, [rev]);
 
   const selectionKey = selection ? (selection.kind === 'day' ? `day:${selection.itemId}` : `month:${selection.key}`) : '';
+  /**
+   * พิมพ์ค้น ≥ 2 ตัว = ค้นทุกวัน ไม่ติดวันที่เลือก (เจ้าของ 2 ธ.ค. 2569 "ทำให้ค้นหาได้หน่อย ตอนนี้มันติดวัน")
+   * โหลดการ์ดทุกเดือนครั้งเดียวตอนเริ่มค้น แล้วกรองชื่อ/เบอร์บนหน้า (ไม่โหลดใหม่ทุกตัวอักษร) · ลบคำค้น = กลับวันที่เลือก
+   */
+  const searchAll = filters.q.trim().length >= 2;
+  const allRange = useMemo(() => {
+    if (months.length === 0) return null;
+    const froms = months.map((m) => m.from).sort();
+    const tos = months.map((m) => m.to).sort();
+    return { from: froms[0], to: tos[tos.length - 1] };
+  }, [months]);
   useEffect(() => {
     if (!overview || !selection) return;
     let cancelled = false;
     setCards(null);
     setShown({});
     const m = selection.kind === 'month' ? months.find((x) => x.key === selection.key) : null;
-    const qs = selection.kind === 'day' ? `item=${selection.itemId}` : `from=${m?.from ?? `${selection.key}-01`}&to=${m?.to ?? `${selection.key}-31`}`;
+    const qs =
+      searchAll && allRange
+        ? `from=${allRange.from}&to=${allRange.to}`
+        : selection.kind === 'day'
+          ? `item=${selection.itemId}`
+          : `from=${m?.from ?? `${selection.key}-01`}&to=${m?.to ?? `${selection.key}-31`}`;
     apiFetch(`/api/matching/board?${qs}`)
       .then(async (r) => {
         if (!r.ok) throw new Error('โหลดรายชื่อไม่สำเร็จ');
@@ -120,8 +136,8 @@ const ErpBoardPage: React.FC = () => {
     return () => {
       cancelled = true;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- โหลดใหม่เมื่อเปลี่ยนวัน/เดือนเท่านั้น
-  }, [overview, selectionKey, rev]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- โหลดใหม่เมื่อเปลี่ยนวัน/เดือน หรือเข้า/ออกโหมดค้นทุกวันเท่านั้น
+  }, [overview, selectionKey, rev, searchAll]);
 
   const pick = (next: Selection) => {
     // เดือนที่กางอยู่เพราะเลือกไว้ ต้องกางค้าง — เดิมเลือกเดือนอื่นแล้วเดือนบนหุบ ปุ่มที่กดเด้งขึ้น 234px
@@ -282,7 +298,7 @@ const ErpBoardPage: React.FC = () => {
           {/* ตัวกรอง — วัน (จอเล็กเลือกจากรายการ จอใหญ่กดแถบซ้าย) · แท็ก · ผู้ดูแล · ขั้นตอน · ผูกใบขอ */}
           <div className="flex flex-wrap items-center gap-2" data-testid="erp-board-filters">
             <Badge className="hidden h-9 rounded-lg px-3 text-sm lg:inline-flex" data-testid="erp-board-selected">
-              {selectedLabel || '—'}
+              {searchAll ? 'ค้นทุกวัน' : selectedLabel || '—'}
             </Badge>
             <div className="w-full sm:w-56 lg:hidden">
               <FieldSelect

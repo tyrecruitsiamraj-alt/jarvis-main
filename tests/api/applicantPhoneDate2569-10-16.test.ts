@@ -10,7 +10,7 @@ const src = readFileSync('src/components/recruit-rm/RmTable.tsx', 'utf8');
 describe('ตารางผู้สมัคร: เบอร์โทร + วันที่สมัคร', () => {
   it('มีหัวคอลัมน์เบอร์โทรต่อจากนามสกุล · หัว "วันที่สมัคร"', () => {
     expect(src).toMatch(/>นามสกุล<\/th>\s*<th className="px-1\.5 py-2 font-medium">เบอร์โทร<\/th>/);
-    expect(src).toContain('>วันที่สมัคร</th>');
+    expect(src).toContain('>วันที่กรอก</th>') // เจ้าของ 2 ธ.ค. 2569 เปลี่ยนจาก วันที่สมัคร;
   });
 
   it('จำนวนคอลัมน์ของแถวว่างตามหัวตาราง (11 ช่องในโฉมนี้)', () => {

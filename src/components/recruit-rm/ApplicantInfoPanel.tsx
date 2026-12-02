@@ -428,7 +428,7 @@ const ApplicantInfoPanel: React.FC<{
       </Field>
       <Field label="ที่มา">{a.origin ? APPLICATION_ORIGIN_LABEL[a.origin] : EM_DASH}</Field>
       {/* วันและเวลาที่ใบเข้ามา (เจ้าของ 22 พ.ย. 2569 "สมัครก็ไม่ได้บอกเวลามา") — ค่าเดียวกับคอลัมน์ วันที่สมัคร ของตาราง แต่บอกเวลาด้วย */}
-      <Field label="วันที่สมัคร">
+      <Field label="วันที่กรอก">
         <span className="tabular-nums" data-testid="applicant-applied-at">
           {a.created_at ? formatDateTimeTh(a.created_at) : EM_DASH}
         </span>

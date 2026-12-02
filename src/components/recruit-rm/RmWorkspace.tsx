@@ -736,7 +736,8 @@ const RmWorkspace: React.FC<{
     : [
     {
       key: 'applied',
-      label: 'วันที่สมัคร',
+      // เจ้าของ 2 ธ.ค. 2569 "วันที่สมัคร … เปลี่ยนเป็นวันที่กรอก"
+      label: 'วันที่กรอก',
       selected: dateRange ? 1 : 0,
       content: <DateRangeCalendarPicker triggerVariant="filter" value={dateRange} onChange={changeDateRange} />,
     },
