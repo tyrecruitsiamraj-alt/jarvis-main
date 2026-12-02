@@ -352,6 +352,15 @@ const UNCLAIMED_FROM_NAME_SQL = `case when a.unclaimed_from_name like '%@%' then
        from ${tableInAppSchema('users')} uu where lower(uu.email) = lower(btrim(a.unclaimed_from_name)) limit 1),
     nullif(split_part(btrim(a.unclaimed_from_name), '@', 1), '')) else a.unclaimed_from_name end as unclaimed_from_name`;
 
+/**
+ * คนที่กด "ส่ง AI" = ชื่อเล่น (เจ้าของ 2 ธ.ค. 2569 Choice "ไม่กัน แต่บอกว่า AI ส่งโดยใคร") — ค่าที่จดเป็นอีเมลของคนกด
+ * กติกาเดียวกับ `UNCLAIMED_FROM_NAME_SQL` · ระบบส่งเอง = null (หน้าเว็บขึ้น "ระบบ")
+ */
+const CALL_CHOICE_BY_SQL = `case when a.call_choice_by_name like '%@%' then coalesce(
+    (select coalesce(nullif(btrim(cu.nickname), ''), nullif(btrim(cu.full_name), ''))
+       from ${tableInAppSchema('users')} cu where lower(cu.email) = lower(btrim(a.call_choice_by_name)) limit 1),
+    nullif(split_part(btrim(a.call_choice_by_name), '@', 1), '')) else a.call_choice_by_name end as call_choice_by_name`;
+
 const LIST_COLUMNS = `
   id, full_name, title_prefix, first_name, last_name, phone, age, gender,
   province, district, subdistrict, postal_code,
@@ -364,7 +373,7 @@ const LIST_COLUMNS = `
   is_lead, lead_by, lead_by_name, lead_at,
   selection_status, prep_checklist,
   dialed_first_at, dialed_last_at, dial_count,
-  unclaimed_at, ${UNCLAIMED_FROM_NAME_SQL}, call_choice, call_choice_at, call_choice_by_name,
+  unclaimed_at, ${UNCLAIMED_FROM_NAME_SQL}, call_choice, call_choice_at, ${CALL_CHOICE_BY_SQL},
   ${POSTING_OWNER_SQL},
   ${IMPORTER_SQL},
   ${STANDALONE_KIND_SQL},

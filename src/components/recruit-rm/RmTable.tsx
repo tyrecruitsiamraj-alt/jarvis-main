@@ -30,6 +30,7 @@ import {
   DOCS_DISABLED_REASON,
   IRECRUIT_ADD_PENDING_REASON,
   aiSendBlockedReasonOf,
+  aiSenderText,
   applicationAddressLabel,
   applicationJobLabel,
   applicationUnitLabel,
@@ -187,6 +188,11 @@ function AiAnswerCell({ r, scrap }: { r: PublicApplication; scrap?: ScrapWorkRow
       {late ? (
         <span className={cn('whitespace-nowrap text-xs tabular-nums', TONE.danger.value)} data-testid="irecruit-pull-status">
           {lateText(late)}
+        </span>
+      ) : null}
+      {aiSenderText(r) ? (
+        <span className={cn('whitespace-nowrap text-xs', DASH.cellMuted)} data-testid="ai-sent-by">
+          {aiSenderText(r)}
         </span>
       ) : null}
     </span>

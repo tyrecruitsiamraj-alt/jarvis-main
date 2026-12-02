@@ -876,3 +876,14 @@ export function contactEquation(c: Record<ContactChip, number>): string {
   const n = (x: number) => x.toLocaleString('th-TH');
   return `ทั้งหมด ${n(c.all)} = ยังไม่โทร ${n(c.uncalled)} + โทรแล้ว ${n(c.called)} · โทรแล้ว ${n(c.called)} = ติดต่อได้ ${n(c.ok)} + ติดต่อไม่ได้ ${n(c.fail)}`;
 }
+
+/**
+ * "ส่ง AI โดย …" (เจ้าของ 2 ธ.ค. 2569 Choice "ไม่กัน แต่บอกว่า AI ส่งโดยใคร") — คนกดปุ่มส่ง AI = ชื่อเล่น (server แปลงจากอีเมล)
+ * เคยส่ง AI แต่ไม่มีคนกด (ส่งเองตอนกรอก/ตัวส่งอัตโนมัติ) = "ระบบ" · ยังไม่เคยส่ง AI = ไม่ขึ้นบรรทัดนี้
+ */
+export function aiSenderText(r: Pick<PublicApplication, 'call_choice' | 'call_choice_by_name' | 'last_call_sent_at'>): string | null {
+  const byStaff = r.call_choice === 'ai' && r.call_choice_by_name ? r.call_choice_by_name : null;
+  if (byStaff) return `ส่ง AI โดย ${byStaff}`;
+  if (r.call_choice === 'ai' || r.last_call_sent_at) return 'ส่ง AI โดย ระบบ';
+  return null;
+}
