@@ -7,6 +7,11 @@ import { describe, expect, it } from 'vitest';
 import { primaryJobRoleLabel } from '../../api/_lib/siamrajJobMapping';
 
 describe('primaryJobRoleLabel', () => {
+  it('ERP ลักษณะงาน "ไม่ระบุ" = ใช้ตำแหน่งแทน ไม่ขึ้น "รับสมัครไม่ระบุ" (LAO6911039 · 2 ธ.ค. 2569)', () => {
+    expect(primaryJobRoleLabel('ไม่ระบุ', 'พนักงาน', 'ไม่ระบุ')).toBe('พนักงาน');
+    expect(primaryJobRoleLabel('ไม่ระบุ', 'หัวหน้าไซด์', null)).toBe('หัวหน้าไซด์');
+    expect(primaryJobRoleLabel(null, null, 'ไม่ระบุ')).toBeUndefined();
+  });
   it('ตำแหน่งที่ไม่ใช่พนักงานนำหน้าประเภทงาน (คำตาม ERP)', () => {
     expect(primaryJobRoleLabel('คนสวน', 'หัวหน้าไซด์', '014')).toBe('หัวหน้าไซด์ คนสวน');
     expect(primaryJobRoleLabel('ประชาสัมพันธ์', 'แรงงานสำรอง', null)).toBe('แรงงานสำรอง ประชาสัมพันธ์');

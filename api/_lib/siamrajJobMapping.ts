@@ -56,14 +56,16 @@ export function primaryJobRoleLabel(
   staffTitleName: string | null | undefined,
   code1: string | null | undefined,
 ): string | undefined {
+  // "ไม่ระบุ" ใน ERP = ไม่มีชื่อ (เจ้าของ 30 พ.ย. 2569 "ก็ต้องระบุตำแหน่งด้วยสิ่ รับสมัครอะไรใครจะรู้" — ประกาศเคยขึ้น "รับสมัครไม่ระบุ")
   const named = (v: string | null | undefined) => {
     const s = v?.trim() || '';
-    return s && !/^\d+$/.test(s) ? s : '';
+    return s && !/^\d+$/.test(s) && s !== 'ไม่ระบุ' ? s : '';
   };
   const job = named(jobName1) || named(code1);
   const raw = named(staffTitleName);
   const title = raw && !PLAIN_STAFF_TITLES.has(raw) ? raw : '';
   if (job && title && !job.includes(title)) return `${title} ${job}`;
   // ไม่รู้ประเภทงาน = ใช้ตำแหน่ง (รวม "พนักงาน") แบบเดิม · ไม่มีชื่อเลย = รหัสเดิม
-  return job || raw || code1?.trim() || undefined;
+  const code = code1?.trim() || '';
+  return job || raw || (code && code !== 'ไม่ระบุ' ? code : undefined);
 }
