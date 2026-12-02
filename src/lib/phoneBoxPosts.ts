@@ -30,29 +30,93 @@ export function phoneBoxPostsOf(snapshot: Snapshot | null | undefined, groups: r
 }
 
 /**
- * คำบนจอของสถานะคำขอที่ phone-box — กติกาเจ้าของ 17 พ.ย. 2569: uncertain = "อนุมัติ" (โพสต์แล้วรอแอดมินกลุ่ม)
- * published true = ขึ้นกลุ่มแล้ว · ไม่รู้จัก = คำเดิมของ phone-box (ไม่เดา)
+ * ═══ โพสต์หนึ่งกลุ่มที่ส่งผ่าน phone-box — เก็บไว้กับใบสั่ง (`job_snapshot.phone_box_posts`) ═══
+ * ตัวเฝ้า `api/_lib/phoneBoxTracking.ts` อัปเดต status/reason/post_url/checked_at (เจ้าของ 2 ธ.ค. 2569)
+ * `send_failed` = ฝั่งเราส่งไม่ถึง phone-box (ไม่ใช่สถานะของ phone-box)
  */
-export function phoneBoxStatusText(v: { status: string; published: boolean | null }): { text: string; tone: 'success' | 'warn' | 'danger' | 'neutral' } {
-  if (v.published === true) return { text: 'ขึ้นกลุ่มแล้ว', tone: 'success' };
-  switch (v.status) {
+export type PhoneBoxTrackedPost = {
+  post_id?: string | null;
+  request_id?: string | null;
+  group_name?: string | null;
+  status_url?: string | null;
+  status?: string | null;
+  reason?: string | null;
+  post_url?: string | null;
+  /** เวลาที่อ่านสถานะล่าสุด (ISO) */
+  checked_at?: string | null;
+  /** อ่านรอบล่าสุดไม่ได้เพราะอะไร · null = อ่านได้ */
+  check_error?: string | null;
+};
+
+/** รอคิว/กำลังเตรียม/กำลังส่ง — อ่านทุก 60 วิ */
+export const PHONE_BOX_ACTIVE_STATUSES: ReadonlySet<string> = new Set(['awaiting_executor', 'preparing', 'submitting']);
+/** ผลอาจมาทีหลัง — อ่านซ้ำเป็นระยะ ห้ามสร้างโพสต์ใหม่จากสถานะนี้ */
+export const PHONE_BOX_RECHECK_STATUSES: ReadonlySet<string> = new Set(['pending_approval', 'uncertain']);
+
+export type PhoneBoxStatusTone = 'success' | 'warn' | 'danger' | 'neutral';
+
+/**
+ * คำบนจอของสถานะที่ phone-box (สเปกเจ้าของ 2 ธ.ค. 2569 — แทนชุด 17 พ.ย.)
+ * submitted ไม่มีลิงก์ = "โพสต์สำเร็จ · ยังไม่มีลิงก์" · ไม่รู้จัก = คำเดิมของ phone-box (ไม่เดา)
+ */
+export function phoneBoxStatusText(v: { status?: string | null; post_url?: string | null; published?: boolean | null }): { text: string; tone: PhoneBoxStatusTone } {
+  switch (v.status ?? '') {
     case 'awaiting_executor':
-      return { text: 'รอมือถือโพสต์', tone: 'warn' };
-    case 'queued':
-    case 'running':
-    case 'in_progress':
-      return { text: 'มือถือกำลังโพสต์', tone: 'warn' };
-    case 'uncertain':
+      return { text: 'รอคิว', tone: 'warn' };
+    case 'preparing':
+      return { text: 'กำลังเตรียมโพสต์', tone: 'warn' };
+    case 'submitting':
+      return { text: 'กำลังส่ง', tone: 'warn' };
+    case 'submitted':
+      return v.post_url ? { text: 'โพสต์สำเร็จ', tone: 'success' } : { text: 'โพสต์สำเร็จ · ยังไม่มีลิงก์', tone: 'success' };
+    case 'pending_approval':
       return { text: 'รอแอดมินกลุ่มอนุมัติ', tone: 'warn' };
+    case 'uncertain':
+      return { text: 'ต้องตรวจผลบน Facebook', tone: 'warn' };
     case 'failed':
-      return { text: 'ไม่สำเร็จ', tone: 'danger' };
+      return { text: 'ล้มเหลว', tone: 'danger' };
     case 'cancelled':
       return { text: 'ยกเลิกแล้ว', tone: 'neutral' };
+    case 'send_failed':
+      return { text: 'ส่งไม่ถึง phone-box', tone: 'danger' };
     case 'error':
       return { text: 'อ่านสถานะไม่ได้', tone: 'danger' };
+    case '':
+      return { text: 'ยังไม่ได้อ่านสถานะ', tone: 'neutral' };
     default:
-      return { text: v.status, tone: 'neutral' };
+      return { text: String(v.status), tone: 'neutral' };
   }
+}
+
+const str = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v.trim() : null);
+
+/** ช่องจากคำตอบ phone-box (POST/GET ตัวเดียวกัน) → ช่องที่เก็บ · ไม่มีค่า = ไม่ส่งคีย์นั้น (ไม่ทับของเดิมด้วย null) */
+export function parsePhoneBoxPost(json: unknown): Partial<PhoneBoxTrackedPost> {
+  const b = (json && typeof json === 'object' ? json : {}) as Record<string, unknown>;
+  const out: Partial<PhoneBoxTrackedPost> = {};
+  const id = str(b.id);
+  if (id) out.post_id = id;
+  const rid = str(b.request_id);
+  if (rid) out.request_id = rid;
+  const url = str(b.status_url);
+  if (url) out.status_url = url;
+  const st = str(b.status);
+  if (st) out.status = st;
+  const g = str(b.group_name);
+  if (g) out.group_name = g;
+  // reason / post_url เป็น null ได้จริง (ล้มแล้วกลับมาสำเร็จ) — เก็บตามที่ API บอกเมื่อมีสถานะมาด้วย
+  if (st) {
+    out.reason = str(b.reason);
+    out.post_url = str(b.post_url);
+  }
+  return out;
+}
+
+/** สถานะ phone-box → กองของตาราง Autopost (So Scraping) — ใช้นับยอดต่อใบให้ตรงผลจริง */
+export function soStatusOfPhoneBox(status: string | null | undefined): 'posted' | 'failed' | 'waiting' {
+  if (status === 'submitted') return 'posted';
+  if (status === 'failed' || status === 'cancelled' || status === 'send_failed') return 'failed';
+  return 'waiting';
 }
 
 /* ═══ กลุ่มของบัญชีมือถือ (เจ้าของ 25 พ.ย. 2569 · Choice "เลือกได้เฉพาะกลุ่มของบัญชี") ═══

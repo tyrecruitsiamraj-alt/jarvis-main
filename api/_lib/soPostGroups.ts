@@ -5,7 +5,8 @@
 import { loadSoKey } from './soScrapingOptions.js';
 import { dbQuery } from './postgres.js';
 import { tableInAppSchema } from './schema.js';
-import { parseSoPostGroups, SO_POST_GROUPS_PAGE_SIZE, type SoPostGroupRow, type SoPostGroupStatus, type SoPostGroups } from '../../src/lib/soPostGroups.js';
+import { parseSoPostGroups, SO_POST_GROUPS_PAGE_SIZE, type PhoneBoxOrderRef, type SoPostGroupRow, type SoPostGroupStatus, type SoPostGroups } from '../../src/lib/soPostGroups.js';
+import type { PhoneBoxTrackedPost } from '../../src/lib/phoneBoxPosts.js';
 
 export const SO_POST_GROUPS_PATH = '/api/integrations/jarvis/post-groups';
 const TIMEOUT_MS = 15_000;
@@ -95,15 +96,18 @@ export async function fetchAllSoPostGroupRows(
  * ใช้ทั้งรายการโพสต์ (`so-post-groups`) และยอดต่อใบบนการ์ด (`so-post-summary`) — 2 ธ.ค. 2569 เจ้าของ "งานนี้ไม่สำเร็จเยอะจังอะ":
  * การ์ด OPL6905114 ขึ้นไม่สำเร็จ 246 เพราะยอดต่อใบไม่ได้นับแถว phone-box เป็นเผยแพร่แล้ว (รายการนับ ⇒ สองจอไม่ตรงกัน)
  */
-export async function loadPhoneBoxOrders(from: string, to: string): Promise<Array<{ requestNo: string; account: string }>> {
+export async function loadPhoneBoxOrders(from: string, to: string): Promise<PhoneBoxOrderRef[]> {
   try {
-    const { rows } = await dbQuery<{ request_no: string | null; account: string | null }>(
-      `select request_no, job_snapshot->>'account_name' as account from ${tableInAppSchema('job_posting_requests')}
+    const { rows } = await dbQuery<{ request_no: string | null; account: string | null; posts: PhoneBoxTrackedPost[] | null }>(
+      `select request_no, job_snapshot->>'account_name' as account, job_snapshot->'phone_box_posts' as posts
+         from ${tableInAppSchema('job_posting_requests')}
         where job_snapshot->>'sent_via' = 'phone-box'
           and (created_at at time zone 'Asia/Bangkok')::date between $1::date and $2::date`,
       [from, to],
     );
-    return rows.filter((r) => r.request_no && r.account).map((r) => ({ requestNo: r.request_no as string, account: r.account as string }));
+    return rows
+      .filter((r) => r.request_no && r.account)
+      .map((r) => ({ requestNo: r.request_no as string, account: r.account as string, posts: Array.isArray(r.posts) ? r.posts : [] }));
   } catch {
     return [];
   }

@@ -26,7 +26,10 @@ async function handler(req: AuthedReq, res: ApiRes) {
     ]);
     // ใบที่ส่งผ่าน phone-box = เผยแพร่แล้ว (ตัวเดียวกับรายการโพสต์ · 2 ธ.ค. 2569 เดิมนับเป็นไม่สำเร็จ การ์ดกับรายการไม่ตรงกัน)
     const postedLabel = all.statuses.find((x) => x.key === 'posted')?.label ?? 'เผยแพร่แล้ว';
-    const marked = markPhoneBoxRows(all.rows, phoneBox, postedLabel);
+    const marked = markPhoneBoxRows(all.rows, phoneBox, postedLabel, {
+      failed: all.statuses.find((x) => x.key === 'failed')?.label,
+      waiting: all.statuses.find((x) => x.key === 'waiting')?.label,
+    });
     const rows = scoped === null ? marked : marked.filter((r) => r.requestNo && scoped.has(r.requestNo));
     res.setHeader?.('Cache-Control', 'no-store');
     return res.status(200).json(summarizeSoPostGroups({ ...all, rows }));

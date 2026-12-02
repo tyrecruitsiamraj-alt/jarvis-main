@@ -6,6 +6,8 @@
  * ตรรกะล้วน (แปลงคำตอบ) ใช้ทั้งฝั่ง server และหน้าจอ
  */
 
+import { phoneBoxStatusText, soStatusOfPhoneBox, type PhoneBoxTrackedPost } from './phoneBoxPosts';
+
 export type SoPostGroupStatus = { key: string; label: string };
 
 export type SoPostGroupRow = {
@@ -163,18 +165,43 @@ export function soPostJobCounts(rows: readonly SoPostGroupRow[]): { jobs: number
  * ⇒ แถวของบัญชี/ใบขอเดียวกันที่ So Scraping ไม่ได้ลอง = เผยแพร่แล้ว (กติกาเจ้าของ 202 = โพสต์แล้ว) + เหตุ "ส่งผ่าน phone-box"
  */
 export const SO_POST_VIA_PHONE_BOX = 'ส่งผ่าน phone-box';
+
+/** ใบสั่งที่ส่งผ่าน phone-box + ผลรายกลุ่มที่ตัวเฝ้าเก็บไว้ (`job_snapshot.phone_box_posts` · 2 ธ.ค. 2569) */
+export type PhoneBoxOrderRef = { requestNo: string; account: string; posts?: readonly PhoneBoxTrackedPost[] };
+
+const groupKey = (s: string | null | undefined) => (s ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
+
+/**
+ * แถวของใบที่ส่งผ่าน phone-box (So Scraping ไม่ได้ลองเอง) → สถานะจริงจาก phone-box ต่อกลุ่ม (จับด้วยชื่อกลุ่ม)
+ * โพสต์สำเร็จ = เผยแพร่แล้ว (+ ลิงก์) · ล้มเหลว/ยกเลิก/ส่งไม่ถึง = ไม่สำเร็จ (+ เหตุ) · ที่เหลือ = รอ
+ * ยังไม่มีผลของกลุ่มนั้น = กติกาเดิม 17 พ.ย. (ส่งถึง phone-box = เผยแพร่แล้ว)
+ */
 export function markPhoneBoxRows(
   rows: readonly SoPostGroupRow[],
-  orders: ReadonlyArray<{ requestNo: string; account: string }>,
+  orders: ReadonlyArray<PhoneBoxOrderRef>,
   postedLabel: string,
+  labels: Partial<Record<'failed' | 'waiting', string>> = {},
 ): SoPostGroupRow[] {
   if (orders.length === 0) return [...rows];
-  const keys = new Set(orders.map((o) => `${o.requestNo}|${o.account.trim().toLowerCase()}`));
-  return rows.map((r) =>
-    r.requestNo && r.account && keys.has(`${r.requestNo}|${r.account.trim().toLowerCase()}`) && (r.status.startsWith('not_tried') || r.status === 'waiting')
-      ? { ...r, status: 'posted', statusLabel: postedLabel, error: SO_POST_VIA_PHONE_BOX, reasonGroup: null }
-      : r,
-  );
+  const byOrder = new Map<string, Map<string, PhoneBoxTrackedPost>>();
+  for (const o of orders) {
+    const k = `${o.requestNo}|${o.account.trim().toLowerCase()}`;
+    const m = byOrder.get(k) ?? new Map<string, PhoneBoxTrackedPost>();
+    for (const p of o.posts ?? []) if (p.group_name) m.set(groupKey(p.group_name), p);
+    byOrder.set(k, m);
+  }
+  return rows.map((r) => {
+    if (!r.requestNo || !r.account || !(r.status.startsWith('not_tried') || r.status === 'waiting')) return r;
+    const posts = byOrder.get(`${r.requestNo}|${r.account.trim().toLowerCase()}`);
+    if (!posts) return r;
+    const p = posts.get(groupKey(r.groupName));
+    if (!p || !p.status) return { ...r, status: 'posted', statusLabel: postedLabel, error: SO_POST_VIA_PHONE_BOX, reasonGroup: null };
+    const st = soStatusOfPhoneBox(p.status);
+    const text = phoneBoxStatusText(p).text;
+    if (st === 'posted') return { ...r, status: 'posted', statusLabel: postedLabel, postLink: p.post_url ?? r.postLink, error: `${SO_POST_VIA_PHONE_BOX} · ${text}`, reasonGroup: null };
+    if (st === 'failed') return { ...r, status: 'failed', statusLabel: labels.failed ?? 'ไม่สำเร็จ', error: `${SO_POST_VIA_PHONE_BOX} · ${text}${p.reason ? ` · ${p.reason}` : ''}`, reasonGroup: null };
+    return { ...r, status: 'waiting', statusLabel: labels.waiting ?? 'รอ', error: `${SO_POST_VIA_PHONE_BOX} · ${text}`, reasonGroup: null };
+  });
 }
 
 const countErrors = (list: readonly SoPostGroupRow[]) => {

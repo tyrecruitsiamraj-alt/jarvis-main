@@ -2,6 +2,7 @@ import { apiFetch } from '@/lib/apiFetch';
 import { TONE, type ToneKey } from '@/lib/designTokens';
 import type { JobRequest } from '@/types';
 import { SO_STATUS_LABEL, type SoGroup, type SoOptions, type SoStartView } from '@/lib/soScraping';
+import type { PhoneBoxTrackedPost } from '@/lib/phoneBoxPosts';
 
 /**
  * คำขอ "โพสหางานใหม่" — สร้าง ID ให้ทีมอื่นรับไปทำคอนเทนต์/โพสหาคนต่อ
@@ -262,11 +263,12 @@ export async function startJobPostingRequestWithItem(id: string): Promise<{ star
   return { start: d.so_start ?? { state: 'skipped' }, item: d.item ?? null };
 }
 
-/** สถานะที่ phone-box ของใบที่ส่งผ่านมือถือ (18 พ.ย. 2569) — อ่านอย่างเดียว */
-export async function fetchPhoneBoxStatus(
-  orderId: string,
-): Promise<Array<{ postId: string; groupName: string | null; status: string; published: boolean | null; reason: string | null }>> {
+/**
+ * ผลรายกลุ่มที่ phone-box ของใบที่ส่งผ่านมือถือ — ของที่ตัวเฝ้าเก็บไว้ (ทุก 60 วิ) + อ่านสดเฉพาะกลุ่มที่ถึงเวลา
+ * (18 พ.ย. 2569 · 2 ธ.ค. 2569 สเปกติดตามผล) — ไม่สร้างโพสต์ใหม่
+ */
+export async function fetchPhoneBoxStatus(orderId: string): Promise<PhoneBoxTrackedPost[]> {
   const r = await apiFetch(`/api/matching/job-postings?phone_box_status=${encodeURIComponent(orderId)}`);
   if (!r.ok) return readError(r, 'อ่านสถานะ phone-box ไม่ได้');
-  return ((await r.json()) as { items: Array<{ postId: string; groupName: string | null; status: string; published: boolean | null; reason: string | null }> }).items;
+  return ((await r.json()) as { items?: PhoneBoxTrackedPost[] }).items ?? [];
 }

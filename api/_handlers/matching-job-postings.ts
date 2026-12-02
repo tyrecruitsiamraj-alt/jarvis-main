@@ -77,24 +77,24 @@ async function recentGroupsOfJob(jobId: string): Promise<string[]> {
 }
 import { soGroupLinksError, soPickError, soSnapshotError } from '../../src/lib/soScraping.js';
 import { phoneBoxPostsOf } from '../../src/lib/phoneBoxPosts.js';
-import { getPhoneBoxKeyView, listPhoneBoxRoutes, phoneBoxRouteFor, readPhoneBoxPost, savedPhoneBoxKey, sendPhoneBoxPost, type PhoneBoxPostResult, type PhoneBoxPostView } from '../_lib/phoneBox.js';
+import { getPhoneBoxKeyView, listPhoneBoxRoutes, phoneBoxRouteFor, savedPhoneBoxKey, sendPhoneBoxPost, type PhoneBoxPostResult } from '../_lib/phoneBox.js';
+import { isDueForCheck, refreshTrackedPost } from '../_lib/phoneBoxTracking.js';
+import type { PhoneBoxTrackedPost } from '../../src/lib/phoneBoxPosts.js';
 
 /**
  * เลขคำขอ phone-box ของใบ — จาก job_snapshot (ใบที่ส่งหลัง 18 พ.ย. 2569 ค่ำ) · ใบแรก ๆ ที่ยังไม่เก็บ = อ่านจาก audit ตอนสร้าง
  */
-async function phoneBoxPostIdsOf(order: { id: string; job_snapshot: Record<string, unknown> | null }): Promise<Array<{ postId: string; groupName: string | null }>> {
+async function phoneBoxPostsOfOrder(order: { id: string; job_snapshot: Record<string, unknown> | null }): Promise<PhoneBoxTrackedPost[]> {
   const snap = order.job_snapshot?.phone_box_posts;
-  if (Array.isArray(snap) && snap.length > 0) {
-    return (snap as Array<{ post_id?: unknown; group_name?: unknown }>)
-      .filter((p) => typeof p.post_id === 'string')
-      .map((p) => ({ postId: p.post_id as string, groupName: typeof p.group_name === 'string' ? p.group_name : null }));
-  }
-  const { rows } = await dbQuery<{ pb: Array<{ postId?: string | null; groupName?: string | null }> | null }>(
+  if (Array.isArray(snap) && snap.length > 0) return snap as PhoneBoxTrackedPost[];
+  const { rows } = await dbQuery<{ pb: Array<{ postId?: string | null; groupName?: string | null; requestId?: string | null }> | null }>(
     `select (new_value::jsonb)->'phone_box' as pb from ${tableInAppSchema('audit_logs')}
       where action = 'job_posting_request.create' and entity_id = $1 order by created_at desc limit 1`,
     [order.id],
   );
-  return (rows[0]?.pb ?? []).filter((p) => p.postId).map((p) => ({ postId: p.postId as string, groupName: p.groupName ?? null }));
+  return (rows[0]?.pb ?? [])
+    .filter((p) => p.postId)
+    .map((p) => ({ post_id: p.postId as string, group_name: p.groupName ?? null, request_id: p.requestId ?? null }));
 }
 
 const OUT_OF_SCOPE = 'ไม่มีสิทธิ์เข้าถึงใบขอของแผนกอื่น';
@@ -149,14 +149,23 @@ async function handler(req: AuthedReq, res: ApiRes) {
         const key = await savedPhoneBoxKey();
         if (!key) return sendError(res, 400, 'phone-box', 'ยังไม่ได้ใส่กุญแจ phone-box');
         const baseUrl = (await getPhoneBoxKeyView()).base_url;
-        const posts = await phoneBoxPostIdsOf(order);
-        const items: PhoneBoxPostView[] = [];
+        // ผลที่ตัวเฝ้าเก็บไว้ (ทุก 60 วิ · `phoneBoxTracking.ts`) + อ่านสดเฉพาะกลุ่มที่ถึงเวลาแล้ว (เปิดป๊อปแล้วได้ของล่าสุด)
+        // อ่านอย่างเดียวที่ phone-box · เขียนผลกลับเฉพาะช่องติดตามของใบนี้ · ไม่สร้างโพสต์ใหม่
+        const posts = await phoneBoxPostsOfOrder(order);
+        const now = Date.now();
+        const nowIso = new Date(now).toISOString();
+        const items: PhoneBoxTrackedPost[] = [];
+        let changed = false;
         for (const p of posts) {
-          try {
-            items.push(await readPhoneBoxPost(baseUrl, key, p.postId));
-          } catch (e) {
-            items.push({ postId: p.postId, groupName: p.groupName, status: 'error', published: null, reason: e instanceof Error ? e.message : 'อ่านไม่ได้' });
+          if (!isDueForCheck(p, now)) {
+            items.push(p);
+            continue;
           }
+          items.push((await refreshTrackedPost(baseUrl, key, p, nowIso)).post);
+          changed = true;
+        }
+        if (changed && Array.isArray(order.job_snapshot?.phone_box_posts)) {
+          await mergeJobPostingSnapshot(order.id, { phone_box_posts: items });
         }
         res.setHeader?.('Cache-Control', 'no-store');
         return res.status(200).json({ items });
@@ -337,9 +346,16 @@ async function handler(req: AuthedReq, res: ApiRes) {
               await sendPhoneBoxPost(baseUrl, key, { request_id: `jarvis-${item.id}-${i + 1}`, account_id: route.accountId, group_name: p.groupName, content: p.content }),
             );
           }
-          // เก็บเลขคำขอของ phone-box ไว้กับใบ — ปุ่ม "เช็กสถานะ" อ่านกลับได้ภายหลัง
+          // เก็บ id · request_id · status_url ของทุกกลุ่มไว้กับใบ — ตัวเฝ้าอ่านสถานะต่อทุก 60 วิ (2 ธ.ค. 2569)
+          // ส่งไม่ถึง = send_failed พร้อมเหตุ (งานเก่าไล่จับคู่ด้วย request_id ได้ถ้าจริง ๆ ไปถึง)
+          const sentAt = new Date().toISOString();
           await mergeJobPostingSnapshot(item.id, {
-            phone_box_posts: results.filter((r) => r.postId).map((r) => ({ post_id: r.postId, group_name: r.groupName, request_id: r.requestId })),
+            phone_box_posts: results.map(
+              (r): PhoneBoxTrackedPost =>
+                r.ok
+                  ? { post_id: r.postId, request_id: r.requestId, group_name: r.groupName, status_url: r.statusUrl ?? null, status: r.postStatus ?? null, reason: null, post_url: null, checked_at: sentAt, check_error: null }
+                  : { post_id: null, request_id: r.requestId, group_name: r.groupName, status_url: null, status: 'send_failed', reason: r.message, post_url: null, checked_at: sentAt, check_error: null },
+            ),
           });
           const sent = results.filter((r) => r.ok).length;
           const failed = results.filter((r) => !r.ok);

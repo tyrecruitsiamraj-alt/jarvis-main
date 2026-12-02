@@ -86,7 +86,10 @@ export async function soPostGroupsHandler(req: AuthedReq, res: ApiRes) {
     const by = String(one(req.query?.by) ?? '').trim().slice(0, 100) || null;
     const all = await fetchAllSoPostGroupRows(q);
     const postedLabel = all.statuses.find((x) => x.key === 'posted')?.label ?? 'เผยแพร่แล้ว';
-    const rows = markPhoneBoxRows(all.rows, await loadPhoneBoxOrders(from, to), postedLabel);
+    const rows = markPhoneBoxRows(all.rows, await loadPhoneBoxOrders(from, to), postedLabel, {
+      failed: all.statuses.find((x) => x.key === 'failed')?.label,
+      waiting: all.statuses.find((x) => x.key === 'waiting')?.label,
+    });
     const mine = soPostRowsBy(rows, by);
     const body = filterSoPostGroups({ ...all, rows: mine }, q, status, page);
     return res.status(200).json({ ...body, by, people: soPostPeople(rows), ...soPostJobCounts(mine), meta });

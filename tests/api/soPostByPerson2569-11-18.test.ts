@@ -64,9 +64,9 @@ describe('ใบที่ส่งผ่าน phone-box', () => {
     expect(r[1].status).toBe('failed');
   });
   it('คำสถานะจาก phone-box (uncertain = รอแอดมินอนุมัติ ตามกติกาเจ้าของ)', () => {
-    expect(phoneBoxStatusText({ status: 'awaiting_executor', published: null }).text).toBe('รอมือถือโพสต์');
-    expect(phoneBoxStatusText({ status: 'uncertain', published: null }).text).toBe('รอแอดมินกลุ่มอนุมัติ');
-    expect(phoneBoxStatusText({ status: 'succeeded', published: true }).text).toBe('ขึ้นกลุ่มแล้ว');
+    // คำชุดใหม่ตามสเปกเจ้าของ 2 ธ.ค. 2569 (`phoneBoxTracking2569-12-02.test.ts`)
+    expect(phoneBoxStatusText({ status: 'awaiting_executor', published: null }).text).toBe('รอคิว');
+    expect(phoneBoxStatusText({ status: 'uncertain', published: null }).text).toBe('ต้องตรวจผลบน Facebook');
     expect(phoneBoxStatusText({ status: 'weird', published: null }).text).toBe('weird');
   });
 });

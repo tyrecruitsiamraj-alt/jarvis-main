@@ -22,6 +22,7 @@ import { startFollowPushRetryWorker } from '../api/_lib/followPushRetryWorker.ts
 import { startIrecruitReplaceSyncWorker } from '../api/_lib/irecruitReplaceSyncWorker.ts';
 import { startAppointmentReminderWorker } from '../api/_lib/appointmentResultReminder.ts';
 import { startLumosPushRetryWorker } from '../api/_lib/lumosPushRetryWorker.ts';
+import { startPhoneBoxTrackingWorker } from '../api/_lib/phoneBoxTracking.ts';
 import { startApplicationDispatchRetryWorker } from '../api/_lib/applicationDispatchRetry.ts';
 import { startIrecruitImportWorker } from '../api/_lib/irecruitApplicantImport.ts';
 import { startSoScrapingNoticeWorker } from '../api/_lib/soScrapingNotices.ts';
@@ -248,6 +249,11 @@ server.listen(port, '127.0.0.1', () => {
    * ปิดด้วย SO_SCRAPING_NOTICE_ENABLED=false · แจ้งครั้งเดียวต่อคำขอต่อสถานะ (dedupe_key)
    */
   startSoScrapingNoticeWorker();
+  /**
+   * ติดตามผลโพสต์ Autopost ที่ส่งผ่าน phone-box (เจ้าของ 2 ธ.ค. 2569) — อ่าน GET status_url ทุก 60 วิ + ไล่จับคู่งานเก่าทุก 6 ชม.
+   * อ่านอย่างเดียวที่ phone-box (ไม่สร้างโพสต์) · เฉพาะเซิร์ฟเวอร์จริง · ปิดด้วย PHONE_BOX_TRACKING_ENABLED=false
+   */
+  startPhoneBoxTrackingWorker();
   /**
    * จดยอดใบขอเหลือหารายวัน (เจ้าของ 16 พ.ย. 2569 "จดทุกคืน") — ทุกชั่วโมงเขียนทับยอดของวันนี้ · **เปิดโดยดีฟอลต์**
    * ปิดด้วย REQUEST_DAILY_SNAPSHOT_ENABLED=false · อ่าน ERP/ฐาน แล้วเขียนตารางของตัวเองตารางเดียว

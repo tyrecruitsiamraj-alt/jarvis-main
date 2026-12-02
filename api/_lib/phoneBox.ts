@@ -8,7 +8,7 @@
  *   ทีละกลุ่มแทน So Scraping · กติกาเจ้าของ 17 พ.ย.: ได้ 202 = นับว่าโพสต์แล้ว · ห้ามส่งซ้ำ (request_id เดิมเท่านั้น)
  */
 import { dbQuery, isPgUndefinedTable } from './postgres.js';
-import { phoneBoxGroupNamesOf } from '../../src/lib/phoneBoxPosts.js';
+import { parsePhoneBoxPost, phoneBoxGroupNamesOf } from '../../src/lib/phoneBoxPosts.js';
 import { tableInAppSchema } from './schema.js';
 import { decryptApiKey, encryptApiKey } from './aiSettingsStore.js';
 
@@ -201,35 +201,62 @@ export function phoneBoxRouteFor(routes: readonly PhoneBoxRoute[], accountName: 
   return routes.find((r) => r.enabled && nameKey(r.accountName) === k) ?? null;
 }
 
-export type PhoneBoxPostResult = { requestId: string; groupName: string; ok: boolean; status: number | null; postId: string | null; message: string | null };
+export type PhoneBoxPostResult = {
+  requestId: string;
+  groupName: string;
+  ok: boolean;
+  status: number | null;
+  postId: string | null;
+  message: string | null;
+  /** จากคำตอบ 2xx (2 ธ.ค. 2569 — ตัวเฝ้าอ่านต่อจาก status_url) */
+  statusUrl?: string | null;
+  postStatus?: string | null;
+};
 
-/** POST /v1/posts หนึ่งกลุ่ม — ตอบ 2xx = ส่งแล้ว · อื่น ๆ บอกเหตุ ไม่ลองซ้ำ (ห้ามส่งซ้ำ) */
+/** ส่งซ้ำได้กี่ครั้งเมื่อเครือข่ายขัดข้อง/phone-box ตอบ 5xx — **request_id เดิมเสมอ** (phone-box กันซ้ำด้วยตัวนี้) */
+export const PHONE_BOX_SEND_TRIES = 3;
+
+/**
+ * POST /v1/posts หนึ่งกลุ่ม — ตอบ 2xx = ส่งแล้ว · 4xx = บอกเหตุ ไม่ลองซ้ำ
+ * เครือข่ายขัดข้อง/หมดเวลา/5xx = ลองซ้ำด้วย request_id เดิม (เจ้าของ 2 ธ.ค. 2569 ข้อ 2 · ไม่สร้างคำขอใหม่)
+ */
 export async function sendPhoneBoxPost(
   baseUrl: string,
   key: string,
   body: { request_id: string; account_id: string; group_name: string; content: string },
   fetchImpl: typeof fetch = fetch,
+  waitMs = 1_500,
 ): Promise<PhoneBoxPostResult> {
   const base = { requestId: body.request_id, groupName: body.group_name };
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
-  let res: Response;
-  try {
-    res = await fetchImpl(`${baseUrl}/v1/posts`, {
-      method: 'POST',
-      headers: { authorization: `Bearer ${key}`, accept: 'application/json', 'content-type': 'application/json' },
-      body: JSON.stringify(body),
-      signal: ctrl.signal,
-    });
-  } catch {
-    return { ...base, ok: false, status: null, postId: null, message: 'ติดต่อ phone-box ไม่ได้' };
-  } finally {
-    clearTimeout(timer);
+  let last: PhoneBoxPostResult = { ...base, ok: false, status: null, postId: null, message: 'ติดต่อ phone-box ไม่ได้' };
+  for (let attempt = 1; attempt <= PHONE_BOX_SEND_TRIES; attempt += 1) {
+    if (attempt > 1 && waitMs > 0) await new Promise((r) => setTimeout(r, waitMs * (attempt - 1)));
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
+    let res: Response;
+    try {
+      res = await fetchImpl(`${baseUrl}/v1/posts`, {
+        method: 'POST',
+        headers: { authorization: `Bearer ${key}`, accept: 'application/json', 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+        signal: ctrl.signal,
+      });
+    } catch {
+      last = { ...base, ok: false, status: null, postId: null, message: 'ติดต่อ phone-box ไม่ได้' };
+      continue;
+    } finally {
+      clearTimeout(timer);
+    }
+    const json = (await res.json().catch(() => null)) as { message?: unknown; error?: unknown } | null;
+    if (res.ok) {
+      const p = parsePhoneBoxPost(json);
+      return { ...base, ok: true, status: res.status, postId: p.post_id ?? null, message: null, statusUrl: p.status_url ?? null, postStatus: p.status ?? null };
+    }
+    const message = str(json?.message) ?? str(json?.error) ?? `phone-box ตอบ ${res.status}`;
+    last = { ...base, ok: false, status: res.status, postId: null, message };
+    if (res.status < 500) return last;
   }
-  const json = (await res.json().catch(() => null)) as { id?: unknown; message?: unknown; error?: unknown } | null;
-  if (res.ok) return { ...base, ok: true, status: res.status, postId: str(json?.id), message: null };
-  const message = str(json?.message) ?? str(json?.error) ?? `phone-box ตอบ ${res.status}`;
-  return { ...base, ok: false, status: res.status, postId: null, message };
+  return last;
 }
 
 export type PhoneBoxPostView = { postId: string; groupName: string | null; status: string; published: boolean | null; reason: string | null };
