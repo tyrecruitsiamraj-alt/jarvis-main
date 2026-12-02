@@ -120,4 +120,14 @@ describe('handler ต้องคำนวณตามนิยามนี้�
     expect(src).toMatch(/noneAnalyzed:/);
     expect(src).toMatch(/noneUnanalyzed:/);
   });
+
+  it('🔴 ใบขอขาดข้อมูลแยกนับ ไม่ปนกับ "ยังไม่ได้ค้น" (เจ้าของ 2 ธ.ค. 2569 "ข้อมูลไม่ครบ แต่เช็คก่อนนะว่าจริงไหม")', () => {
+    // ฐานจริง 2 ธ.ค.: ขึ้นยังไม่ได้ค้น 132 ใบ แต่ 66 ใบคือใบขาดสถานที่ทำงาน/เพศ/อายุ ที่ถูกลบผลออกก่อนนับ
+    expect(src).toMatch(/if \(blocked\) blockedIds\.add\(j\.id\)/);
+    expect(src).toMatch(/noneBlocked: blockedNoneJobs\.length/);
+    expect(src).toMatch(/noneUnanalyzed: noneJobs\.length - analyzedNoneJobs\.length - blockedNoneJobs\.length/);
+    expect(src).toMatch(/noMatchUnanalyzed: out\.no_match\.jobs - noMatchAnalyzed - noMatchBlocked/);
+    // ใบขาดข้อมูลต้องถูกเก็บเข้าชุดก่อน "ไม่มีผล = ข้าม" — ไม่งั้นใบที่ยังไม่เคยมีผลหลุดไปนับเป็นยังไม่ได้ค้น
+    expect(src.indexOf('if (blocked) blockedIds.add(j.id)')).toBeLessThan(src.indexOf('if (!entry) continue;\n      if (blocked ||'));
+  });
 });

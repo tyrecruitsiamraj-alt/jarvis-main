@@ -98,10 +98,14 @@ async function handler(req: AuthedReq, res: ApiRes) {
     }
     // ตัวเลขบนการ์ดตรงกับที่เปิดใบดู (26 พ.ย. 2569): ใบ ERP ขาดข้อมูล = ไม่มีคน · ใบสถานะไม่ใช่ดำเนินการ
     // ที่ผลคิดก่อนกติกาใหม่ = ไม่นับ (รอคนกด "ค้นหาใหม่" — `autoMatchScope.ts`)
+    // 2 ธ.ค. 2569 เจ้าของ "ข้อมูลไม่ครบ แต่เช็คก่อนนะว่าจริงไหม" — ใบขาดข้อมูลเคยถูกนับรวมเป็น "ยังไม่ได้ค้น"
+    // (ฐานจริง: 66 จาก 132 ใบที่ขึ้นยังไม่ได้ค้น คือใบขาดสถานที่ทำงาน/เพศ/อายุ) ⇒ เก็บไว้แยกนับ
+    const blockedIds = new Set<string>();
     for (const j of jobs) {
+      const blocked = matchBlockersOf(j as unknown as Record<string, unknown>).length > 0;
+      if (blocked) blockedIds.add(j.id);
       const entry = tierMap.get(j.id);
       if (!entry) continue;
-      const blocked = matchBlockersOf(j as unknown as Record<string, unknown>).length > 0;
       if (blocked || (!isAutoMatchWorkStatus(j.work_status) && isBoardMatchFromOldPool(entry.computedAt))) tierMap.delete(j.id);
     }
 
@@ -168,6 +172,7 @@ async function handler(req: AuthedReq, res: ApiRes) {
     const yellowJobs = scopedJobs.filter(isYellow);
     /** ในถัง "ยังไม่มีคน" — แยกว่า AI ดูแล้วไม่เจอ vs ยังไม่ได้ดู (คนละงานที่ต้องทำต่อ) */
     const analyzedNoneJobs = noneJobs.filter((j) => tierMap.has(j.id));
+    const blockedNoneJobs = noneJobs.filter((j) => blockedIds.has(j.id));
 
     /** อัตราคงเหลือของชุดใบขอ — หน่วยที่เจ้าของใช้คิดงาน (1 ใบขออาจหลายอัตรา) */
     const posOf = (list: typeof scopedJobs) => list.reduce((sum, j) => sum + jobPositionUnits(j), 0);
@@ -183,7 +188,9 @@ async function handler(req: AuthedReq, res: ApiRes) {
       noRecommend: noneJobs.length,
       /** ในถังยังไม่มีคน: AI ประเมินแล้วไม่พบ vs ยังไม่ได้ประเมิน */
       noneAnalyzed: analyzedNoneJobs.length,
-      noneUnanalyzed: noneJobs.length - analyzedNoneJobs.length,
+      /** ใบขอขาดข้อมูล (สถานที่ทำงาน/เพศ/อายุ) — ค้นไม่ได้จนกว่าจะแก้ใบ · ไม่นับเป็นยังไม่ได้ค้น */
+      noneBlocked: blockedNoneJobs.length,
+      noneUnanalyzed: noneJobs.length - analyzedNoneJobs.length - blockedNoneJobs.length,
       // ยอดเดียวกันในหน่วย "อัตรา" — การ์ดสรุปโชว์อัตราเป็นเลขหลัก
       positionsTotal: posOf(scopedJobs),
       positionsUrgent: posOf(urgentJobs),
@@ -200,13 +207,15 @@ async function handler(req: AuthedReq, res: ApiRes) {
           { jobs: number; positions: number }
         >;
         let noMatchAnalyzed = 0;
+        let noMatchBlocked = 0;
         for (const j of scopedJobs) {
           const g = matchGroupOfJob(j.id, listCtx);
           out[g].jobs += 1;
           out[g].positions += jobPositionUnits(j);
           if (g === 'no_match' && tierMap.has(j.id)) noMatchAnalyzed += 1;
+          else if (g === 'no_match' && blockedIds.has(j.id)) noMatchBlocked += 1;
         }
-        return { ...out, noMatchAnalyzed, noMatchUnanalyzed: out.no_match.jobs - noMatchAnalyzed };
+        return { ...out, noMatchAnalyzed, noMatchBlocked, noMatchUnanalyzed: out.no_match.jobs - noMatchAnalyzed - noMatchBlocked };
       })(),
     };
 

@@ -269,6 +269,8 @@ type ServerListSummary = {
   /** ในถัง "ยังไม่มีคน" แยก AI ดูแล้วไม่เจอ vs ยังไม่ได้ดู */
   noneAnalyzed?: number;
   noneUnanalyzed?: number;
+  /** ใบขอขาดข้อมูล ค้นไม่ได้ (2 ธ.ค. 2569) */
+  noneBlocked?: number;
   /** ยอดเดียวกันในหน่วย "อัตรา" — การ์ดสรุปโชว์อัตราเป็นเลขหลัก */
   positionsTotal?: number;
   positionsUrgent?: number;
@@ -279,6 +281,8 @@ type ServerListSummary = {
   groups?: Record<MatchGroup, { jobs: number; positions: number }> & {
     noMatchAnalyzed: number;
     noMatchUnanalyzed: number;
+    /** ใบขอขาดข้อมูล ค้นไม่ได้ — แยกจากยังไม่ได้ค้น (2 ธ.ค. 2569) */
+    noMatchBlocked?: number;
   };
 };
 
@@ -3533,7 +3537,7 @@ const MatchingPage: React.FC<{ embedded?: boolean; lockedJob?: JobRequest | null
                   {MATCH_GROUPS.map((g) => serverSummary.groups![g.key].jobs.toLocaleString('th-TH')).join(' + ')} ={' '}
                   {MATCH_GROUPS.reduce((s, g) => s + serverSummary.groups![g.key].jobs, 0).toLocaleString('th-TH')} ใบ
                   {workflowFilter === 'no_match'
-                    ? ` · ค้นแล้วไม่เจอ ${serverSummary.groups.noMatchAnalyzed.toLocaleString('th-TH')} ใบ · ยังไม่ได้ค้น ${serverSummary.groups.noMatchUnanalyzed.toLocaleString('th-TH')} ใบ`
+                    ? ` · ค้นแล้วไม่เจอ ${serverSummary.groups.noMatchAnalyzed.toLocaleString('th-TH')} ใบ · ข้อมูลไม่ครบ ${(serverSummary.groups.noMatchBlocked ?? 0).toLocaleString('th-TH')} ใบ · ยังไม่ได้ค้น ${serverSummary.groups.noMatchUnanalyzed.toLocaleString('th-TH')} ใบ`
                     : ''}
                 </p>
               ) : null}
