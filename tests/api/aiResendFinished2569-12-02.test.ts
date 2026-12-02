@@ -12,6 +12,12 @@ import { buildRetryPayload, retryKeyFor } from '../../api/_lib/lumosPushRetryWor
 const read = (p: string) => readFileSync(p, 'utf8');
 
 describe('ส่ง AI ซ้ำคนที่จบรอบไปแล้ว', () => {
+  it('ส่งใหม่หลังจบแล้วนับครั้งต่อ (ไม่เริ่ม 1) · แถวยกเลิก = 1 (2 ธ.ค. 2569 "ส่งครบ 3 ครั้งย้ายชื่อไปเลย")', () => {
+    const code = read('api/_lib/lumosDispatch.ts');
+    expect(code).toContain("attempt_count = case when ${queueTable}.status = 'cancelled' then 1 else coalesce(${queueTable}.attempt_count, 1) + 1 end");
+    expect(code).toContain('${REVIVE_FINISHED_SET}, match_rank = excluded.match_rank');
+  });
+
   it('เปิดเฉพาะแถวที่จบแล้ว — pending/delivered (ยังอยู่ในคิวจริง) ยังกันซ้ำ', () => {
     const code = read('api/_lib/lumosDispatch.ts');
     const m = code.match(/const REVIVE_FINISHED_ON_CONFLICT = `([\s\S]*?)`;/);

@@ -14,7 +14,7 @@ import { GREETING_JOB_REF } from '../../src/lib/greetingCall.js';
 import { tableInAppSchema } from './schema.js';
 import { toE164Thai } from './thaiPhone.js';
 import { notifyRoles, notifyUsers } from './appNotifications.js';
-import { callbackReasonOf, dropCallbackAt, isDropAfterAnswers, isStaffCallbackRequest } from './lumosInterviewOutcome.js';
+import { callbackReasonOf, DROP_CALLBACK_MAX_ATTEMPTS, dropCallbackAt, isDropAfterAnswers, isStaffCallbackRequest } from './lumosInterviewOutcome.js';
 import {
   DEFAULT_CALL_FOLLOWUP_POLICY,
   isCallOutcome,
@@ -310,7 +310,7 @@ export async function applyCallFollowupToQueueRow(input: {
       });
   /**
    * สายหลุดกลางสัมภาษณ์หลังตอบไปแล้ว ≥ 3 ข้อ = นัดโทรกลับเองภายใน 2 ชม. (09:00–19:00) — เจ้าของ 2 ธ.ค. 2569 Choice "ทำ"
-   * เดิม unresponsive = ปิดเรื่อง ไม่โทรอีก · ยังไม่ครบเพดานโทรเท่านั้น (กันวน) · สายจับคู่งาน/ตารางติดตามไม่แตะ
+   * เดิม unresponsive = ปิดเรื่อง ไม่โทรอีก · เพดานของตัวเอง `DROP_CALLBACK_MAX_ATTEMPTS` (กันวน · เพดานหน้าตั้งค่า = 1) · สายจับคู่งาน/ตารางติดตามไม่แตะ
    */
   const policyNow = input.now ?? new Date();
   const dropRetry =
@@ -318,7 +318,7 @@ export async function applyCallFollowupToQueueRow(input: {
     row.match_rank == null &&
     (policyOutcome === 'unresponsive' || policyOutcome === 'no_answer') &&
     isDropAfterAnswers(input.result) &&
-    (Number(row.attempt_count) || 1) < (await getCallFollowupPolicy().catch(() => DEFAULT_CALL_FOLLOWUP_POLICY)).maxAttempts;
+    (Number(row.attempt_count) || 1) < DROP_CALLBACK_MAX_ATTEMPTS;
   const rawDecisionWithDrop: CallFollowupDecision = dropRetry
     ? { action: 'retry', nextAttemptAt: dropCallbackAt(policyNow).toISOString(), suppressUntil: null, reason: 'สายหลุดกลางสัมภาษณ์ — โทรกลับภายใน 2 ชม.' }
     : rawDecision;

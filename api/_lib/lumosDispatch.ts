@@ -680,11 +680,20 @@ const REVIVE_CANCELLED_ON_CONFLICT_NO_RANK = `on conflict (channel, job_ref, per
  * 🔴 ใช้ได้เฉพาะเส้นที่คนกดเอง (`application-call-choice`) — ตัวส่งอัตโนมัติ (ทุก 5 นาที/รายได้พร้อม/รอเลือกวิธีโทร)
  * ใช้ตัวเดิม ไม่งั้นมันวนโทรคนที่จบไปแล้วทุกรอบ · ประวัติ first_result_at / last_result_at ไม่ถูกล้าง (ชุด SET เดียวกัน)
  */
+/**
+ * ส่งใหม่หลังจบแล้ว = **นับครั้งต่อ** ไม่เริ่ม 1 ใหม่ (เจ้าของ 2 ธ.ค. 2569 "ส่งครบ 3 ครั้งย้ายชื่อไปเลย")
+ * เดิมรีเซ็ตเป็น 1 ทุกครั้ง ⇒ กดส่ง AI ซ้ำกี่รอบก็ยังนับ 1 ชื่อไม่เคยถึงกล่อง "ไม่รับสาย 3 ครั้ง"
+ * แถวที่ถูกยกเลิก (ยังไม่เคยโทรจริง) = 1 ตามเดิม
+ */
+const REVIVE_FINISHED_SET = REVIVE_CANCELLED_SET.replace(
+  'attempt_count = 1',
+  `attempt_count = case when ${queueTable}.status = 'cancelled' then 1 else coalesce(${queueTable}.attempt_count, 1) + 1 end`,
+);
 const REVIVE_FINISHED_ON_CONFLICT = `on conflict (channel, job_ref, person_ref) do update
-        ${REVIVE_CANCELLED_SET}, match_rank = excluded.match_rank
+        ${REVIVE_FINISHED_SET}, match_rank = excluded.match_rank
         where ${queueTable}.status in ('cancelled', 'failed', 'completed')`;
 const REVIVE_FINISHED_ON_CONFLICT_NO_RANK = `on conflict (channel, job_ref, person_ref) do update
-        ${REVIVE_CANCELLED_SET}
+        ${REVIVE_FINISHED_SET}
         where ${queueTable}.status in ('cancelled', 'failed', 'completed')`;
 
 /**

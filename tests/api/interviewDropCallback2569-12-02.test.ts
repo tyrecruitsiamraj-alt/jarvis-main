@@ -48,7 +48,7 @@ describe('ต่อเข้ากับตัวตามงาน', () => {
     expect(src).toContain("row.channel === 'interview' &&");
     expect(src).toContain('row.match_rank == null &&');
     expect(src).toContain('isDropAfterAnswers(input.result)');
-    expect(src).toContain('.maxAttempts;');
+    expect(src).toContain('< DROP_CALLBACK_MAX_ATTEMPTS;');
     expect(src).toContain("nextAttemptAt: dropCallbackAt(policyNow).toISOString()");
   });
 });

@@ -98,6 +98,11 @@ export function interviewVerdictOf(result: unknown): 'not_interested' | 'undecid
 export const DROP_ENDED_REASONS: ReadonlySet<string> = new Set(['candidate_disconnected', 'idle_timeout']);
 /** ตอบไปแล้วอย่างน้อยกี่ข้อถึงโทรกลับ */
 export const DROP_CALLBACK_MIN_ANSWERS = 3;
+/**
+ * โทรกลับได้ถึงรอบที่เท่าไร (นับรวมสายแรก) — เพดานของตัวเอง ไม่ผูกเพดานในหน้าตั้งค่า (ตั้งไว้ 1 ตั้งแต่ 24 พ.ย. ⇒ ไม่เคยได้โทรกลับ)
+ * 3 = โทรกลับได้ 2 รอบต่อใบ แล้วชื่อไปตามกล่องปกติ (ตรงกับกล่อง "ไม่รับสาย 3 ครั้ง")
+ */
+export const DROP_CALLBACK_MAX_ATTEMPTS = 3;
 /** โทรกลับหลังหลุดกี่นาที (ภายใน 2 ชม.) */
 export const DROP_CALLBACK_AFTER_MIN = 60;
 /** ช่วงที่โทรกลับได้ (เวลากรุงเทพ) — นอกช่วง = เลื่อนเป็น 09:00 */
