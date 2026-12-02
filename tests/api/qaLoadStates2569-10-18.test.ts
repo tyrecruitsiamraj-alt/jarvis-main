@@ -27,7 +27,7 @@ describe('ล้มต้องบอก + ลองใหม่ได้ · ร
   });
   it('ติดตามนัดหมาย: ล้มแล้วชิปเป็น "—" เหมือนแท็บอื่น', () => {
     expect(read('src/components/recruit-rm/RmWorkspace.tsx')).toContain(
-      "count: loading ? null : loadError ? 'unknown' : appointmentChipCount(appointmentBoard, c.id),",
+      "count: countsLoading ? null : loadError ? 'unknown' : appointmentChipCount(appointmentBoard, c.id),",
     );
   });
   it('Dashboard: เส้นเสริมล้มต้องบอก · รีเฟรชโหลดเส้นเสริมใหม่', () => {

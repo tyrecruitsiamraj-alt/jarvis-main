@@ -350,8 +350,11 @@ export async function fetchAllJobApplications(
   everyoneContact = false,
   /** BU ของการ์ดที่กดมา (`?bu=` · ถังการ์ด "ต้องทำ" ของภาพรวม) */
   bucketBu: string | null = null,
+  /** ขอเฉพาะ N ใบล่าสุด (ชุดแรกให้แถวขึ้นเร็ว · 2 ธ.ค. 2569) · ไม่ส่ง = ทั้งหมด */
+  first: number | null = null,
 ): Promise<PublicApplication[]> {
   const qs = new URLSearchParams();
+  if (first) qs.set('first', String(first));
   if (leadView) qs.set('lead', '1');
   if (bucket) qs.set('bucket', bucket);
   if (bucket && bucketBu) qs.set('bu', bucketBu);

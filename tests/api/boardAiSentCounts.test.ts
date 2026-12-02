@@ -73,7 +73,9 @@ describe('🔴 แท็บผู้สมัครดึงครบทุก�
   it('ลิสต์ไม่มี limit 500 · ใช้ราวกันตก APPLICATIONS_LIST_MAX (สูงกว่าจำนวนใบจริงมาก) + ล็อกเตือนเมื่อถึง', () => {
     expect(HANDLER).not.toMatch(/order by created_at desc limit 500/);
     // ลิสต์ปกติ · นัดทุกคน · การติดต่อทุกคน (10 พ.ย. 2569) — ทุกเส้นใช้ราวกันตกตัวเดียว
-    expect((HANDLER.match(/order by created_at desc limit \$\{APPLICATIONS_LIST_MAX\}/g) ?? []).length).toBe(4); // + drill-down ทุกคนของ Admin/หัวหน้า (18 พ.ย. 2569)
+    expect((HANDLER.match(/order by created_at desc limit \$\{listLimit\}/g) ?? []).length).toBe(4); // + drill-down ทุกคนของ Admin/หัวหน้า (18 พ.ย. 2569)
+    // 2 ธ.ค. 2569 ชุดแรก ?first=N (หน้าแรกขึ้นเร็ว) — ไม่ส่ง = ราวกันตกเดิม
+    expect(HANDLER).toContain('const listLimit = input.first && input.first > 0 ? Math.min(Math.floor(input.first), APPLICATIONS_LIST_MAX) : APPLICATIONS_LIST_MAX;');
     expect(HANDLER).toMatch(/export const APPLICATIONS_LIST_MAX = 20000;/);
     expect(HANDLER).toContain('if (rows.length >= APPLICATIONS_LIST_MAX) {');
   });

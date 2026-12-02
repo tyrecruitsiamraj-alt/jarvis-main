@@ -73,10 +73,12 @@ describe('ปุ่ม ของฉัน / ทุกคน', () => {
 
   it('กดซ้ำตัวที่เลือกอยู่ ไม่หลุดเป็นไม่มีตัวเลือก และไม่ยิงซ้ำ', async () => {
     renderTab('appointments');
-    await waitFor(() => expect(fetchAll).toHaveBeenCalledTimes(1));
+    // 2 ธ.ค. 2569 โหลด 2 รอบ: ชุดแรก (ใบล่าสุด ?first) + ชุดเต็ม — นับเฉพาะชุดเต็ม
+    const fullCalls = () => fetchAll.mock.calls.filter((c) => !c[6]).length;
+    await waitFor(() => expect(fullCalls()).toBe(1));
     fireEvent.click(screen.getByRole('radio', { name: 'ทุกคน' }));
     expect(screen.getByRole('radio', { name: 'ทุกคน' })).toHaveAttribute('aria-checked', 'true');
-    expect(fetchAll).toHaveBeenCalledTimes(1);
+    expect(fullCalls()).toBe(1);
   });
 
   it('admin เห็นปุ่มเหมือน supervisor', async () => {

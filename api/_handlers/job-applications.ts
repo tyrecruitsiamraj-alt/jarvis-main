@@ -556,6 +556,11 @@ export function buildApplicationsListQuery(input: {
    * แล้ว "ไม่เห็นเจอไรเลย" — การ์ดนับทุกคน แต่ลิสต์ซ่อนใบที่คนอื่นเก็บ) · สิทธิ์ BU ข้างบนยังอยู่ครบ
    */
   everyoneBucket?: boolean;
+  /**
+   * `?first=N` — ส่งเฉพาะ N ใบล่าสุดก่อน (เจ้าของ 2 ธ.ค. 2569 "หน้าผู้สมัคร หน้าการติดต่อ โหลดช้ามาก" → Choice "หน้าแรกก่อน ที่เหลือตามหลัง")
+   * หน้าเว็บขอชุดแรกเพื่อขึ้นแถวทันที แล้วขอชุดเต็มตามหลัง · ไม่ส่ง = ทั้งหมดเหมือนเดิม (เพดาน APPLICATIONS_LIST_MAX)
+   */
+  first?: number | null;
 }): {
   sql: string;
   params: unknown[];
@@ -563,6 +568,7 @@ export function buildApplicationsListQuery(input: {
   legacyClaimWhere: string;
   leadWhere: string;
 } {
+  const listLimit = input.first && input.first > 0 ? Math.min(Math.floor(input.first), APPLICATIONS_LIST_MAX) : APPLICATIONS_LIST_MAX;
   const { jobId, scopedJobIds, viewerId, viewerDepartment } = input;
   const params: unknown[] = [];
   // ใบที่ดึงจาก iRecruit นับตั้งแต่ ต.ค. 2569 (เจ้าของ 10 พ.ย. 2569 "เยอะเกิน เก่าๆเขาคงไม่โทร") — ก.ย. 90 ใบไม่ขึ้นหน้าผู้สมัคร
@@ -599,7 +605,7 @@ export function buildApplicationsListQuery(input: {
     conds.push(`(claimed_by is not null or coalesce(is_lead, false))`);
     return {
       sql: `select {{cols}} from ${tbl} a ${conds.length ? `where ${conds.join(' and ')}` : ''}
-        order by created_at desc limit ${APPLICATIONS_LIST_MAX}`,
+        order by created_at desc limit ${listLimit}`,
       params,
       claimWhere: 'true',
       legacyClaimWhere: 'true',
@@ -610,7 +616,7 @@ export function buildApplicationsListQuery(input: {
     conds.push(input.bucketWhere);
     return {
       sql: `select {{cols}} from ${tbl} a ${conds.length ? `where ${conds.join(' and ')}` : ''}
-        order by created_at desc limit ${APPLICATIONS_LIST_MAX}`,
+        order by created_at desc limit ${listLimit}`,
       params,
       claimWhere: 'true',
       legacyClaimWhere: 'true',
@@ -634,7 +640,7 @@ export function buildApplicationsListQuery(input: {
     conds.push(`status = 'converted'`);
     return {
       sql: `select {{cols}} from ${tbl} a ${conds.length ? `where ${conds.join(' and ')}` : ''}
-        order by created_at desc limit ${APPLICATIONS_LIST_MAX}`,
+        order by created_at desc limit ${listLimit}`,
       params,
       claimWhere: 'true',
       legacyClaimWhere: 'true',
@@ -681,7 +687,7 @@ export function buildApplicationsListQuery(input: {
   if (input.bucketWhere) conds.push(input.bucketWhere);
   return {
     sql: `select {{cols}} from ${tbl} a ${conds.length ? `where ${conds.join(' and ')}` : ''}
-        order by created_at desc limit ${APPLICATIONS_LIST_MAX}`,
+        order by created_at desc limit ${listLimit}`,
     params,
     claimWhere,
     legacyClaimWhere,
@@ -1840,6 +1846,7 @@ async function handler(req: AuthedReq, res: ApiRes) {
       everyoneAppointments: wantsEveryoneAppointments(req.query, req.user.role),
       everyoneContact,
       everyoneBucket: req.user.role === 'admin' || req.user.role === 'supervisor',
+      first: (() => { const n = Number(getString(req.query?.first)); return Number.isFinite(n) && n > 0 ? Math.min(n, 1000) : null; })(),
     });
     const showClaimer = everyoneContact;
     const rows = await queryWithLegacyFallback(

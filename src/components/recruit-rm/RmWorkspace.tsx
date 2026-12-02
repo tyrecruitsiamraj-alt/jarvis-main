@@ -179,6 +179,8 @@ const RM_TAB_BOARD_VIEW: Record<RmTab, string> = { candidates: 'list', contact: 
  */
 
 const PAGE_SIZE_DEFAULT: PageSizeOption = 20;
+/** ชุดแรกที่ขอก่อน (ใบล่าสุด) — พอให้หน้าแรกของทุกชิปขึ้นได้ระหว่างรอชุดเต็ม */
+const FIRST_BATCH = 150;
 
 function isRmTab(v: string | null): v is RmTab {
   return !!v && (RM_TABS as readonly string[]).includes(v);
@@ -256,20 +258,45 @@ const RmWorkspace: React.FC<{
 
   const [rows, setRows] = useState<PublicApplication[]>([]);
   const [loading, setLoading] = useState(true);
+  /**
+   * ชุดแรก (ใบล่าสุด) ขึ้นแล้ว กำลังโหลดที่เหลือ — แถวกดทำงานได้ แต่ยอดในชิป/แท็บ/แถบหน้าขึ้น "…" จนครบ (ห้ามโชว์ยอดครึ่งเดียว)
+   * เจ้าของ 2 ธ.ค. 2569 Choice "หน้าแรกก่อน ที่เหลือตามหลัง" — เดิมรอทั้ง 4,500 ใบ ~20 วิ กว่าแถวแรกจะขึ้น
+   */
+  const [partial, setPartial] = useState(false);
+  const countsLoading = loading || partial;
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [keyword, setKeyword] = useState('');
+  /**
+   * ช่องค้นหา: ตัวที่พิมพ์ (`keywordInput`) แยกจากตัวที่ใช้กรอง (`keyword`) — รอพิมพ์เสร็จ 350 มิลลิวินาทีค่อยกรอง
+   * (เจ้าของ 2 ธ.ค. 2569 "ถ้าค้นหาก็รอพิมพ์เสร็จค่อยค้นหา ไม่ต้องค้นหาทุกตัวอักษร" · เดิมกรอง 4,500 แถวใหม่ทุกตัวอักษร)
+   */
+  const [keywordInput, setKeywordInput] = useState('');
+  const [keyword, setKeywordNow] = useState('');
+  const setKeyword = (v: string) => {
+    setKeywordInput(v);
+    setKeywordNow(v);
+  };
+  useEffect(() => {
+    if (keywordInput === keyword) return;
+    const t = setTimeout(() => {
+      setKeywordNow(keywordInput);
+      setPage(1);
+    }, 350);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- นับเวลาใหม่ทุกครั้งที่พิมพ์
+  }, [keywordInput]);
   /**
    * 🔴 ช่องค้นหาของแท็บผู้สมัครอยู่บนแถบบน ซ้ายกระดิ่ง (เจ้าของสั่ง 27 ก.ย. 2569 "ทั้งระบบ")
    * ค้นเรื่องเดิม (ชื่อ/นามสกุล/เบอร์/ชื่องาน) · กด Enter = กลับหน้าแรกของตาราง เหมือนปุ่ม "ค้นหา" เดิม
    */
   const searchInHeader = useHeaderSearch({
-    value: keyword,
-    onChange: (v) => {
-      setKeyword(v);
+    value: keywordInput,
+    onChange: (v) => setKeywordInput(v),
+    placeholder: RM_SEARCH_PLACEHOLDER,
+    // Enter = ค้นทันที ไม่ต้องรอ
+    onSubmit: () => {
+      setKeywordNow(keywordInput);
       setPage(1);
     },
-    placeholder: RM_SEARCH_PLACEHOLDER,
-    onSubmit: () => setPage(1),
   });
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [page, setPage] = useState(1);
@@ -416,12 +443,30 @@ const RmWorkspace: React.FC<{
   const loadSeq = useRef(0);
   /** รายชื่อบนจอเป็นของชุดไหน (ของฉัน/ทุกคน) — สลับชุดแล้วเส้นล้ม ห้ามค้างรายชื่อชุดเก่าใต้ปุ่มชุดใหม่ (QA รอบ 3 ข้อ 23) */
   const rowsScopeRef = useRef<string | null>(null);
+  /** ชุดเต็มยังไม่มา (ใช้ตัดสินว่าชุดแรกยังควรขึ้นไหม — state อ่านใน then ไม่ได้ค่าล่าสุด) */
+  const loadingRef = useRef(true);
   const load = () => {
     const seq = ++loadSeq.current;
+    loadingRef.current = true;
     setLoading(true);
     setLoadError(null);
     if (rowsScopeRef.current !== null && rowsScopeRef.current !== rowsScope) setRows([]);
     const appsReq = (jobAll ? fetchJobApplications(jobAll) : fetchAllJobApplications(leadView, bucket, cancelledView, everyoneAppointments, everyoneContact, bucket ? searchParams.get('bu') : null));
+    // ชุดแรก 150 ใบล่าสุด (เฉพาะรายชื่อปกติ — ใบเดียว/กล่องจาก Dashboard/Scrap เล็กอยู่แล้ว หรือต้องครบก่อนจับคู่)
+    setPartial(false);
+    if (!jobAll && !bucket && !scrapMode) {
+      void fetchAllJobApplications(leadView, null, cancelledView, everyoneAppointments, everyoneContact, null, FIRST_BATCH)
+        .then((firstRows) => {
+          // ชุดเต็มมาก่อนแล้ว = ไม่ต้องทำอะไร
+          if (seq === loadSeq.current && loadingRef.current) {
+            setRows(firstRows);
+            rowsScopeRef.current = rowsScope;
+            setPartial(true);
+            setLoading(false);
+          }
+        })
+        .catch(() => {});
+    }
     // แท็บ Scrap: รายชื่อสดจาก So Scraping คู่กับใบที่โหลด (จับคู่ใน `buildScrapWorkRows`) — อันใดล้ม = ทั้งชุดล้ม ไม่โชว์ครึ่งเดียว
     (scrapMode
       ? Promise.all([appsReq, lockedJobId ? fetchScrapCandidatesOfJob(lockedJobId) : fetchScrapCandidatesAll()]).then(([apps, sc]) => {
@@ -437,13 +482,18 @@ const RmWorkspace: React.FC<{
         if (seq === loadSeq.current) {
           setRows(next);
           rowsScopeRef.current = rowsScope;
+          setPartial(false);
         }
       })
       .catch((e) => {
         if (seq === loadSeq.current) setLoadError(friendlyErrorText(e, 'โหลดรายชื่อผู้สมัครไม่สำเร็จ'));
       })
       .finally(() => {
-        if (seq === loadSeq.current) setLoading(false);
+        if (seq === loadSeq.current) {
+          loadingRef.current = false;
+          setLoading(false);
+          setPartial(false);
+        }
       });
   };
   useEffect(load, [leadView, bucket, cancelledView, refreshKey, scrapMode, rowsScope]);
@@ -460,7 +510,7 @@ const RmWorkspace: React.FC<{
    */
   const openTriedEveryone = useRef(false);
   useEffect(() => {
-    if (!openParam || loading) return;
+    if (!openParam || loading || partial) return;
     // สลับไปทุกคนแล้ว รอจนรายชื่อชุดทุกคนโหลดเสร็จจริง (รอบแรกหลังสลับยังเป็นรายชื่อเดิม)
     if (openTriedEveryone.current && rowsScopeRef.current !== 'contact') return;
     const found = rows.find((r) => r.id === openParam);
@@ -486,7 +536,7 @@ const RmWorkspace: React.FC<{
     setPage(1);
     setProfileApp(row);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- ทำครั้งเดียวต่อลิงก์ หลังรายชื่อโหลดเสร็จ (รอบสองหลังสลับไปการติดต่อทุกคน)
-  }, [openParam, loading, everyoneContact]);
+  }, [openParam, loading, partial, everyoneContact]);
 
   const setCancelledView = (on: boolean) => {
     const next = new URLSearchParams(searchParams);
@@ -1314,7 +1364,7 @@ const RmWorkspace: React.FC<{
               >
                 {RM_TAB_LABEL[t]}
                 <span className={cn('ml-1.5 text-xs tabular-nums', active ? '' : DASH.muted)}>
-                  {loading ? '…' : loadError ? '—' : tabCounts[t].toLocaleString('th-TH')}
+                  {countsLoading ? '…' : loadError ? '—' : tabCounts[t].toLocaleString('th-TH')}
                 </span>
               </button>
             );
@@ -1337,7 +1387,7 @@ const RmWorkspace: React.FC<{
             value={scrapView}
             onChange={(v) => setScrapParam('list', v === 'all' ? null : v)}
             chips={SCRAP_LIST_VIEWS.flatMap((v) => {
-              const countOf = (k: string) => (loading ? null : loadError ? ('unknown' as const) : (scrapViewCounts[k] ?? 0));
+              const countOf = (k: string) => (countsLoading ? null : loadError ? ('unknown' as const) : (scrapViewCounts[k] ?? 0));
               const chip = { id: v as ScrapListView | NoCallView, label: SCRAP_LIST_VIEW_LABEL[v], count: countOf(v) };
               return v === 'declined' ? [...noCallChipsOf(scrapViewCounts).map((c) => ({ ...c, count: countOf(c.id) })), chip] : [chip];
             })}
@@ -1347,11 +1397,11 @@ const RmWorkspace: React.FC<{
             value={scrapResult ?? 'all'}
             onChange={(v) => setScrapParam(SCRAP_RESULT_PARAM, v === 'all' ? null : v)}
             chips={[
-              { id: 'all' as const, label: 'ทุกผลประเมิน', count: loading ? null : loadError ? 'unknown' : scrapResultCounts.all },
+              { id: 'all' as const, label: 'ทุกผลประเมิน', count: countsLoading ? null : loadError ? 'unknown' : scrapResultCounts.all },
               ...SCRAP_RESULT_ORDER.map((k) => ({
                 id: k,
                 label: SCRAP_RESULT_LABEL[k],
-                count: loading ? null : loadError ? ('unknown' as const) : scrapResultCounts[k],
+                count: countsLoading ? null : loadError ? ('unknown' as const) : scrapResultCounts[k],
               })),
             ]}
           />
@@ -1365,7 +1415,7 @@ const RmWorkspace: React.FC<{
             onChange={setListView}
             chips={RM_LIST_VIEWS_SHOWN.flatMap((v) => {
               // โหลดล้ม = ยังไม่รู้เลข (null = "—") ไม่ใช่ 0 (QA 5 ต.ค. 2569)
-              const countOf = (k: string) => (loading ? null : loadError ? ('unknown' as const) : (listViewCounts[k] ?? 0));
+              const countOf = (k: string) => (countsLoading ? null : loadError ? ('unknown' as const) : (listViewCounts[k] ?? 0));
               const chip = { id: v as RmListView | NoCallView, label: RM_LIST_VIEW_LABEL[v], count: countOf(v) };
               // กล่องของเหตุผล "ไม่โทร" ต่อท้ายกลุ่มติดเรื่อง ก่อนไม่สนใจ (26 พ.ย. 2569)
               return v === 'declined' ? [...noCallChipsOf(listViewCounts).map((c) => ({ ...c, count: countOf(c.id) })), chip] : [chip];
@@ -1388,7 +1438,7 @@ const RmWorkspace: React.FC<{
             items={CONTACT_CHIPS.map((c) => ({
               ...c,
               tone: CONTACT_KPI_TONE[c.id],
-              count: loading ? null : loadError ? 'unknown' : contactChipCounts[c.id],
+              count: countsLoading ? null : loadError ? 'unknown' : contactChipCounts[c.id],
             }))}
             equation={loading || loadError ? null : contactEquation(contactChipCounts)}
           />
@@ -1436,7 +1486,7 @@ const RmWorkspace: React.FC<{
               id,
               label: APPOINTMENT_CHIPS.find((c) => c.id === id)?.label ?? id,
               tone: APPOINTMENT_KPI_TONE[id],
-              count: loading ? null : loadError ? 'unknown' : appointmentChipCount(appointmentBoard, id),
+              count: countsLoading ? null : loadError ? 'unknown' : appointmentChipCount(appointmentBoard, id),
             }))}
             equation={loading || loadError ? null : appointmentEquation(appointmentBoard)}
           />
@@ -1478,7 +1528,7 @@ const RmWorkspace: React.FC<{
               id: c.id,
               label: c.label,
               // โหลดล้ม = "—" เหมือนแท็บอื่น (QA 17 ต.ค. 2569: เดิมขึ้น 0)
-              count: loading ? null : loadError ? 'unknown' : appointmentChipCount(appointmentBoard, c.id),
+              count: countsLoading ? null : loadError ? 'unknown' : appointmentChipCount(appointmentBoard, c.id),
             }))}
           />
           {/* ตารางรายวัน (ข้อ 12 · 20 ส.ค. 2569) ยังอยู่ — กางจากปุ่มนี้แทนการวางค้างไว้หัวแท็บ */}
@@ -1857,9 +1907,13 @@ const RmWorkspace: React.FC<{
                 page={currentPage}
                 pageCount={totalPages}
                 onPageChange={setPage}
-                summary={`แสดง ${
-                  shown.length + matchShown.length === 0 ? 0 : currentPage === 1 ? 1 : matchShown.length + (currentPage - 1) * pageSize + 1
-                }–${matchShown.length + Math.min(currentPage * pageSize, shown.length)} จาก ${shown.length + matchShown.length}`}
+                summary={
+                  partial
+                    ? 'กำลังโหลดรายชื่อที่เหลือ…'
+                    : `แสดง ${
+                        shown.length + matchShown.length === 0 ? 0 : currentPage === 1 ? 1 : matchShown.length + (currentPage - 1) * pageSize + 1
+                      }–${matchShown.length + Math.min(currentPage * pageSize, shown.length)} จาก ${shown.length + matchShown.length}`
+                }
                 size={{
                   value: pageSize,
                   options: PAGE_SIZE_OPTIONS,
