@@ -1155,11 +1155,15 @@ const SupervisorDashboard: React.FC = () => {
      * (เจ้าของ 2 ธ.ค. 2569 Choice "ตารางนับใบค้างด้วย ให้เท่า 288" — เดิมนับแค่ใบเข้าเดือนนี้ 133 การ์ดบอก 288)
      * สมการยังไม่มา/ทางถอย `?done=` = ชุดใบเข้าในช่วงแบบเดิม
      */
+    /** คีย์อื่นของใบเดียวกัน (เลขดิบ · เลขที่แสดง · id ใบ) → คีย์หลัก — ใบเปิดหาเจอด้วยรูปไหนก็ได้ */
+    const alias = new Map<string, string>();
     if (flowScope) {
       for (const r of flowScope) {
         if (!(r.carry || r.isNew)) continue;
         const k = (r.requestNo ?? '').trim() || (r.jobId ?? '').trim();
-        if (k && !wanted.has(k)) wanted.set(k, r.leadKind ?? undefined);
+        if (!k || wanted.has(k)) continue;
+        wanted.set(k, r.leadKind ?? undefined);
+        for (const a of [r.requestNo, r.requestNoDisplay, r.jobId]) if (a?.trim()) alias.set(a.trim(), k);
       }
     } else {
       for (const r of cohortScope.records) {
@@ -1168,8 +1172,10 @@ const SupervisorDashboard: React.FC = () => {
       }
     }
     const seen = new Set<string>();
-    const records = slaControlRecords.filter((r) => {
-      const k = wanted.has(r.requestNo) ? r.requestNo : wanted.has(r.id) ? r.id : null;
+    // ชุดสมการรวมใบที่ค้างมาจากก่อนช่วง ⇒ ต้องหาในใบเปิดทั้งหมด (ไม่ตัดตามวันขอ) + ใบปิดในช่วง
+    const pool = flowScope ? jobsToRequestControlRecords(mergeRequestControlJobs(jobsWithoutAgeFilter, scopedClosedJobs)) : slaControlRecords;
+    const records = pool.filter((r) => {
+      const k = wanted.has(r.requestNo) ? r.requestNo : wanted.has(r.id) ? r.id : (alias.get(r.requestNo) ?? alias.get(r.id) ?? null);
       if (!k || seen.has(k)) return false;
       seen.add(k);
       return true;
@@ -1180,9 +1186,10 @@ const SupervisorDashboard: React.FC = () => {
       extraUnknown[kind] = (extraUnknown[kind] ?? 0) + 1;
     }
     // ชนิดใบขอ = ของชุดการ์ด (แถวตารางเท่าแถวการ์ดรายชนิด)
-    const kindOf = (r: RequestControlRecord) => wanted.get(r.requestNo) ?? wanted.get(r.id);
+    const kindOf = (r: RequestControlRecord) =>
+      wanted.get(r.requestNo) ?? wanted.get(r.id) ?? wanted.get(alias.get(r.requestNo) ?? alias.get(r.id) ?? '');
     return { records, extraUnknown, kindOf };
-  }, [cohortScope.records, slaControlRecords, period, closedAllJobs, flowScope]);
+  }, [cohortScope.records, slaControlRecords, period, closedAllJobs, flowScope, jobsWithoutAgeFilter, scopedClosedJobs]);
   const slaByLeadKind = useMemo(
     () => buildSlaByLeadKind(slaCohort.records, new Date(), slaCohort.extraUnknown, slaCohort.kindOf),
     [slaCohort],
