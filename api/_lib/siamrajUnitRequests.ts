@@ -524,7 +524,8 @@ export type { SiamrajThroughputRecord, ResignationUnitRank };
  * จำผลอ่าน ERP ไว้ 10 นาที (เจ้าของ 9 พ.ย. 2569 "ตามร่างทั้งหมด" · หน้าโหลดช้า) — Dashboard ยิงเส้นนี้ 3 รอบต่อการเปิดหน้า
  * ช่วงเดียวกัน + ขอบเขตแผนกเดียวกัน + ฐานวันที่เดียวกัน = ผลเดิม · ยิงพร้อมกันรอผลก้อนเดียว · อายุเท่าสมุดใบขอของหน้าหลัก
  */
-const THROUGHPUT_CACHE_MS = 10 * 60_000;
+// ใบปิด/ยกเลิกหายภายใน 5 นาที (เจ้าของ 2 ธ.ค. 2569 · เดิม 10 นาที)
+const THROUGHPUT_CACHE_MS = 5 * 60_000;
 const THROUGHPUT_CACHE_MAX = 60;
 const throughputCache = new Map<string, { at: number; value: Promise<SiamrajThroughputRecord[]> }>();
 

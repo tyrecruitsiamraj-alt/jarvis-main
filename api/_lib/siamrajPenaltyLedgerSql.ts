@@ -18,7 +18,8 @@ import { PREQUEST_LEDGER_PREFIX, REQUEST_LEDGER_SINCE, type PenaltyInform, type 
 
 /** นับตั้งแต่วันนี้ (เจ้าของ "นับทั้งหมด") — เท่ากับขอบเขตเก่าสุดของ feed ใบขอ */
 export const LEDGER_SINCE = (process.env.SIAMRAJ_OPEN_REQUEST_MIN_DATE || '').trim() || REQUEST_LEDGER_SINCE;
-const CACHE_MS = 10 * 60_000;
+// ใบขอที่ ERP ปิด/ยกเลิกต้องหายจากหน้าหลักภายใน 5 นาที (เจ้าของ 2 ธ.ค. 2569 Choice "5 นาทีแล้วกัน" · เดิม 10 นาที LAM6909001 ค้าง 9 นาที)
+const CACHE_MS = 5 * 60_000;
 
 /** ลูกค้าหักเงินรายวัน (วันที่ใบรับเงิน) ต่อไซต์ — หน้าเว็บตัดตามช่วงได้เป๊ะ (24 ต.ค. 2569 · เดิมรายเดือน เทียบช่วงสั้นไม่ได้) */
 export type CustomerFineDay = { ymd: string; site: string; bu: string | null; amount: number; receipts: number };
