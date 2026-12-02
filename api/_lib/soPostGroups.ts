@@ -3,6 +3,8 @@
  * ใช้ key เดิม (`loadSoKey` แบบ `fetchSoStatusOf`) · key ไม่ออกไปหน้าจอ · เรียกไม่ได้ = โยนข้อความไทยที่บอกเหตุ
  */
 import { loadSoKey } from './soScrapingOptions.js';
+import { dbQuery } from './postgres.js';
+import { tableInAppSchema } from './schema.js';
 import { parseSoPostGroups, SO_POST_GROUPS_PAGE_SIZE, type SoPostGroupRow, type SoPostGroupStatus, type SoPostGroups } from '../../src/lib/soPostGroups.js';
 
 export const SO_POST_GROUPS_PATH = '/api/integrations/jarvis/post-groups';
@@ -86,4 +88,23 @@ export async function fetchAllSoPostGroupRows(
   allCache.set(key, { at: Date.now(), p });
   p.catch(() => allCache.delete(key));
   return p;
+}
+
+/**
+ * ใบที่ส่งผ่าน phone-box ในช่วง (วันสั่งตามปฏิทินกรุงเทพ) — อ่านไม่ได้ = ไม่มี (ตารางยังขึ้นตาม So Scraping)
+ * ใช้ทั้งรายการโพสต์ (`so-post-groups`) และยอดต่อใบบนการ์ด (`so-post-summary`) — 2 ธ.ค. 2569 เจ้าของ "งานนี้ไม่สำเร็จเยอะจังอะ":
+ * การ์ด OPL6905114 ขึ้นไม่สำเร็จ 246 เพราะยอดต่อใบไม่ได้นับแถว phone-box เป็นเผยแพร่แล้ว (รายการนับ ⇒ สองจอไม่ตรงกัน)
+ */
+export async function loadPhoneBoxOrders(from: string, to: string): Promise<Array<{ requestNo: string; account: string }>> {
+  try {
+    const { rows } = await dbQuery<{ request_no: string | null; account: string | null }>(
+      `select request_no, job_snapshot->>'account_name' as account from ${tableInAppSchema('job_posting_requests')}
+        where job_snapshot->>'sent_via' = 'phone-box'
+          and (created_at at time zone 'Asia/Bangkok')::date between $1::date and $2::date`,
+      [from, to],
+    );
+    return rows.filter((r) => r.request_no && r.account).map((r) => ({ requestNo: r.request_no as string, account: r.account as string }));
+  } catch {
+    return [];
+  }
 }

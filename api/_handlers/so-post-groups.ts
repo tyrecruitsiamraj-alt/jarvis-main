@@ -11,25 +11,9 @@
  * `status=not_tried` (12 พ.ย. 2569 "กดแล้วดูเหตุได้ไหม") = เฉพาะสถานะนั้น + เหตุจัดกลุ่มนับ (อ่านทุกแถวของช่วงแล้วกรองฝั่งเรา)
  */
 import { withRbac, sendError, handleApiError, type ApiRes, type AuthedReq } from '../_lib/http.js';
-import { fetchAllSoPostGroupRows, fetchSoPostGroups, SoPostGroupsError } from '../_lib/soPostGroups.js';
+import { fetchAllSoPostGroupRows, fetchSoPostGroups, loadPhoneBoxOrders, SoPostGroupsError } from '../_lib/soPostGroups.js';
 import { filterSoPostGroups, markPhoneBoxRows, soPostJobCounts, soPostPeople, soPostRowsBy } from '../../src/lib/soPostGroups.js';
-import { dbQuery } from '../_lib/postgres.js';
-import { tableInAppSchema } from '../_lib/schema.js';
 
-/** ใบที่ส่งผ่าน phone-box ในช่วง (วันสั่งตามปฏิทินกรุงเทพ) — อ่านไม่ได้ = ไม่มี (ตารางยังขึ้นตาม So Scraping) */
-async function loadPhoneBoxOrders(from: string, to: string): Promise<Array<{ requestNo: string; account: string }>> {
-  try {
-    const { rows } = await dbQuery<{ request_no: string | null; account: string | null }>(
-      `select request_no, job_snapshot->>'account_name' as account from ${tableInAppSchema('job_posting_requests')}
-        where job_snapshot->>'sent_via' = 'phone-box'
-          and (created_at at time zone 'Asia/Bangkok')::date between $1::date and $2::date`,
-      [from, to],
-    );
-    return rows.filter((r) => r.request_no && r.account).map((r) => ({ requestNo: r.request_no as string, account: r.account as string }));
-  } catch {
-    return [];
-  }
-}
 import { APP_DEPARTMENT_CODES, loadMatchingBuScope, type DepartmentScope } from '../_lib/departmentScope.js';
 import { loadManualLinks } from '../_lib/jobPostActions.js';
 import { MANUAL_POSTED_SINCE } from '../../src/lib/recruitScale.js';

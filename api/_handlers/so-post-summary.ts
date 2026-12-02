@@ -5,8 +5,8 @@
  * 🔴 เหลือเฉพาะใบขอใน BU ของคนดู (QA 15 พ.ย. 2569 · ข้อเคาะ 10 พ.ย. "เห็นเฉพาะ BU ตัวเอง") — ตัวกรองเดียวกับ job-post-actions
  */
 import { withRbac, sendError, handleApiError, type ApiRes, type AuthedReq } from '../_lib/http.js';
-import { fetchAllSoPostGroupRows, SoPostGroupsError } from '../_lib/soPostGroups.js';
-import { summarizeSoPostGroups } from '../../src/lib/soPostGroups.js';
+import { fetchAllSoPostGroupRows, loadPhoneBoxOrders, SoPostGroupsError } from '../_lib/soPostGroups.js';
+import { markPhoneBoxRows, summarizeSoPostGroups } from '../../src/lib/soPostGroups.js';
 import { toBangkokYmd } from '../_lib/businessDate.js';
 import { loadScopedRequestNoSet } from '../_lib/siamrajUnitRequests.js';
 
@@ -18,11 +18,16 @@ async function handler(req: AuthedReq, res: ApiRes) {
     return sendError(res, 405, 'Method not allowed');
   }
   try {
-    const [all, scoped] = await Promise.all([
-      fetchAllSoPostGroupRows({ from: SO_POST_SUMMARY_FROM, to: toBangkokYmd(new Date()), bu: null }),
+    const to = toBangkokYmd(new Date());
+    const [all, scoped, phoneBox] = await Promise.all([
+      fetchAllSoPostGroupRows({ from: SO_POST_SUMMARY_FROM, to, bu: null }),
       loadScopedRequestNoSet(req.user),
+      loadPhoneBoxOrders(SO_POST_SUMMARY_FROM, to),
     ]);
-    const rows = scoped === null ? all.rows : all.rows.filter((r) => r.requestNo && scoped.has(r.requestNo));
+    // ใบที่ส่งผ่าน phone-box = เผยแพร่แล้ว (ตัวเดียวกับรายการโพสต์ · 2 ธ.ค. 2569 เดิมนับเป็นไม่สำเร็จ การ์ดกับรายการไม่ตรงกัน)
+    const postedLabel = all.statuses.find((x) => x.key === 'posted')?.label ?? 'เผยแพร่แล้ว';
+    const marked = markPhoneBoxRows(all.rows, phoneBox, postedLabel);
+    const rows = scoped === null ? marked : marked.filter((r) => r.requestNo && scoped.has(r.requestNo));
     res.setHeader?.('Cache-Control', 'no-store');
     return res.status(200).json(summarizeSoPostGroups({ ...all, rows }));
   } catch (e) {

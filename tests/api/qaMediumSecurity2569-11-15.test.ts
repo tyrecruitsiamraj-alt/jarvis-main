@@ -21,7 +21,8 @@ describe('ผลโพสต์กลุ่ม Facebook เห็นเฉพา
     expect(g).toContain('pickDashboardBuSet(scope, raw)');
     const s = read('api/_handlers/so-post-summary.ts');
     expect(s).toContain('loadScopedRequestNoSet(req.user)');
-    expect(s).toContain('all.rows.filter((r) => r.requestNo && scoped.has(r.requestNo))');
+    // 2 ธ.ค. 2569 กรองตามสิทธิ์หลังนับ phone-box เป็นเผยแพร่แล้ว (`marked`) — ยังตัดใบนอกสิทธิ์เหมือนเดิม
+    expect(s).toContain('marked.filter((r) => r.requestNo && scoped.has(r.requestNo))');
   });
 });
 
