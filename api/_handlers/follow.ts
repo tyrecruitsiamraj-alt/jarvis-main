@@ -24,6 +24,7 @@ import {
   type ApiRes,
   type AuthedReq,
 } from '../_lib/http.js';
+import { serverTimer } from '../_lib/serverTiming.js';
 import { readJsonBody, getString } from '../_lib/body.js';
 import type { FollowDispatchState } from '@/lib/followDispatchState';
 import { tableInAppSchema } from '../_lib/schema.js';
@@ -296,6 +297,8 @@ export function parseFollowBand(q: Record<string, unknown> | undefined): { from:
 }
 
 async function listFollow(req: AuthedReq, res: ApiRes) {
+  // เวลาแต่ละขั้น → หัว Server-Timing (3 ธ.ค. 2569 หน้าติดตามช้า 20 วิ · ฐานส่วนหลัก <0.1 วิ)
+  const st = serverTimer();
   const rawLimit = typeof req.query?.limit === 'string' ? Number(req.query.limit) : NaN;
   // QA 17 ต.ค. 2569: เพดานต่อหน้า 500 → 2,000 (หน้าติดตามโหลดทั้งชุด 7,000+ แถว · ลดจำนวนคำขอ ไม่ชนเพดานฝั่งหน้าเว็บ)
   const limit = Number.isFinite(rawLimit) && rawLimit > 0 ? Math.min(rawLimit, 2000) : 200;
@@ -313,6 +316,7 @@ async function listFollow(req: AuthedReq, res: ApiRes) {
   const bandParams = band ? [band.from, band.to, band.since] : [];
   // เห็นเฉพาะ BU ในสิทธิ์ (ตรวจทั้งระบบ 10 พ.ย. 2569 · เจ้าของ Choice "เห็นเฉพาะ BU ตัวเอง") — BU ของสาย = นิยามเดียวกับหน้าหลัก (`followBuSql`)
   const buSet = await viewerBuSet(req.user);
+  st.mark('bu');
   /**
    * `?topic=` / `?group_id=` (3 ธ.ค. 2569 เจ้าของ "ไล่เช็คทุกหน้าว่าหน้าไหนช้า") — หน้าดูแลหลังเริ่มงานใช้แค่สายหัวข้อเดียว
    * เดิมโหลดทั้งตาราง 26,000 แถว (15 MB) ทุกครั้งที่เปิด · ย้อนกลับไปติดตามครบใช้แค่สายของกลุ่มเดียว
@@ -400,6 +404,7 @@ async function listFollow(req: AuthedReq, res: ApiRes) {
       order by f.created_at desc, f.id desc`,
     [limit, offset, ...bandParams, buSet, ...extraParams],
   );
+  st.mark('rows');
 
   /**
    * 🔴 **`total` ต้องเป็นยอดจริงทั้งตาราง ไม่ใช่จำนวนแถวที่เพิ่งส่งไป** (20 ก.ย. 2569)
@@ -413,14 +418,17 @@ async function listFollow(req: AuthedReq, res: ApiRes) {
     `select count(*)::text as n from ${followTable} f ${followBuJoin('f')} ${countWhere}`,
     [...bandParams, buSet, ...extraParams],
   );
+  st.mark('count');
   const total = Number(countRows[0]?.n ?? rows.length);
   // ชื่อเจ้าของเบอร์ฉุกเฉิน (เจ้าของ 29 ต.ค. 2569 "เติมชื่อเจ้าของเบอร์") — หาไม่เจอ = ขึ้นแค่เบอร์
   const items = rows.map(toResponse);
   const emgNames = await staffNamesOfPhones(items.map((it) => it.emergency_phone));
+  st.mark('names');
   for (const it of items) {
     const k = (it.emergency_phone ?? '').replace(/\D/g, '').slice(-9);
     if (k && emgNames.has(k)) (it as Record<string, unknown>).emergency_name = emgNames.get(k);
   }
+  res.setHeader?.('Server-Timing', st.header());
   return res.status(200).json({
     items,
     /** ยอดจริงทั้งตาราง — ฝั่งจอใช้ตัวนี้ตัดสินว่าต้องดึงหน้าต่อไปไหม */
