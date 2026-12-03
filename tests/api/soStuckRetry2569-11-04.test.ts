@@ -52,7 +52,8 @@ describe('ต่อสาย', () => {
     const h = read('api/_handlers/matching-job-postings.ts');
     expect(h).toContain("cancelPendingJobPostingRequest(existing.id, `ยกเลิกโดย ${req.user.email ?? req.user.sub}`)");
     expect(h).toContain("'So Scraping เริ่มงานแล้ว ยกเลิกไม่ได้'");
-    expect(h).toContain('return res.status(200).json({ items: await withStuckIssues(items) });');
+    // 3 ธ.ค. 2569 การ์ดได้ snapshot แบบย่อ (ไม่ส่งข้อความโพสต์) แล้วค่อยแนบเหตุใบค้าง
+    expect(h).toContain('return res.status(200).json({ items: await withStuckIssues(slim) });');
   });
   it('ป๊อป: ค้าง = แผงเหตุ + 2 ปุ่ม · ไม่สำเร็จ = เหตุ + ปุ่ม "สั่งใหม่" · เติมฟอร์มจากใบเดิม · บัญชีตั้งต้นไม่ใช่บัญชีเดิม', () => {
     const panel = read('src/components/jobs/SoStuckPanel.tsx');

@@ -253,11 +253,17 @@ const FOLLOW_PAGE_CONCURRENCY = 8;
  * เจ้าของ 8 ต.ค. 2569 "หน้าอื่นที่ช้าไล่แก้ให้เร็วด้วย" — วัดจริง: 4,208 แถว = 9 หน้า โหลดต่อกันทีละหน้ารวม ~2.4 วิ
  * ลำดับแถวเหมือนเดิม (ต่อหน้าตาม offset) · เส้นเก่าที่ไม่ส่ง has_more/total = หน้าเดียวจบ
  */
+/** เฉพาะบางสาย (3 ธ.ค. 2569) — หัวข้อเดียว (หน้าดูแลหลังเริ่มงาน) · กลุ่มเดียว (ย้อนกลับไปติดตามครบ) · ไม่ส่ง = ทั้งตาราง */
+export type FollowListFilter = { topic?: string; groupId?: string };
+
 async function fetchFollowPage(
   offset: number,
   band?: FollowRefreshBand,
+  filter?: FollowListFilter,
 ): Promise<{ items: FollowEntry[]; total?: number; has_more?: boolean }> {
   const qs = new URLSearchParams({ limit: String(FOLLOW_PAGE_SIZE), offset: String(offset) });
+  if (filter?.topic) qs.set('topic', filter.topic);
+  if (filter?.groupId) qs.set('group_id', filter.groupId);
   if (band) {
     qs.set('band_from', band.from);
     qs.set('band_to', band.to);
@@ -278,8 +284,8 @@ export function followListShortfall(): { loaded: number; total: number } | null 
   return lastFollowListShortfall;
 }
 
-export async function listFollowEntries(): Promise<FollowEntry[]> {
-  const first = await fetchFollowPage(0);
+export async function listFollowEntries(filter?: FollowListFilter): Promise<FollowEntry[]> {
+  const first = await fetchFollowPage(0, undefined, filter);
   lastFollowListShortfall = null;
   const all: FollowEntry[] = [...first.items];
   if (first.items.length > 0 && first.has_more === true) {
@@ -290,14 +296,14 @@ export async function listFollowEntries(): Promise<FollowEntry[]> {
       const offsets: number[] = [];
       for (let off = all.length; off < total && offsets.length < FOLLOW_MAX_PAGES - 1; off += step) offsets.push(off);
       for (let i = 0; i < offsets.length; i += FOLLOW_PAGE_CONCURRENCY) {
-        const pages = await Promise.all(offsets.slice(i, i + FOLLOW_PAGE_CONCURRENCY).map((o) => fetchFollowPage(o)));
+        const pages = await Promise.all(offsets.slice(i, i + FOLLOW_PAGE_CONCURRENCY).map((o) => fetchFollowPage(o, undefined, filter)));
         for (const p of pages) all.push(...p.items);
       }
       if (total > all.length) lastFollowListShortfall = { loaded: all.length, total };
     } else {
       // ไม่รู้ยอดรวม — ไล่ทีละหน้าแบบเดิม
       for (let page = 1; page < FOLLOW_MAX_PAGES; page += 1) {
-        const p = await fetchFollowPage(all.length);
+        const p = await fetchFollowPage(all.length, undefined, filter);
         all.push(...p.items);
         if (p.items.length === 0 || p.has_more !== true) break;
       }

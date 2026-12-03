@@ -127,10 +127,13 @@ export async function deleteRecruitChannel(id: string): Promise<void> {
 export async function fetchRecruitPostings(options: {
   jobId?: string | null;
   standaloneOnly?: boolean;
+  /** ลิงก์รวมต่อช่องทาง (การ์ดกล่องงาน · `collapsePostingLinks`) — ห้ามใช้กับป๊อปที่ต้องการลิงก์จริง */
+  slim?: boolean;
 } = {}): Promise<RecruitPosting[]> {
   const params = new URLSearchParams();
   if (options.jobId) params.set('jobId', options.jobId);
   if (options.standaloneOnly) params.set('standalone', '1');
+  if (options.slim) params.set('slim', '1');
   const qs = params.toString();
   const r = await apiFetch(`/api/recruit/postings${qs ? `?${qs}` : ''}`);
   // พก status มาด้วย — หน้ากล่องงานต้องแยก "ไม่มีสิทธิ์" ออกจาก "ต่อไม่ติด" (ดู HttpError)

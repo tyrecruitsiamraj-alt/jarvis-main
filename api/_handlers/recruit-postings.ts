@@ -22,6 +22,7 @@ import {
 } from '../_lib/recruitPostings.js';
 import { auditFromAuthed } from '../_lib/audit.js';
 import { normalizeAppDepartmentCode } from '../../src/lib/departmentCodes.js';
+import { collapsePostingLinks } from '../../src/lib/recruitPostings.js';
 import { resolveApplyFormForBu, setPostingApplyForm } from '../_lib/applyForms.js';
 
 function isPlainObject(v: unknown): v is Record<string, unknown> {
@@ -73,7 +74,8 @@ async function handler(req: AuthedReq, res: ApiRes) {
         standaloneOnly: getQuery(req, 'standalone') === '1',
         departmentCodes: scopedCodes,
       });
-      return res.status(200).json(items);
+      // การ์ดกล่องงาน = ลิงก์รวมต่อช่องทาง (`collapsePostingLinks`) — 3.7 MB → ไม่กี่ร้อย KB
+      return res.status(200).json(getQuery(req, 'slim') === '1' ? items.map(collapsePostingLinks) : items);
     }
 
     if (method === 'POST') {

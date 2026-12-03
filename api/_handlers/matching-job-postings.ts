@@ -44,6 +44,14 @@ async function linkCodeBelongsToJob(code: string, jobId: string): Promise<boolea
  * ใบที่ค้าง (pending) — แนบเหตุจาก So Scraping ให้การ์ดบอร์ดบอกได้เลยไม่ต้องเปิดป๊อป (เจ้าของ 4 พ.ย. 2569 ฉบับ 9 ข้อ 6)
  * ใบค้างมีไม่กี่ใบ · รอใบละไม่เกิน 4 วิ · อ่านไม่ได้ = ไม่มีเหตุ (การ์ดยังขึ้นป้ายสถานะ)
  */
+/** snapshot ที่การ์ดกล่องงานอ่านได้ — ส่งผ่าน phone-box ไหม · บัญชีไหน · แบบโพสต์ (ของเล็ก) */
+function boardSnapshotOf(snap: Record<string, unknown> | null | undefined): Record<string, unknown> | null {
+  if (!snap) return null;
+  const out: Record<string, unknown> = {};
+  for (const k of ['sent_via', 'account_name', 'post_mode']) if (snap[k] !== undefined) out[k] = snap[k];
+  return out;
+}
+
 const STUCK_ISSUE_WAIT_MS = 4_000;
 /**
  * จำเหตุต่อใบ 3 นาที (3 ธ.ค. 2569 เจ้าของ "หน้าสรรหาโหลดช้ามาก") — So Scraping ช้า/ล่ม = ทุกครั้งที่เปิดกล่องงานรอครบ 4 วิ
@@ -217,7 +225,9 @@ async function handler(req: AuthedReq, res: ApiRes) {
       if (getQuery(req, 'board') === '1') {
         const scoped = await loadScopedRequestNoSet(req.user);
         const items = scopePostings(await listLatestJobPostingsForBoard(), scoped);
-        return res.status(200).json({ items: await withStuckIssues(items) });
+        // การ์ดใช้แค่สถานะ/เหตุ — ไม่ส่งข้อความโพสต์ · ลิงก์กลุ่ม · คุณสมบัติ ฯลฯ (3 ธ.ค. 2569 · 1.5 MB ทุกครั้งที่เปิดกล่องงาน)
+        const slim = items.map((it) => ({ ...it, job_snapshot: boardSnapshotOf(it.job_snapshot) }));
+        return res.status(200).json({ items: await withStuckIssues(slim) });
       }
       const status = normalizeJobPostingStatus(getQuery(req, 'status'));
       const scoped = await loadScopedRequestNoSet(req.user);

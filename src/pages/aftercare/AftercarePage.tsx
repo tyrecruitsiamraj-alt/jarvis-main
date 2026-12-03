@@ -105,7 +105,6 @@ const AftercarePage: React.FC = () => {
    */
   const [calls, setCalls] = useState<FollowEntry[]>([]);
   /** ทุกสาย (ทุกหัวข้อ) — ย้อนกลับต้องหาสายของแผนติดตามเดิม */
-  const [allEntries, setAllEntries] = useState<FollowEntry[]>([]);
   /** ตัวกรองเจ้าของงาน (เจ้าของ 19 ต.ค. 2569) — '' = ทุกคน */
   const [owner, setOwner] = useState('');
   /** ป๊อปตั้งรอบ (หน้าต่างแบบป๊อปย้าย · 19 ต.ค. 2569) */
@@ -128,14 +127,11 @@ const AftercarePage: React.FC = () => {
       })
       .catch((e) => setError(friendlyErrorText(e, 'โหลดรายชื่อไม่สำเร็จ')))
       .finally(() => setLoading(false));
-    /* สายจริงของหัวข้อนี้ — พลาดแล้วปฏิทินยังขึ้นได้ (แค่ไม่มีชั้น "สายจริง") จึงกลืน error */
-    listFollowEntries()
-      .then((rows) => {
-        setAllEntries(rows);
-        setCalls(rows.filter((r) => r.topic === AFTERCARE_TOPIC));
-      })
+    /* สายจริงของหัวข้อนี้ — พลาดแล้วปฏิทินยังขึ้นได้ (แค่ไม่มีชั้น "สายจริง") จึงกลืน error
+     * 3 ธ.ค. 2569 ขอเฉพาะหัวข้อนี้จาก server (เดิมโหลดสายติดตามทั้งตาราง 26,000 แถว · 15 MB แล้วกรองเหลือ ~10 แถว) */
+    listFollowEntries({ topic: AFTERCARE_TOPIC })
+      .then((rows) => setCalls(rows.filter((r) => r.topic === AFTERCARE_TOPIC)))
       .catch(() => {
-        setAllEntries([]);
         setCalls([]);
         setCallsError(true);
       });
@@ -233,7 +229,9 @@ const AftercarePage: React.FC = () => {
     setSavingPhone(p.phone_e164);
     setNotice(null);
     try {
-      const ids = revertReopenIds(allEntries, p);
+      // สายของแผนเดิม — ขอเฉพาะกลุ่มของคนนี้ตอนกด (ไม่มีกลุ่ม = ทั้งตาราง · ใบเก่ามาก ๆ เท่านั้น)
+      const entries = await listFollowEntries(p.follow_group_id ? { groupId: p.follow_group_id } : undefined);
+      const ids = revertReopenIds(entries, p);
       if (ids.length === 0) throw new Error('ไม่เจอสายติดตามที่ปิดตอนย้าย — ย้อนกลับเองไม่ได้');
       for (const id of ids) await reopenFollowEntry(id);
       await revertAftercare(p.phone_e164);

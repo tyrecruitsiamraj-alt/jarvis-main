@@ -313,8 +313,22 @@ async function listFollow(req: AuthedReq, res: ApiRes) {
   const bandParams = band ? [band.from, band.to, band.since] : [];
   // เห็นเฉพาะ BU ในสิทธิ์ (ตรวจทั้งระบบ 10 พ.ย. 2569 · เจ้าของ Choice "เห็นเฉพาะ BU ตัวเอง") — BU ของสาย = นิยามเดียวกับหน้าหลัก (`followBuSql`)
   const buSet = await viewerBuSet(req.user);
-  const listWhere = `where ${[band ? bandCond('$3', '$4', '$5') : null, buVisibleSql(followBuSql('f'), band ? '$6' : '$3')].filter(Boolean).join(' and ')}`;
-  const countWhere = `where ${[band ? bandCond('$1', '$2', '$3') : null, buVisibleSql(followBuSql('f'), band ? '$4' : '$1')].filter(Boolean).join(' and ')}`;
+  /**
+   * `?topic=` / `?group_id=` (3 ธ.ค. 2569 เจ้าของ "ไล่เช็คทุกหน้าว่าหน้าไหนช้า") — หน้าดูแลหลังเริ่มงานใช้แค่สายหัวข้อเดียว
+   * เดิมโหลดทั้งตาราง 26,000 แถว (15 MB) ทุกครั้งที่เปิด · ย้อนกลับไปติดตามครบใช้แค่สายของกลุ่มเดียว
+   */
+  const topicFilter = typeof req.query?.topic === 'string' && req.query.topic.trim() ? req.query.topic.trim().slice(0, 200) : null;
+  const groupFilter = typeof req.query?.group_id === 'string' && /^[0-9a-f-]{36}$/i.test(req.query.group_id) ? req.query.group_id : null;
+  const extraParams = [topicFilter, groupFilter].filter((v): v is string => v !== null);
+  const extraCond = (first: number) => {
+    const out: string[] = [];
+    let i = first;
+    if (topicFilter) out.push('btrim(f.topic) = $' + String(i++));
+    if (groupFilter) out.push('f.group_id::text = $' + String(i++));
+    return out;
+  };
+  const listWhere = `where ${[band ? bandCond('$3', '$4', '$5') : null, buVisibleSql(followBuSql('f'), band ? '$6' : '$3'), ...extraCond(band ? 7 : 4)].filter(Boolean).join(' and ')}`;
+  const countWhere = `where ${[band ? bandCond('$1', '$2', '$3') : null, buVisibleSql(followBuSql('f'), band ? '$4' : '$1'), ...extraCond(band ? 5 : 2)].filter(Boolean).join(' and ')}`;
 
   const { rows } = await dbQuery<FollowRow>(
     /**
@@ -384,7 +398,7 @@ async function listFollow(req: AuthedReq, res: ApiRes) {
        left join um umsi on umsi.id = f.staff_called_by::text
        left join um umse on umse.email = lower(btrim(f.staff_called_by_name))
       order by f.created_at desc, f.id desc`,
-    [limit, offset, ...bandParams, buSet],
+    [limit, offset, ...bandParams, buSet, ...extraParams],
   );
 
   /**
@@ -397,7 +411,7 @@ async function listFollow(req: AuthedReq, res: ApiRes) {
   const { rows: countRows } = await dbQuery<{ n: string }>(
     // รอบรีเฟรชช่วงนี้ = ยอดของช่วงเดียวกัน (has_more ของช่วง)
     `select count(*)::text as n from ${followTable} f ${followBuJoin('f')} ${countWhere}`,
-    [...bandParams, buSet],
+    [...bandParams, buSet, ...extraParams],
   );
   const total = Number(countRows[0]?.n ?? rows.length);
   // ชื่อเจ้าของเบอร์ฉุกเฉิน (เจ้าของ 29 ต.ค. 2569 "เติมชื่อเจ้าของเบอร์") — หาไม่เจอ = ขึ้นแค่เบอร์

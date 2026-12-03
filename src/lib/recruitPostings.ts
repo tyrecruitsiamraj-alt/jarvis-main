@@ -105,6 +105,30 @@ export type RecruitPostingLink = {
   fbGroupId?: string | null;
 };
 
+/**
+ * ═══ ประกาศแบบย่อสำหรับการ์ดกล่องงาน (`?slim=1` · 3 ธ.ค. 2569 เจ้าของ "ไล่เช็คทุกหน้าว่าหน้าไหนช้า") ═══
+ * การ์ดใช้ลิงก์แค่ 3 อย่าง: ยอดคลิกรวมต่อช่องทาง · ยอดคลิกรวมของใบ · Gen link ล่าสุด (เวลา + คนกด)
+ * ⇒ รวมลิงก์ที่ป้ายช่องทางเดียวกันเป็นแถวเดียว: คลิกรวม · เวลา/คนของลิงก์ล่าสุด — เดิมส่งลิงก์ทุกตัว 7,965 ลิงก์ (3.7 MB)
+ * ห้ามใช้ข้อมูลแบบย่อกับป๊อปที่ต้องการลิงก์จริง (รหัสลิงก์ · โน้ต) — ป๊อปพวกนั้นโหลดประกาศของใบเองอยู่แล้ว
+ */
+export function collapsePostingLinks<P extends { links: RecruitPostingLink[] }>(posting: P): P {
+  const byLabel = new Map<string, RecruitPostingLink>();
+  for (const l of posting.links) {
+    const key = l.channelLabel ?? '';
+    const cur = byLabel.get(key);
+    if (!cur) {
+      byLabel.set(key, { id: l.id, channelId: null, channelLabel: l.channelLabel, code: '', note: null, hitCount: l.hitCount ?? 0, createdAt: l.createdAt, createdByName: l.createdByName ?? null, fbGroupId: null });
+      continue;
+    }
+    cur.hitCount += l.hitCount ?? 0;
+    if (l.createdAt > cur.createdAt) {
+      cur.createdAt = l.createdAt;
+      cur.createdByName = l.createdByName ?? null;
+    }
+  }
+  return { ...posting, links: [...byLabel.values()] };
+}
+
 export type RecruitPosting = {
   id: string;
   jobId: string | null;

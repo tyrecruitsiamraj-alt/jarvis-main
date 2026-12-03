@@ -1219,7 +1219,8 @@ const JobBoardView: React.FC<JobBoardViewProps> = ({
     if (!isStaff || !postingsWanted) return;
     let cancelled = false;
     setPostingsState('loading');
-    fetchRecruitPostings()
+    // การ์ดใช้แค่ยอดคลิกรวมต่อช่องทาง + Gen link ล่าสุด ⇒ ขอแบบย่อ (3 ธ.ค. 2569 · เดิม 3.7 MB ทุกครั้งที่เปิดกล่องงาน)
+    fetchRecruitPostings({ slim: true })
       .then((p) => {
         if (!cancelled) {
           setPostings(p);
