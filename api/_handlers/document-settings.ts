@@ -49,7 +49,9 @@ async function handler(req: AuthedReq, res: ApiRes) {
       }
       const readiness = await documentReadiness();
       const base = { enabled: readiness.enabled, ready: readiness.ready, hasHistory: await hasDocumentHistory(req.user).catch(() => false) };
-      if (!isAdmin) return res.status(200).json(base);
+      // ?brief=1 = แค่เปิดใช้ไหม (หน้างานสรรหา · 3 ธ.ค. 2569) — ไม่ถามรายชื่อโมเดลจากเซิร์ฟเวอร์ AI
+      // เดิมบัญชีแอดมินรอเซิร์ฟเวอร์ AI ที่ติดต่อไม่ได้ครบ 8 วิ ทุกครั้งที่เปิดหน้า
+      if (!isAdmin || one(req.query?.brief) === '1') return res.status(200).json(base);
       const [settings, templates, backlog, ocrModels] = await Promise.all([getDocumentSettings(), listActiveTemplates().catch(() => []), outboxBacklog(), listOcrModels()]);
       return res.status(200).json({
         ...base,

@@ -26,7 +26,7 @@ import ImportApplicantsDialog from '@/components/recruit-rm/ImportApplicantsDial
 import ApplicantContactDialog from '@/components/recruit-rm/ApplicantContactDialog';
 import ScrapCandidateDialog from '@/components/recruit-rm/ScrapCandidateDialog';
 import SendDocumentsSection from '@/components/documents/SendDocumentsSection';
-import { fetchDocumentSettings } from '@/lib/documents/documentsStaffApi';
+import { fetchDocumentSettingsBrief } from '@/lib/documents/documentsStaffApi';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import {
   EMPTY_RM_FILTERS,
@@ -353,7 +353,7 @@ const RmWorkspace: React.FC<{
   const [docsEnabled, setDocsEnabled] = useState(false);
   useEffect(() => {
     let alive = true;
-    fetchDocumentSettings()
+    fetchDocumentSettingsBrief()
       .then((s) => alive && setDocsEnabled(s.enabled))
       .catch(() => undefined);
     return () => {

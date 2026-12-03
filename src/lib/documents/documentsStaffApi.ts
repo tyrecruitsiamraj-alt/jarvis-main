@@ -73,6 +73,8 @@ export type DocumentSettingsView = {
   templates?: { docType: DocId; title: string; version: number | null; pages: number; updatedAt: string | null; updatedByName: string | null }[];
 };
 export const fetchDocumentSettings = () => get<DocumentSettingsView>('/api/document-settings');
+/** แค่เปิดใช้ไหม/พร้อมไหม — หน้าที่ไม่ได้ตั้งค่า (ไม่รอรายชื่อโมเดลจากเซิร์ฟเวอร์ AI) */
+export const fetchDocumentSettingsBrief = () => get<Pick<DocumentSettingsView, 'enabled' | 'ready' | 'hasHistory'>>('/api/document-settings?brief=1');
 export const saveDocumentSettings = (patch: { enabled?: boolean; lineChannelId?: string; liffId?: string; ocrModel?: string }) =>
   send<{ ok: true }>('/api/document-settings', 'PUT', patch);
 export const uploadDocumentTemplate = (docType: DocId, pages: string[]) =>

@@ -51,7 +51,13 @@ const uuidRe = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9
 
 const COLS_BASE =
   'id, job_id, request_no, request_type, status, reason, notes, requested_by_user_id, requested_by_name, created_at, updated_at';
-const COLS = `${COLS_BASE}, job_snapshot`;
+/**
+ * รายการ (บอร์ด · ตัวแจ้งเตือน · ประวัติใบ) ไม่ดึงผลรายกลุ่มของ phone-box (`phone_box_posts`) — 3 ธ.ค. 2569 เจ้าของ "หน้าสรรหาโหลดช้ามาก"
+ * ก้อนนี้โตเป็น 3.2 MB จาก ~3,000 โพสต์ตั้งแต่เริ่มเก็บ 2 ธ.ค. · หน้ากล่องงานดึงทั้งก้อนทุกครั้งที่เปิด (เส้นนี้ 7–12 วิ)
+ * ⇒ ใช้เฉพาะตอนเปิดสถานะ phone-box ของใบเดียว (`getJobPostingRequestById`) · ตัวเฝ้า/ยอดต่อใบอ่านด้วย SQL ของตัวเอง
+ */
+const COLS = `${COLS_BASE}, job_snapshot - 'phone_box_posts' as job_snapshot`;
+const COLS_FULL = `${COLS_BASE}, job_snapshot`;
 
 function isMissingTable(e: unknown): boolean {
   const msg = e instanceof Error ? e.message : String(e);
@@ -65,9 +71,9 @@ function isMissingSnapshotCol(e: unknown): boolean {
 }
 
 /** SELECT ที่ fallback อ่านแบบไม่มี job_snapshot เมื่อ env ยังไม่ migrate 055 */
-async function selectPostings(tail: string, params: unknown[]): Promise<JobPostingRequest[]> {
+async function selectPostings(tail: string, params: unknown[], opts: { phoneBoxPosts?: boolean } = {}): Promise<JobPostingRequest[]> {
   try {
-    const { rows } = await dbQuery<Row>(`select ${COLS} from ${table} ${tail}`, params);
+    const { rows } = await dbQuery<Row>(`select ${opts.phoneBoxPosts ? COLS_FULL : COLS} from ${table} ${tail}`, params);
     return rows.map(mapRow);
   } catch (e) {
     if (isMissingSnapshotCol(e)) {
@@ -196,8 +202,12 @@ function latestPerType(rows: JobPostingRequest[]): JobPostingRequest[] {
 /** ป้ายสถานะบนการ์ดกล่องงาน — คำขอล่าสุดต่อ (ใบ, ประเภท) ย้อน `days` วัน */
 export async function listLatestJobPostingsForBoard(days = 90): Promise<JobPostingRequest[]> {
   try {
+    // ใบล่าสุดต่อ (ใบ, ประเภท) เลือกที่ฐาน (3 ธ.ค. 2569 หน้าช้า) — เดิมดึงทุกใบ 90 วันพร้อม snapshot มาทิ้งที่ server
     const rows = await selectPostings(
-      `where created_at > now() - make_interval(days => $1::int) order by created_at desc limit 5000`,
+      `where id in (select distinct on (job_id, request_type) id from ${table}
+                     where created_at > now() - make_interval(days => $1::int)
+                     order by job_id, request_type, created_at desc)
+       order by created_at desc limit 5000`,
       [days],
     );
     return latestPerType(rows);
@@ -326,7 +336,8 @@ export async function getJobPostingRequestById(id: string): Promise<JobPostingRe
   const key = id.trim();
   if (!key || !uuidRe.test(key)) return null;
   try {
-    const rows = await selectPostings(`where id = $1 limit 1`, [key]);
+    // ใบเดียว = ดึงครบรวมผล phone-box (ป๊อปสถานะ phone-box อ่าน/เขียนช่องนี้)
+    const rows = await selectPostings(`where id = $1 limit 1`, [key], { phoneBoxPosts: true });
     return rows[0] ?? null;
   } catch (e) {
     if (isMissingTable(e)) return null;

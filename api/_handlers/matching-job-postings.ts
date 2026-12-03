@@ -45,17 +45,33 @@ async function linkCodeBelongsToJob(code: string, jobId: string): Promise<boolea
  * ใบค้างมีไม่กี่ใบ · รอใบละไม่เกิน 4 วิ · อ่านไม่ได้ = ไม่มีเหตุ (การ์ดยังขึ้นป้ายสถานะ)
  */
 const STUCK_ISSUE_WAIT_MS = 4_000;
+/**
+ * จำเหตุต่อใบ 3 นาที (3 ธ.ค. 2569 เจ้าของ "หน้าสรรหาโหลดช้ามาก") — So Scraping ช้า/ล่ม = ทุกครั้งที่เปิดกล่องงานรอครบ 4 วิ
+ * ⇒ ถามใหม่ไม่เกิน 3 นาทีครั้ง (จำทั้งผลที่ได้และผลว่าง) · ป้ายสถานะบนการ์ดยังมาจากฐานตามเดิม
+ */
+const STUCK_ISSUE_TTL_MS = 3 * 60_000;
+const stuckIssueCache = new Map<string, { at: number; issues: string[] }>();
+async function stuckIssuesOf(requestNo: string, type: 'content' | 'scraping'): Promise<string[]> {
+  const key = `${requestNo}|${type}`;
+  const hit = stuckIssueCache.get(key);
+  if (hit && Date.now() - hit.at < STUCK_ISSUE_TTL_MS) return hit.issues;
+  const info = await Promise.race([
+    fetchSoStatusOf(requestNo, type),
+    new Promise<null>((r) => setTimeout(() => r(null), STUCK_ISSUE_WAIT_MS)),
+  ]).catch(() => null);
+  const issues = info?.issues ?? [];
+  if (stuckIssueCache.size > 500) stuckIssueCache.clear();
+  stuckIssueCache.set(key, { at: Date.now(), issues });
+  return issues;
+}
 async function withStuckIssues<T extends { status: string; request_no: string | null; request_type: string }>(items: T[]): Promise<Array<T & { issues?: string[] }>> {
   const stuck = items.filter((it) => it.status === 'pending' && it.request_no).slice(0, 20);
   if (stuck.length === 0) return items;
   const found = new Map<T, string[]>();
   await Promise.all(
     stuck.map(async (it) => {
-      const info = await Promise.race([
-        fetchSoStatusOf(it.request_no!, it.request_type === 'scraping' ? 'scraping' : 'content'),
-        new Promise<null>((r) => setTimeout(() => r(null), STUCK_ISSUE_WAIT_MS)),
-      ]).catch(() => null);
-      if (info?.issues.length) found.set(it, info.issues);
+      const issues = await stuckIssuesOf(it.request_no!, it.request_type === 'scraping' ? 'scraping' : 'content');
+      if (issues.length) found.set(it, issues);
     }),
   );
   return items.map((it) => (found.has(it) ? { ...it, issues: found.get(it) } : it));
