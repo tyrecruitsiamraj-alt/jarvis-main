@@ -280,7 +280,7 @@ export default function ManualPostPanel({ job, onChanged }: { job: JobRequest; o
   return (
     <div className="space-y-3" data-testid="manual-post">
       <MultiChannelPicker value={channels} onChange={setChannels} />
-      {fbGroupChannel ? <SoGroupPicker groups={groups} jobBu={jobBuOf(job)} jobSector={jobUnitSectorOf(job)} value={picked} onChange={setPicked} /> : null}
+      {fbGroupChannel ? <SoGroupPicker groups={groups} jobBu={jobBuOf(job)} jobSector={jobUnitSectorOf(job)} value={picked} onChange={setPicked} sortByClicks /> : null}
       <section className="space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <Label htmlFor={`manual-caption-${job.id}`} className="text-sm font-medium">

@@ -38,6 +38,7 @@ export default function SoGroupPicker({
   jobSector = null,
   value,
   onChange,
+  sortByClicks = false,
 }: {
   groups: readonly SoOptGroup[] | null;
   /** ธุรกิจของใบขอ · null = ไม่รู้ (กล่องลอย) */
@@ -47,6 +48,8 @@ export default function SoGroupPicker({
   value: readonly string[];
   /** รับตัวอัปเดตจากค่าล่าสุด — กดติดกันเร็ว ๆ ต้องไม่ทับกัน */
   onChange: React.Dispatch<React.SetStateAction<string[]>>;
+  /** เรียงกลุ่มที่ลิงก์เรามีคนคลิกมากขึ้นก่อน (โพสต์เอง · เจ้าของ 3 ธ.ค. 2569) */
+  sortByClicks?: boolean;
 }) {
   if (groups === null) return <p className="text-xs text-muted-foreground">กำลังโหลดกลุ่ม Facebook…</p>;
   if (groups.length === 0) return <p className={cn('text-xs', TONE.warn.value)}>ยังไม่มีกลุ่ม Facebook ใน So Scraping — เพิ่มที่ ตั้งค่า → กลุ่มโพสต์</p>;
@@ -61,6 +64,7 @@ export default function SoGroupPicker({
       account={null}
       picked={value}
       cap={null}
+      sortByClicks={sortByClicks}
       onToggle={(ids, on) => onChange((prev) => (on ? [...new Set([...prev, ...ids])] : prev.filter((x) => !ids.includes(x))))}
     />
   );
@@ -86,6 +90,7 @@ export function SoGroupFilterPicker({
   recent,
   cap,
   onToggle,
+  sortByClicks = false,
 }: {
   /** id ของช่องติ๊ก (ไม่ชนกันเมื่อมีหลายป๊อป) */
   idPrefix: string;
@@ -105,13 +110,21 @@ export function SoGroupFilterPicker({
   /** ติ๊กได้สูงสุด (โพสต์ที่บัญชีเหลือวันนี้) · null = ไม่จำกัด */
   cap: number | null;
   onToggle: (ids: string[], on: boolean) => void;
+  /**
+   * เรียงกลุ่มที่ลิงก์เรามีคนคลิกมากขึ้นก่อน (เจ้าของ 3 ธ.ค. 2569 "โพสต์เอง เรียงกลุ่มที่มีคนคลิกเยอะขึ้นมาให้หน่อย")
+   * คลิกเท่ากัน = ลำดับเดิม (โพสต์ได้ 30 วันมากไปน้อย) · รอยอดคลิกก่อนค่อยขึ้นรายการ (ไม่ให้แถวกระโดดตอนยอดมา)
+   */
+  sortByClicks?: boolean;
 }) {
   const usable = React.useMemo(() => groups.filter((g) => soGroupUsable(g, account)), [groups, account]);
   // คลิก · กรอก จากลิงก์ของกลุ่ม ยอดทั้งหมด (เจ้าของ 10 พ.ย. 2569 "ต่อไปเวลาเลือกกลุ่ม Auto post ได้เลือกกลุ่มถูก")
   const [ours, setOurs] = React.useState<FbGroupStats | null>(null);
+  const [oursDone, setOursDone] = React.useState(false);
   React.useEffect(() => {
     let alive = true;
-    void fetchFbGroupStats().then((s) => alive && setOurs(s));
+    void fetchFbGroupStats()
+      .then((s) => alive && setOurs(s))
+      .finally(() => alive && setOursDone(true));
     return () => {
       alive = false;
     };
@@ -131,9 +144,17 @@ export function SoGroupFilterPicker({
   const provinces = soFilterProvinces(usable, bu, sector);
   const prov = provinces.includes(province) ? province : '';
   const q = query.trim().toLowerCase();
-  const list = q
+  const filteredList = q
     ? usable.filter((g) => [soGroupLabel(g, allGroups), g.fbGroupId ?? '', g.id].some((t) => t.toLowerCase().includes(q)))
     : soFilterGroups(usable, { bu, sector, province: prov });
+  const clicksOf = (g: SoOptGroup) => (ours ? fbGroupStatOf(ours, soGroupLinkKey(g), g.name).clicks : 0);
+  const list = sortByClicks && ours
+    ? filteredList
+        .map((g, i) => ({ g, i, c: clicksOf(g) }))
+        .sort((a, b) => b.c - a.c || a.i - b.i)
+        .map((x) => x.g)
+    : filteredList;
+  const waitClicks = sortByClicks && !oursDone;
 
   const ids = list.map((g) => g.id);
   const n = ids.filter((id) => picked.includes(id)).length;
@@ -208,7 +229,9 @@ export function SoGroupFilterPicker({
             {q ? 'เจอ' : 'โพสต์ได้'} {NUM.format(ids.length)} กลุ่ม · เลือก {NUM.format(n)}
           </Label>
         </div>
-        {list.length === 0 ? (
+        {waitClicks ? (
+          <p className="px-3 py-2 text-sm text-muted-foreground">กำลังโหลดยอดคลิก…</p>
+        ) : list.length === 0 ? (
           <p className="px-3 py-2 text-sm text-muted-foreground">{q ? 'ไม่เจอกลุ่มชื่อนี้' : 'ไม่มีกลุ่มที่โพสต์ได้ในตัวเลือกนี้'}</p>
         ) : (
           <ul className="max-h-96 space-y-2 overflow-y-auto px-3 py-2">
