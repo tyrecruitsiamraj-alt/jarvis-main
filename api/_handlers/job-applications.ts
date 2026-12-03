@@ -51,6 +51,7 @@ import {
 import { repeatStaffMessage } from '../../src/lib/applicationRepeat.js';
 import { loadApplyCounts } from '../_lib/applicationApplyCount.js';
 import { lockAndFindRepeat } from '../_lib/applicationRepeatGuard.js';
+import { NO_STANDALONE_POSTING_MESSAGE, parseStandaloneKind, pickStandaloneEntryPosting } from '../_lib/standaloneEntryPosting.js';
 import {
   PROFILE_KEYS,
   changedProfilePatch,
@@ -815,6 +816,9 @@ async function createByStaff(req: AuthedReq, res: ApiRes) {
    * ทำในธุรกรรมเดียวกับ insert — ตัวส่งซ้ำต้องไม่เห็นใบนี้ในสภาพ "ยังไม่มีใครเลือก" แม้ชั่วขณะ
    */
   const callMode = b.call_mode === 'manual' || b.call_mode === 'ai' ? b.call_mode : null;
+  // เลือกกล่องลอยในช่องตำแหน่ง (3 ธ.ค. 2569 · `standaloneEntryPosting.ts`) — ผูกใบขอแล้วไม่ใช้
+  const standaloneKind = v.job_id ? null : parseStandaloneKind(b.standalone_kind);
+  let noStandalonePosting = false;
 
   let rows: Row[];
   let repeat: Date | null = null;
@@ -826,7 +830,12 @@ async function createByStaff(req: AuthedReq, res: ApiRes) {
         repeat = hit.lastAt;
         return [];
       }
-      const { rows: inserted } = await client.query<Row>(
+      const posting = standaloneKind ? await pickStandaloneEntryPosting(client, standaloneKind, entryDept.code) : null;
+      if (standaloneKind && !posting) {
+        noStandalonePosting = true;
+        return [];
+      }
+      let { rows: inserted } = await client.query<Row>(
         // 🔴 ต้องมี alias `a` — LIST_COLUMNS มีคอลัมน์ derived (origin) ที่อ้าง a.*
         // เดิมไม่มี alias → POST ตาย 500 'missing FROM-clause entry for table a'
         // ตั้งแต่เพิ่มคอลัมน์ origin 16 ส.ค. (บั๊กตระกูลเดียวกับที่เคยหลุดใน PATCH)
@@ -835,6 +844,17 @@ async function createByStaff(req: AuthedReq, res: ApiRes) {
        returning ${LIST_COLUMNS}`,
         staffInsertParams(v, staffName, await staffEntryDepartmentFor(v.job_id, entryDept.code)),
       );
+      if (posting && inserted[0]) {
+        // ใบอยู่กล่องไหน = posting_id (ชุดเดียวกับใบจากลิงก์) · BU = BU ของประกาศกล่องนั้น
+        ({ rows: inserted } = await client.query<Row>(
+          `update ${tbl} as a
+              set posting_id = $2, department_code = coalesce(nullif(btrim($3), ''), a.department_code),
+                  position_interest = coalesce(nullif(btrim(a.position_interest), ''), $4), updated_at = now()
+            where a.id = $1
+            returning ${LIST_COLUMNS}`,
+          [inserted[0].id, posting.id, posting.department_code, posting.label],
+        ));
+      }
       if (callMode && inserted[0]) {
         const { rows: chosen } = await client.query<Row>(
           `update ${tbl} as a
@@ -866,6 +886,7 @@ async function createByStaff(req: AuthedReq, res: ApiRes) {
     throw e;
   }
   if (repeat) return sendError(res, 409, 'Conflict', repeatStaffMessage(repeat));
+  if (noStandalonePosting) return sendError(res, 400, 'Bad request', NO_STANDALONE_POSTING_MESSAGE);
   const row = rows[0];
   if (!row) return sendError(res, 500, 'Server error', 'บันทึกไม่สำเร็จ');
   await recordApplicationConsent([String(row.id)], 'staff', staffName);
@@ -874,7 +895,7 @@ async function createByStaff(req: AuthedReq, res: ApiRes) {
     action: 'job_application.create_by_staff',
     entityType: 'job_application',
     entityId: row.id,
-    after: { phone: v.phone, specific_type: v.specific_type, license_types: v.license_types, call_mode: callMode },
+    after: { phone: v.phone, specific_type: v.specific_type, license_types: v.license_types, call_mode: callMode, standalone_kind: standaloneKind },
   });
 
   // บอกคนคีย์ว่าเบอร์นี้สมัครมาแล้วกี่ครั้ง (21 ต.ค. 2569) — รับใบตามกติกา 14 วันเหมือนเดิม

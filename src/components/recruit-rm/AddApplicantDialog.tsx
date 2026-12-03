@@ -24,6 +24,7 @@ import { publicJobTitle } from '@/lib/publicJobTitle';
 import { publicJobPositionLabel } from '@/lib/unitRequestDisplay';
 import type { JobRequest } from '@/types';
 import { createApplicationByStaff, type PublicApplication } from '@/lib/publicApplicationsApi';
+import { useRecruitPostingKinds } from '@/lib/recruitPostingKindsApi';
 import {
   RM_EDUCATION_LEVELS,
   RM_LICENSE_TYPES,
@@ -58,6 +59,12 @@ const DISTRICTS = districtsByProvince as Record<string, string[]>;
 
 /** ค่าในช่องตำแหน่งงาน = ยังไม่ผูกใบขอ */
 const NO_JOB = '__none__';
+/**
+ * กล่องลอยในช่องตำแหน่ง (เจ้าของ 3 ธ.ค. 2569 "เพิ่มตำแหน่งเป็น ขับรถนายไทย / ขับรถนายต่างชาติ / ขับรถส่วนกลาง / Valet-Parking ฯลฯ กล่องลอย")
+ * ค่า = `kind:<รหัสประเภท>` · server ผูกประกาศล่าสุดของกล่อง → คนเข้ากล่องลอยนั้น BU ตามประกาศ (`standaloneEntryPosting.ts`)
+ */
+const KIND_PREFIX = 'kind:';
+const kindOfPick = (pick: string): string | null => (pick.startsWith(KIND_PREFIX) ? pick.slice(KIND_PREFIX.length) : null);
 type CallMode = 'ai' | 'manual';
 
 const AddApplicantDialog: React.FC<{
@@ -86,6 +93,14 @@ const AddApplicantDialog: React.FC<{
   /** ใบขอที่เลือกในช่อง "ตำแหน่งงานที่สนใจ" (NO_JOB = ยังไม่ระบุ) */
   const [jobPick, setJobPick] = useState<string>(NO_JOB);
   const [openJobs, setOpenJobs] = useState<JobRequest[]>([]);
+  const postingKinds = useRecruitPostingKinds();
+  const activeKinds = postingKinds.filter((k) => k.isActive);
+  const pickedKind = (() => {
+    const code = kindOfPick(jobPick);
+    return code ? (postingKinds.find((k) => k.code === code) ?? null) : null;
+  })();
+  /** กล่องที่ตั้งว่า AI ไม่โทร — ส่ง AI ไม่ได้ เหลือเก็บไปโทรเอง */
+  const kindNoAi = pickedKind?.noAiCall === true;
   const [callMode, setCallMode] = useState<CallMode | ''>('');
   const [education, setEducation] = useState('');
   /** ช่องทางที่ผู้สมัครมาจาก — 1:1 ตาม ChannelPicker แบบใหม่ (2 ก.ย. 2569) */
@@ -140,7 +155,8 @@ const AddApplicantDialog: React.FC<{
     // ทุกใบต้องมีช่องทาง (เจ้าของ 28 ต.ค. 2569 Choice "บังคับทุกทางเข้า")
     if (!channel) return setError('เลือกช่องทางการรับสมัครก่อน');
     if (!consent) return setError(PDPA_CONSENT_REQUIRED_MESSAGE_STAFF);
-    const picked = jobPick === NO_JOB ? null : (openJobs.find((j) => j.id === jobPick) ?? null);
+    if (kindNoAi && callMode === 'ai') return setError('กล่องนี้ตั้งไว้ว่า AI ไม่โทร เลือก "ไม่ส่ง · เก็บไปโทรเอง"');
+    const picked = jobPick === NO_JOB || pickedKind ? null : (openJobs.find((j) => j.id === jobPick) ?? null);
     // เปิดจากป๊อปของใบที่ไม่อยู่ในลิสต์ใบเปิด (หรือลิสต์ยังไม่มา) = ใช้ข้อมูลใบที่ส่งมา
     const fromProp = !picked && job && jobPick === job.id ? job : null;
 
@@ -149,6 +165,7 @@ const AddApplicantDialog: React.FC<{
       const created = await createApplicationByStaff({
         // ผูกใบขอเมื่อเปิดจากป๊อปของใบ (ดู prop `job` ข้างบน)
         job_id: picked?.id ?? fromProp?.id ?? null,
+        standalone_kind: pickedKind?.code ?? null,
         job_title: picked ? publicJobPositionLabel(picked) : (fromProp?.title ?? null),
         unit_name: picked ? (picked.unit_name ?? null) : (fromProp?.unitName ?? null),
         first_name: firstName.trim(),
@@ -159,7 +176,7 @@ const AddApplicantDialog: React.FC<{
         line_id: lineId.trim() || null,
         province: province || null,
         district: district || null,
-        position_interest: picked ? publicJobTitle(picked) : (fromProp?.positionLabel ?? null),
+        position_interest: picked ? publicJobTitle(picked) : pickedKind ? pickedKind.label : (fromProp?.positionLabel ?? null),
         education: education || null,
         // 2 ธ.ค. 2569 เจ้าของ "ทำไมต้องเลือก ทำไมไม่ Lock ตามคนกด" — คนนำเข้า = บัญชีที่กดบันทึก (server จด created_by_name)
         responsible_name: null,
@@ -268,12 +285,20 @@ const AddApplicantDialog: React.FC<{
               <div aria-label="ตำแหน่งงานที่สนใจ" data-testid="add-applicant-job">
                 <SearchableSelect
                   value={jobPick}
-                  onChange={setJobPick}
-                  placeholder="เลือกใบขอ"
-                  searchPlaceholder="พิมพ์ชื่อหน่วยงาน ตำแหน่ง หรือเลขที่ใบขอ"
-                  emptyText="ไม่พบใบขอ"
+                  onChange={(v) => {
+                    setJobPick(v);
+                    const code = kindOfPick(v);
+                    if (code && postingKinds.find((k) => k.code === code)?.noAiCall && callMode === 'ai') setCallMode('');
+                  }}
+                  placeholder="เลือกใบขอหรือกล่องลอย"
+                  searchPlaceholder="พิมพ์ชื่อหน่วยงาน ตำแหน่ง เลขที่ใบขอ หรือชื่อกล่อง"
+                  emptyText="ไม่พบ"
                   options={[
                     { value: NO_JOB, label: 'ยังไม่ระบุ — หาล่วงหน้า' },
+                    ...activeKinds.map((k) => ({
+                      value: `${KIND_PREFIX}${k.code}`,
+                      label: `กล่องลอย · ${k.label}`,
+                    })),
                     // เปิดจากป๊อปของใบที่ไม่อยู่ในลิสต์ใบเปิด — ยังเลือกใบนั้นได้
                     ...(job && !openJobs.some((j) => j.id === job.id)
                       ? [{ value: job.id, label: [job.unitName, job.positionLabel].filter(Boolean).join(' · ') || 'ใบขอนี้' }]
@@ -335,7 +360,9 @@ const AddApplicantDialog: React.FC<{
               className="flex-wrap justify-start"
             >
               {/* ไม่ผูกหน่วยงาน = บทโทรเบื้องต้น (ยืนยันตัวตน · ยังหางานไหม · จังหวัด · อายุ — 21 ต.ค. 2569) */}
-              <ToggleGroupItem value="ai">{jobPick === NO_JOB ? 'ส่ง AI โทรเบื้องต้น' : 'ส่ง AI โทร'}</ToggleGroupItem>
+              <ToggleGroupItem value="ai" disabled={kindNoAi}>
+                {kindNoAi ? 'กล่องนี้ AI ไม่โทร' : jobPick === NO_JOB || pickedKind ? 'ส่ง AI โทรเบื้องต้น' : 'ส่ง AI โทร'}
+              </ToggleGroupItem>
               <ToggleGroupItem value="manual">ไม่ส่ง · เก็บไปโทรเอง</ToggleGroupItem>
             </ToggleGroup>
           </div>

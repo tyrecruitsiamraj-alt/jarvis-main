@@ -56,7 +56,8 @@ describe('ส่ง AI / ไม่ส่ง', () => {
 
   it('ฟอร์มต้องเลือกก่อนบันทึก · มี 2 ตัวเลือก', () => {
     expect(form).toContain("if (!callMode) return setError('เลือกว่าจะส่ง AI โทร หรือเก็บไปโทรเอง');");
-    expect(form).toContain("<ToggleGroupItem value=\"ai\">{jobPick === NO_JOB ? 'ส่ง AI โทรเบื้องต้น' : 'ส่ง AI โทร'}</ToggleGroupItem>");
+    // 3 ธ.ค. 2569: กล่องลอยก็เป็นบทเบื้องต้น · กล่องที่ตั้ง AI ไม่โทร = ปุ่มส่ง AI กดไม่ได้
+    expect(form).toContain("{kindNoAi ? 'กล่องนี้ AI ไม่โทร' : jobPick === NO_JOB || pickedKind ? 'ส่ง AI โทรเบื้องต้น' : 'ส่ง AI โทร'}");
     expect(form).toContain('<ToggleGroupItem value="manual">ไม่ส่ง · เก็บไปโทรเอง</ToggleGroupItem>');
     expect(form).toContain('call_mode: callMode,');
   });
