@@ -83,9 +83,9 @@ describe('ต่อสายครบ', () => {
     expect(api).toContain('const model = buildRmListModel({');
     expect(api).toContain('readUnitRequestListThroughCache({ limit: 500, departmentScope: scope })');
   });
-  it('หน้าเว็บ: ใช้โหมดทีละหน้าเมื่อไม่ใช่ ?bucket / Scrap / ใบเดียว · รอบแรกเปิดเฉพาะ ?rows=paged (เทียบเลขก่อน)', () => {
+  it('หน้าเว็บ: ใช้โหมดทีละหน้าเมื่อไม่ใช่ ?bucket / Scrap / ใบเดียว · ?rows=full = ทางถอยแบบเดิม', () => {
     const ws = read('src/components/recruit-rm/RmWorkspace.tsx');
-    expect(ws).toContain("const pagedMode = !bucket && !scrapMode && !jobAll && searchParams.get('rows') === 'paged';");
+    expect(ws).toContain("const pagedMode = !bucket && !scrapMode && !jobAll && searchParams.get('rows') !== 'full';");
     expect(ws).toContain('const jobLookups = useMemo(() => buildRmJobLookups(jobs), [jobs]);');
     expect(ws).toContain('buildRmListModel({ rows, state: listState');
   });
