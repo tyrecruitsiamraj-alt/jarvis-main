@@ -51,6 +51,7 @@ import {
 import { repeatStaffMessage } from '../../src/lib/applicationRepeat.js';
 import { loadApplyCounts } from '../_lib/applicationApplyCount.js';
 import { lockAndFindRepeat } from '../_lib/applicationRepeatGuard.js';
+import { serverTimer } from '../_lib/serverTiming.js';
 import { NO_STANDALONE_POSTING_MESSAGE, parseStandaloneKind, pickStandaloneEntryPosting } from '../_lib/standaloneEntryPosting.js';
 import {
   PROFILE_KEYS,
@@ -1867,6 +1868,8 @@ async function handler(req: AuthedReq, res: ApiRes) {
       const ids = (await backlogIds(bucketParam, picked.buSet)).filter((id) => BACKLOG_ID_RE.test(id));
       backlogWhere = ids.length ? `a.id = any(array[${ids.map((id) => `'${id}'`).join(',')}]::uuid[])` : 'false';
     }
+    // เวลาแต่ละขั้น → หัว Server-Timing (3 ธ.ค. 2569 หน้าผู้สมัครช้า)
+    const st = serverTimer();
     const q = buildApplicationsListQuery({
       jobId,
       scopedJobIds,
@@ -1890,6 +1893,7 @@ async function handler(req: AuthedReq, res: ApiRes) {
       q.legacyClaimWhere,
       q.leadWhere,
     );
+    st.mark('main');
     /**
      * ใบที่ "ยกเลิกข้อมูลผู้สมัคร" (135) — ไม่อยู่ในรายชื่อหลักทุกแท็บ · `?cancelled=1` = ดูเฉพาะที่ยกเลิก (กู้คืนได้)
      */
@@ -1909,10 +1913,12 @@ async function handler(req: AuthedReq, res: ApiRes) {
       }
     }
     const cancels = await loadCancellations(allItems.map((i) => i.id));
+    st.mark('cancel');
     const wantCancelled = getString(req.query?.cancelled) === '1';
     const items = allItems.filter((i) => cancels.has(i.id) === wantCancelled);
     // ซ้ำกับ iRecruit (143) — ป้าย "ซ้ำ iRecruit" บนแท็บผู้สมัคร · AI ไม่โทรเองใบพวกนี้
     const irDups = await loadIrecruitDups(items.map((i) => i.id)).catch(() => new Map<string, IrecruitDup>());
+    st.mark('irdup');
     for (const item of items) {
       const d = irDups.get(item.id);
       if (d) (item as Record<string, unknown>).irecruit_dup_at = d.appliedAt;
@@ -1932,6 +1938,7 @@ async function handler(req: AuthedReq, res: ApiRes) {
     // ⚠️ คิวรีเดียวสำหรับทั้งลิสต์ · ล้มก็ไม่ทำให้รายชื่อหาย แค่ไม่มีผลโทรให้กรอง
     try {
       const byPhone = await loadLatestCallOutcomeByPhone(items.map((i) => i.phone));
+      st.mark('outcome');
       if (byPhone.size > 0) {
         for (const item of items) {
           const hit = byPhone.get(toE164Thai(item.phone || '') || '');
@@ -1948,6 +1955,7 @@ async function handler(req: AuthedReq, res: ApiRes) {
        * ซึ่งเป็นสิ่งที่เจ้าของสั่งให้แท็บ "รายชื่อ" ของกล่องงานรายงานแบบหน้าติดตาม
        */
       const stateByPhone = await loadLatestCallStateByPhone(items.map((i) => i.phone));
+      st.mark('callstate');
       if (stateByPhone.size > 0) {
         for (const item of items) {
           const hit = stateByPhone.get(toE164Thai(item.phone || '') || '');
@@ -1968,24 +1976,28 @@ async function handler(req: AuthedReq, res: ApiRes) {
       }
       // คำตอบที่ผู้สมัครตอบ AI (ถังผล + เวลา · 30 ก.ย. 2569) — คอลัมน์ "คำตอบกับ AI" ของแท็บผู้สมัคร
       const answers = await loadLatestAiAnswerByApplication(items.map((i) => i.id));
+      st.mark('answers');
       for (const item of items) {
         const hit = answers.get(item.id);
         if (hit) (item as Record<string, unknown>).ai_answer = hit;
       }
       // สถานะใน iRecruit ของรายชื่อที่ดึงมา (158 · 21 ต.ค. 2569) — ทีมโทรใน iRecruit ⇒ บอกว่าค้างหรือทำแล้ว
       const irStatus = await loadIrecruitImportStatus(items.filter((i) => i.created_by_name === 'iRecruit').map((i) => i.id));
+      st.mark('irstatus');
       for (const item of items) {
         const st = irStatus.get(item.id);
         if (st) (item as Record<string, unknown>).irecruit_status = st;
       }
       // เคยสมัครมากี่ครั้ง (เบอร์เดียวกัน · 21 ต.ค. 2569 เจ้าของ "บอกเลยคนนี้เคยสมัครมากี่ครั้ง") — ป้ายบนแถว
       const applyCounts = await loadApplyCounts(items.map((i) => i.id));
+      st.mark('applycount');
       for (const item of items) {
         const n = applyCounts.get(item.id);
         if (n) (item as Record<string, unknown>).apply_count = n;
       }
       // "บอก AI" จากสายทักทายทั่วไป (15 ต.ค. 2569) — ป้ายบนแถว ไม่เขียนทับใบ
       const heard = await loadGreetingHeard(items);
+      st.mark('heard');
       for (const item of items) {
         const hit = heard.get(item.id);
         if (hit) (item as Record<string, unknown>).ai_heard = hit;
@@ -1998,6 +2010,7 @@ async function handler(req: AuthedReq, res: ApiRes) {
         loadAppointmentByPhone(items.map((i) => i.phone)),
         loadContactAppointments(items.map((i) => i.id)),
       ]);
+      st.mark('appt');
       for (const item of items) {
         const fromLog = apptByApp.get(item.id);
         const fromCall = apptByPhone.get(toE164Thai(item.phone || '') || '');
@@ -2016,6 +2029,7 @@ async function handler(req: AuthedReq, res: ApiRes) {
        * คีย์คือ (job_id, phone) — คิวรีเดียวทั้งลิสต์ (10 พ.ย. 2569 · เดิมยิงทีละใบขอ ~200 รอบ ≈ 2.6 วิ)
        */
       const progress = await loadProgressByJobs(items.filter((it) => it.job_id).map((it) => ({ jobId: String(it.job_id), phone: it.phone })));
+      st.mark('progress');
       if (progress.size > 0) {
         for (const it of items) {
           if (!it.job_id) continue;
@@ -2031,6 +2045,7 @@ async function handler(req: AuthedReq, res: ApiRes) {
       // ผลติดต่อล่าสุดที่เจ้าหน้าที่บันทึก (086) — Phase 5.11: `ok=false` = "ไม่สนใจ"
       // ⚠️ ส่งเวลามาด้วย เพราะฝั่งหน้าเว็บเทียบกับเวลาผลโทรว่าอันไหนใหม่กว่า
       const contactResults = await loadLatestContactResults(items.map((i) => i.id));
+      st.mark('contact');
       for (const item of items) {
         const hit = contactResults.get(item.id);
         if (hit) {
@@ -2046,6 +2061,7 @@ async function handler(req: AuthedReq, res: ApiRes) {
           `select id::text, ai_block_reason, ai_block_at from ${tbl} where id = any($1::uuid[]) and ai_block_reason is not null`,
           [items.map((i) => i.id)],
         );
+        st.mark('block');
         const byId = new Map(blocks.map((b) => [b.id, b]));
         for (const item of items) {
           const hit = byId.get(String(item.id));
@@ -2060,6 +2076,7 @@ async function handler(req: AuthedReq, res: ApiRes) {
       // ปุ่ม "ไม่โทร" (200 · 26 พ.ย. 2569) — จอย้ายใบไปกล่องของเหตุผล · ยังไม่รัน 200 = ไม่มีช่อง
       try {
         const noCall = await loadNoCallByApplication(items.map((i) => String(i.id)));
+        st.mark('nocall');
         for (const item of items) {
           const hit = noCall.get(String(item.id));
           if (!hit) continue;
@@ -2079,6 +2096,7 @@ async function handler(req: AuthedReq, res: ApiRes) {
             where id = any($1::uuid[]) and extra_answers is not null`,
           [items.map((i) => String(i.id))],
         );
+        st.mark('extras');
         const byId = new Map(extras.map((x) => [x.id, x.extra_answers]));
         for (const item of items) {
           const ans = byId.get(String(item.id));
@@ -2089,6 +2107,7 @@ async function handler(req: AuthedReq, res: ApiRes) {
       }
       // ผลติดตามนัดล่าสุด (มา/ไม่มา/เลื่อน — migration 089) — แท็บนัดหมายโชว์ชิป/ปุ่ม
       const attendance = await loadLatestAttendanceByApplication(items.map((i) => i.id));
+      st.mark('attendance');
       for (const item of items) {
         const hit = attendance.get(item.id);
         if (!hit) continue;
@@ -2110,6 +2129,7 @@ async function handler(req: AuthedReq, res: ApiRes) {
             where id = any($1::uuid[]) and coalesce(btrim(recruiter_name), '') <> ''`,
           [items.map((i) => i.id)],
         );
+        st.mark('recruiter');
         const recOf = new Map(rec.map((r) => [r.id, r.recruiter_name.trim()]));
         for (const item of items) {
           const hit = recOf.get(item.id);
@@ -2120,6 +2140,7 @@ async function handler(req: AuthedReq, res: ApiRes) {
       }
       // ผ่าน/ไม่ผ่าน หลังมาตามนัด (151 · 18 ต.ค. 2569) — แท็บนัดหมายโชว์ปุ่ม/ชิป
       const screening = await loadLatestScreeningByApplication(items.map((i) => i.id));
+      st.mark('screening');
       for (const item of items) {
         const hit = screening.get(item.id);
         if (hit) (item as Record<string, unknown>).screening_result = hit.result;
@@ -2127,6 +2148,7 @@ async function handler(req: AuthedReq, res: ApiRes) {
       // "ได้ใบสมัครแล้ว" = ชื่อขึ้นบอร์ด ERP (16 ส.ค. · เส้นแบ่งสรรหา→คัดสรร)
       // จับคู่ด้วยเบอร์ E.164 · ERP อ่านไม่ได้ = null → ไม่แนบ flag (หน้าถือว่า "ยังไม่รู้")
       const boardPhones = await loadBoardPhoneSet();
+      st.mark('board');
       if (boardPhones) {
         for (const item of items) {
           const e164 = toE164Thai(item.phone || '');
@@ -2138,6 +2160,7 @@ async function handler(req: AuthedReq, res: ApiRes) {
     } catch (e) {
       logError('job-applications: load call outcomes failed', e, { userId: req.user.sub });
     }
+    res.setHeader?.('Server-Timing', st.header());
     return res.status(200).json({ items });
   } catch (e) {
     return handleApiError(res, e, 'job-applications GET', { userId: req.user.sub });
