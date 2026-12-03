@@ -103,8 +103,10 @@ describe('แท็บผู้สมัคร: ตัวกรองพับ�
   it('หัวข้อเจ้าหน้าที่สรรหามาจากใบขอที่หน้ากล่องงานโหลดไว้ (เปิด + ปิดแล้ว) จับใบด้วย buildJobKeyIndex', () => {
     expect(PAGE).toContain('const allJobs = useMemo(() => [...jobs, ...closed.rows], [jobs, closed.rows]);');
     expect(PAGE).toContain('jobs={allJobs}');
-    expect(WS).toMatch(/buildJobKeyIndex\(\s*jobs\.map\(\(j\) => \[j\.id, \(j\.recruiter_name/);
-    expect(WS).toContain('{ ...applicantFacts, tab: t }');
+    // 3 ธ.ค. 2569 ตัวช่วยใบขอย้ายไป `rmLookups.ts`
+    expect(fs.readFileSync(path.join(process.cwd(), 'src/lib/rmLookups.ts'), 'utf8')).toMatch(/buildJobKeyIndex\(\s*jobs\.map\(\(j\) => \[j\.id, \(j\.recruiter_name/);
+    // 3 ธ.ค. 2569 ตรรกะย้ายไปตัวคิดเดียว (`rmListModel.ts`) — หน้าเว็บกับ server ใช้ร่วม
+    expect(fs.readFileSync(path.join(process.cwd(), 'src/lib/rmListModel.ts'), 'utf8')).toContain('{ ...facts, tab: t }');
   });
 
   it('🔴 กดเก็บไปโทรเองแล้วอยู่หน้าเดิม · ข้อความแจ้งมีปุ่ม "ไปการติดตาม"', () => {

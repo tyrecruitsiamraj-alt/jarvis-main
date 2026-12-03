@@ -52,6 +52,14 @@ import { repeatStaffMessage } from '../../src/lib/applicationRepeat.js';
 import { loadApplyCounts } from '../_lib/applicationApplyCount.js';
 import { lockAndFindRepeat } from '../_lib/applicationRepeatGuard.js';
 import { serverTimer } from '../_lib/serverTiming.js';
+import { RM_PAGE_ROWS_TTL_MS, closedDaysOf, loadBoardJobs, pageSizeOf, parseRmListState, shortCache } from '../_lib/rmListPage.js';
+import { attachAssignments, readUnitRequestListThroughCache } from './siamraj-unit-requests.js';
+import { attachUnitSector } from '../_lib/unitSectorStore.js';
+import { listSiamrajClosedRequests } from '../_lib/siamrajUnitRequests.js';
+import { buildRmListModel } from '../../src/lib/rmListModel.js';
+import { buildRmJobLookups } from '../../src/lib/rmLookups.js';
+import { CONTACT_CHIPS, EMPTY_RM_FILTERS } from '../../src/lib/recruitRm.js';
+import type { PublicApplication } from '../../src/lib/publicApplicationsApi.js';
 import { NO_STANDALONE_POSTING_MESSAGE, parseStandaloneKind, pickStandaloneEntryPosting } from '../_lib/standaloneEntryPosting.js';
 import {
   PROFILE_KEYS,
@@ -1648,242 +1656,62 @@ async function patchStatus(req: AuthedReq, res: ApiRes) {
   return res.status(200).json({ item: toApplication(row, req.user.sub) });
 }
 
-async function handler(req: AuthedReq, res: ApiRes) {
-  const method = (req.method || 'GET').toUpperCase();
-
-  if (method === 'POST') {
-    try {
-      return await createByStaff(req, res);
-    } catch (e) {
-      return handleApiError(res, e, 'job-applications POST', { userId: req.user.sub });
-    }
+/** ตอบไม่ได้เพราะสิทธิ์ — ตัวโหลดรายชื่อโยนออกมาให้เส้นที่เรียกตอบเป็น 403 */
+class ListAccessError extends Error {
+  constructor(
+    readonly status: number,
+    readonly title: string,
+    message: string,
+  ) {
+    super(message);
   }
+}
 
-  if (method === 'PATCH') {
-    try {
-      return await patchStatus(req, res);
-    } catch (e) {
-      return handleApiError(res, e, 'job-applications PATCH', { userId: req.user.sub });
-    }
-  }
-
-  if (method !== 'GET') {
-    res.setHeader?.('Allow', 'GET, POST, PATCH');
-    return res.status(405).json({ error: 'Method not allowed' });
-  }
-
-  res.setHeader?.('Cache-Control', 'no-store');
-
-  try {
-    // จำกัดตาม BU — ใบสมัครผูกกับ job_id ('siamraj-sql:<เลขใบขอ>') จึงกรองจากใบขอที่ผู้ใช้เห็นได้
-    // (null = admin เห็นทุกแผนก) · ใบสมัครที่ไม่ระบุงาน (job_id null) ผูก BU ไม่ได้ → staff ไม่เห็น
-    const scopedJobIds = await loadScopedJobIdSet(req.user);
-
-    // ป๊อปรายละเอียดผู้สมัคร แท็บ "ประวัติการสมัคร" + "การโทร" (1 ต.ค. 2569) — อ่านอย่างเดียว
-    const detailOf = getString(req.query?.detail_of);
-    if (detailOf) return await getApplicationDetailExtras(req, res, detailOf);
-
-    if (getString(req.query?.counts) === '1') {
-      // ⚠️ ต้องกรอง `not is_lead` ให้ตรงกับ dialog กล่องงาน (?job_id= ใช้ leadWhere='not is_lead')
-      // ไม่งั้นเก็บ Lead แล้วเลขบนการ์ด (8) ไม่ตรงกับที่กดเข้าไปเห็น (5) — เชื่อไม่ได้
-      // ฐานที่ยังไม่รัน 083 (ไม่มีคอลัมน์ is_lead) → ถอยเป็นนับทั้งหมด (42703)
-      // ไม่นับใบที่ "ยกเลิกข้อมูลผู้สมัคร" (135) — เลขบนการ์ดต้องเท่ารายชื่อที่กดเข้าไปเห็น
-      const NOT_CANCELLED = `and not exists (select 1 from ${tableInAppSchema('application_cancellations')} x where x.application_id = ${tbl}.id)`;
-      /**
-       * 🔴 15 ต.ค. 2569 (เจ้าของ "ไม่นับใบที่ยกเลิกแล้ว"): ยอดอื่นบนการ์ดต้องไม่นับใบที่ยกเลิกข้อมูลเหมือน `counts`
-       * เดิมกรองแค่ `counts` → ยกเลิกใบทดสอบแล้วการ์ดยัง "ส่ง AI แล้ว 2/2" (aiCounts/ที่มา/Lead นับใบที่ยกเลิกด้วย)
-       * ยังไม่รัน 135 (ไม่มีตารางยกเลิก) = นับแบบเดิม
-       */
-      const notCancelledA = `and not exists (select 1 from ${tableInAppSchema('application_cancellations')} x where x.application_id = a.id)`;
-      const withoutCancelled = async <T extends Record<string, unknown>>(sql: (f: string) => string): Promise<T[]> => {
-        try {
-          return (await dbQuery<T>(sql(notCancelledA))).rows;
-        } catch (e) {
-          if (!isUndefinedTable(e)) throw e;
-          return (await dbQuery<T>(sql(''))).rows;
-        }
-      };
-      const countsSql = (leadFilter: string, cancelFilter = NOT_CANCELLED) =>
-        `select job_id, count(*)::text as n from ${tbl}
-          where job_id is not null ${leadFilter} ${cancelFilter} group by job_id`;
-      let rows: Array<{ job_id: string; n: string }>;
-      try {
-        ({ rows } = await dbQuery<{ job_id: string; n: string }>(countsSql('and not is_lead')));
-      } catch (e) {
-        if (isUndefinedTable(e)) {
-          ({ rows } = await dbQuery<{ job_id: string; n: string }>(countsSql('and not is_lead', '')));
-        } else {
-          if (!isUndefinedColumn(e)) throw e;
-          ({ rows } = await dbQuery<{ job_id: string; n: string }>(countsSql('', '')));
-        }
-      }
-      const counts: Record<string, number> = {};
-      for (const r of rows) {
-        if (scopedJobIds && !scopedJobIds.has(r.job_id)) continue;
-        counts[r.job_id] = Number(r.n);
-      }
-
-      /**
-       * แยกยอดตาม **ที่มา** ต่อใบขอ (เจ้าของสั่ง 16 ส.ค. 2569: *"บอกในใบขอนั้น ๆ ว่า
-       * AI หากี่คน สมัครใหม่มากี่คน"*) — นิยามเดียวกับชิปบนรายชื่อ (applicationOriginSql)
-       * ⚠️ อ่านไม่ได้/schema เก่า = ไม่ส่ง `countsByOrigin` มาเลย ไม่ใช่ส่งศูนย์
-       * (ศูนย์แปลว่า "ไม่มีคนกลุ่มนั้น" คนละเรื่องกับ "ยังบอกไม่ได้")
-       */
-      let countsByOrigin: Record<string, Record<string, number>> | undefined;
-      try {
-        const originRows = await withoutCancelled<{ job_id: string; origin: string; n: string }>(
-          (f) => `select a.job_id, ${applicationOriginExpr('a')} as origin, count(*)::text as n
-             from ${tbl} a
-            where a.job_id is not null and not a.is_lead ${f}
-            group by a.job_id, ${applicationOriginExpr('a')}`,
-        );
-        countsByOrigin = {};
-        for (const r of originRows) {
-          if (scopedJobIds && !scopedJobIds.has(r.job_id)) continue;
-          if (!isApplicationOrigin(r.origin)) continue;
-          (countsByOrigin[r.job_id] ||= {})[r.origin] = Number(r.n);
-        }
-      } catch (e) {
-        if (!isUndefinedColumn(e)) throw e;
-        countsByOrigin = undefined;
-      }
-
-      /**
-       * ยอด **Lead** แยกอีกก้อน (เจ้าของเคาะ 17 ส.ค. 2569: *"แยกเป็นเลขที่สอง"*)
-       *
-       * ที่มา: ใบที่ถูกกด "เก็บ Lead" หายจากยอดบนการ์ดทั้งก้อน (ตัวนับข้างบนกรอง
-       * `not is_lead` ให้ตรงกับ dialog) — การ์ดเลยขึ้น "ผู้สมัคร 0 คน" ทั้งที่มีคนจริง
-       * แก้ด้วยการโชว์สองเลขข้างกัน ไม่ใช่ยุบรวม (ยุบรวม = เลขบนการ์ดไม่ตรงกับที่กด
-       * เข้าไปเห็นอีกแบบ ซึ่งเป็นเหตุผลที่ตัวนับกรอง Lead ออกตั้งแต่แรก)
-       * ⚠️ schema เก่าไม่มี `is_lead` → ไม่ส่งคีย์นี้เลย (คนละเรื่องกับ "ไม่มี Lead")
-       */
-      let leadCounts: Record<string, number> | undefined;
-      try {
-        const leadRows = await withoutCancelled<{ job_id: string; n: string }>(
-          (f) => `select a.job_id, count(*)::text as n from ${tbl} a
-            where a.job_id is not null and a.is_lead ${f} group by a.job_id`,
-        );
-        leadCounts = {};
-        for (const r of leadRows) {
-          if (scopedJobIds && !scopedJobIds.has(r.job_id)) continue;
-          leadCounts[r.job_id] = Number(r.n);
-        }
-      } catch (e) {
-        if (!isUndefinedColumn(e)) throw e;
-        leadCounts = undefined;
-      }
-
-      /**
-       * ยอด "ส่งให้ AI โทรแล้ว x จาก y คน" ต่อใบขอ (เจ้าของเคาะ 22 ก.ย. 2569 นิยามกล่องงานข้อ 6:
-       * *"เข้ามาแล้วถูกส่งไปหา AI เพื่อให้ AI โทรหรือยัง"*)
-       *
-       * sent = ใบสมัครที่มีแถวในคิว Lumos (`person_ref = 'app-<id>'` — ตรงตัว ไม่พึ่งเบอร์
-       * ที่อาจซ้ำข้ามใบ) · total = ใบสมัครที่นับบนการ์ด (job_id not null · not is_lead —
-       * ชุดเดียวกับ `counts` ข้างบน ให้ x/y หารกับเลข "ผู้สมัคร N คน" ได้ตรง)
-       * ⚠️ อ่านไม่ได้ = ไม่ส่งคีย์ (ห้ามส่งศูนย์ — ศูนย์ = "ยังไม่ส่งสักคน" คนละเรื่องกับ "ยังบอกไม่ได้")
-       */
-      let aiCounts: Record<string, { sent: number; total: number; called: number }> | undefined;
-      try {
-        // called = โทรแล้ว (AI หรือเจ้าหน้าที่ · หลักฐานชุดเดียวกับภาพรวม `CALLED_SQL`) — คอลัมน์ "คนกรอก" หน้าใบขอ
-        // ขึ้น "โทรแล้ว/คนกรอก" (เจ้าของ 2 ธ.ค. 2569 Choice · เดิมพลาดเอาเลขโทรของ Scrap มาใส่ OPL6905114 ขึ้น 0/163)
-        const aiRows = await withoutCancelled<{ job_id: string; total: string; sent: string; called: string }>(
-          (f) => `select a.job_id,
-                  count(*)::text as total,
-                  count(*) filter (where exists (
-                    select 1 from ${queueTbl} q where q.person_ref = 'app-' || a.id::text
-                  ))::text as sent,
-                  count(*) filter (where ${CALLED_SQL})::text as called
-             from ${tbl} a
-            where a.job_id is not null and not a.is_lead ${f}
-            group by a.job_id`,
-        );
-        aiCounts = {};
-        for (const r of aiRows) {
-          if (scopedJobIds && !scopedJobIds.has(r.job_id)) continue;
-          aiCounts[r.job_id] = { sent: Number(r.sent), total: Number(r.total), called: Number(r.called) };
-        }
-      } catch (e) {
-        // queue table มีจริงเสมอ (คิวเดินอยู่) — จับเฉพาะ schema เก่าที่ยังไม่มีคอลัมน์
-        if (!isUndefinedColumn(e)) throw e;
-        aiCounts = undefined;
-      }
-
-      /**
-       * ผู้สมัครต่อกล่องลอย (เจ้าของ 16 พ.ย. 2569 "ทำให้เลขบนการ์ดตรงกับที่กดเข้าไปเห็น") — กติกาเดียวกับ `counts`
-       * (ไม่นับ Lead · ไม่นับใบที่ยกเลิก) + ไม่นับใบที่มีคนเก็บไปโทรแล้ว (อยู่แท็บการติดต่อ ไม่อยู่แท็บผู้สมัครที่ปุ่มพาไป)
-       * + ชุดเดียวกับที่ปุ่ม "ดูรายชื่อ" กรอง: ใบไม่ผูกใบขอที่สมัครผ่านประกาศกล่องลอย
-       * + สิทธิ์ BU แบบรายชื่อ (ใบไม่ผูกใบขอเห็นได้เมื่อ BU ของใบอยู่ในสิทธิ์) · อ่านไม่ได้ = ไม่ส่งคีย์ (การ์ดใช้ยอดเดิม)
-       */
-      let standaloneCounts: Record<string, number> | undefined;
-      try {
-        const deptScope = await loadUserDepartmentScope(req.user);
-        const deptCodes = deptScope.mode === 'code' ? deptScope.codes : null;
-        if (deptScope.mode === 'none') {
-          standaloneCounts = {};
-        } else {
-          const kindRows = await withoutCancelled<{ kind: string; dept: string | null; n: string }>(
-            (f) => `select p.standalone_kind as kind, a.department_code as dept, count(*)::text as n
-               from ${tbl} a join ${tableInAppSchema('recruit_postings')} p on p.id = a.posting_id
-              where p.job_id is null and p.standalone_kind is not null and a.job_id is null and not a.is_lead and a.claimed_by is null ${f}
-              group by p.standalone_kind, a.department_code`,
-          );
-          standaloneCounts = {};
-          for (const r of kindRows) {
-            if (deptCodes && !(r.dept && deptCodes.includes(r.dept.trim().toUpperCase()))) continue;
-            standaloneCounts[r.kind] = (standaloneCounts[r.kind] ?? 0) + Number(r.n);
-          }
-        }
-      } catch (e) {
-        if (!isUndefinedColumn(e)) throw e;
-        standaloneCounts = undefined;
-      }
-
-      return res.status(200).json({
-        counts,
-        ...(standaloneCounts ? { standaloneCounts } : {}),
-        ...(countsByOrigin ? { countsByOrigin } : {}),
-        ...(leadCounts ? { leadCounts } : {}),
-        ...(aiCounts ? { aiCounts } : {}),
-      });
-    }
-
-    const jobId = getString(req.query?.job_id);
+/**
+ * รายชื่อผู้สมัคร (ใบที่คนดูเห็น) + ข้อมูลเติมทุกขั้น — แยกออกมาจาก GET (3 ธ.ค. 2569) ให้โหมดทีละหน้า (`view=page`) ใช้ตัวเดียวกัน
+ * `query` = พารามิเตอร์ชุดเดียวกับ GET เดิม (job_id · lead · bucket · cancelled · view/scope · first)
+ */
+async function loadListItems(
+  req: AuthedReq,
+  query: Record<string, unknown> | undefined,
+  scopedJobIds: Set<string> | null,
+  st: ReturnType<typeof serverTimer>,
+) {
+    const jobId = getString(query?.job_id);
     if (jobId && scopedJobIds && !scopedJobIds.has(jobId)) {
-      return sendError(res, 403, 'Forbidden', OUT_OF_SCOPE);
+      throw new ListAccessError(403, 'Forbidden', OUT_OF_SCOPE);
     }
     // แผนกของผู้ใช้ — คู่กับ department_code บนใบสมัคร ทำให้ใบขอปิดแล้วรายชื่อยังอยู่
     const deptScope = await loadUserDepartmentScope(req.user);
     // การติดต่อ "ทุกคน" เฉพาะ role ที่เปิดสิทธิ์ `contact_view_all` (ค่าเริ่ม Admin + Supervisor · เจ้าของ 10 พ.ย. 2569)
-    const everyoneContact = wantsEveryoneContact(req.query, req.user.role);
+    const everyoneContact = wantsEveryoneContact(query, req.user.role);
     if (everyoneContact) {
       const access = await checkFunctionAccess(req.user.role, 'contact_view_all');
-      if (!access.ok) return sendError(res, 403, 'Forbidden', 'ไม่มีสิทธิ์ดูรายชื่อการติดต่อของทุกคน');
+      if (!access.ok) throw new ListAccessError(403, 'Forbidden', 'ไม่มีสิทธิ์ดูรายชื่อการติดต่อของทุกคน');
     }
     // การ์ด "ต้องทำ" ของภาพรวม (?bucket=waiting_staff|uncalled_now|overdue_now) — คนชุดเดียวกับเลขบนการ์ด (เจ้าของ 18 พ.ย. 2569)
     // id มาจากตัวนับของการ์ดเอง (`backlogIds`) · BU ชุดเดียวกับภาพรวม (`?bu=`) · id ตรวจรูปแบบก่อนต่อ SQL
-    const bucketParam = getString(req.query?.bucket);
+    const bucketParam = getString(query?.bucket);
     let backlogWhere: string | null = null;
     if (isBacklogBucket(bucketParam)) {
-      const picked = pickDashboardBuSet(await loadMatchingBuScope(req.user), req.query?.bu);
+      const picked = pickDashboardBuSet(await loadMatchingBuScope(req.user), query?.bu);
       const ids = (await backlogIds(bucketParam, picked.buSet)).filter((id) => BACKLOG_ID_RE.test(id));
       backlogWhere = ids.length ? `a.id = any(array[${ids.map((id) => `'${id}'`).join(',')}]::uuid[])` : 'false';
     }
-    // เวลาแต่ละขั้น → หัว Server-Timing (3 ธ.ค. 2569 หน้าผู้สมัครช้า)
-    const st = serverTimer();
     const q = buildApplicationsListQuery({
       jobId,
       scopedJobIds,
       viewerId: req.user.sub,
       viewerDepartment: deptScope.mode === 'code' ? deptScope.codes : null,
-      leadView: getString(req.query?.lead) === '1',
+      leadView: getString(query?.lead) === '1',
       // drill-down จากกล่อง dashboard — รับเฉพาะชื่อถังที่รู้จัก (เงื่อนไขมาจาก
       // bucketCondition ที่เดียว ห้ามรับ SQL จาก client)
       bucketWhere: backlogWhere ?? (isOverviewBucket(bucketParam) ? bucketCondition(bucketParam as OverviewBucket) : null),
       // แท็บติดตามนัดหมาย "ทุกคน" — สิทธิ์ตัดสินที่นี่ (staff ส่งมา = ลิสต์เดิม)
-      everyoneAppointments: wantsEveryoneAppointments(req.query, req.user.role),
+      everyoneAppointments: wantsEveryoneAppointments(query, req.user.role),
       everyoneContact,
       everyoneBucket: req.user.role === 'admin' || req.user.role === 'supervisor',
-      first: (() => { const n = Number(getString(req.query?.first)); return Number.isFinite(n) && n > 0 ? Math.min(n, 1000) : null; })(),
+      first: (() => { const n = Number(getString(query?.first)); return Number.isFinite(n) && n > 0 ? Math.min(n, 1000) : null; })(),
     });
     const showClaimer = everyoneContact;
     const rows = await queryWithLegacyFallback(
@@ -1914,7 +1742,7 @@ async function handler(req: AuthedReq, res: ApiRes) {
     }
     const cancels = await loadCancellations(allItems.map((i) => i.id));
     st.mark('cancel');
-    const wantCancelled = getString(req.query?.cancelled) === '1';
+    const wantCancelled = getString(query?.cancelled) === '1';
     const items = allItems.filter((i) => cancels.has(i.id) === wantCancelled);
     // ซ้ำกับ iRecruit (143) — ป้าย "ซ้ำ iRecruit" บนแท็บผู้สมัคร · AI ไม่โทรเองใบพวกนี้
     const irDups = await loadIrecruitDups(items.map((i) => i.id)).catch(() => new Map<string, IrecruitDup>());
@@ -2159,6 +1987,300 @@ async function handler(req: AuthedReq, res: ApiRes) {
       }
     } catch (e) {
       logError('job-applications: load call outcomes failed', e, { userId: req.user.sub });
+    }
+    return items;
+}
+
+/**
+ * ═══ GET ?paged=1 — หน้าผู้สมัคร/การติดต่อ/นัดหมาย โหมดทีละหน้า (3 ธ.ค. 2569 · `api/_lib/rmListPage.ts`) ═══
+ * ใบชุดเดียวกับ GET เดิม (`loadListItems` · พารามิเตอร์ lead/cancelled/view/scope เดิม) → ตัวคิดเดียวกับหน้าเว็บ (`rmListModel.ts`)
+ * → ตอบเลขทุกชิป/แท็บ/แถบกรอง + แถวของหน้าที่ขอ · `all=1` = ทุกแถวที่กรองอยู่ (ส่งออก/พิมพ์) · `find=<id>` = ใบนั้นอยู่หน้าไหน
+ */
+// ใบต่อชุดก้อนละหลาย MB — จำได้ไม่เกิน 16 ชุดพร้อมกัน (หมดอายุ 60 วิ) กันหน่วยความจำ server บวม
+const pageRowsCache = shortCache<Awaited<ReturnType<typeof loadListItems>>>(RM_PAGE_ROWS_TTL_MS, 16);
+const boardJobsCache = shortCache<JobRequest[]>(60_000, 20);
+
+async function listPage(req: AuthedReq, res: ApiRes, scopedJobIds: Set<string> | null) {
+  const st = serverTimer();
+  const q = (req.query ?? {}) as Record<string, unknown>;
+  const pick = (k: string) => getString(q[k]);
+  // ชุดใบที่โหลด = พารามิเตอร์ชุดเดิมของ GET (ไม่รับ job_id/bucket/first — สองโหมดนั้นเล็กอยู่แล้ว ใช้แบบเดิม)
+  const rowsQuery: Record<string, unknown> = { lead: pick('lead'), cancelled: pick('cancelled'), view: pick('view'), scope: pick('scope') };
+  const rowsKey = JSON.stringify([req.user.sub, req.user.role, rowsQuery, pick('rev')]);
+  let items: Awaited<ReturnType<typeof loadListItems>>;
+  try {
+    items = await pageRowsCache(rowsKey, () => loadListItems(req, rowsQuery, scopedJobIds, serverTimer()));
+  } catch (e) {
+    if (e instanceof ListAccessError) return sendError(res, e.status, e.title, e.message);
+    throw e;
+  }
+  st.mark('rows');
+  const deptScope = await loadUserDepartmentScope(req.user);
+  const closedDays = closedDaysOf(q.closed_days);
+  const jobs = await boardJobsCache(JSON.stringify([deptScope, closedDays]), () =>
+    loadBoardJobs(deptScope, closedDays, {
+      listOpen: async (scope) => (await readUnitRequestListThroughCache({ limit: 500, departmentScope: scope })).value,
+      listClosed: async (cq) => {
+        const closed = await listSiamrajClosedRequests(cq);
+        await attachAssignments(closed);
+        await attachUnitSector(closed);
+        return closed;
+      },
+    }),
+  ).catch((e) => {
+    // ใบขออ่านไม่ได้ = ไม่มีหัวข้อผู้สรรหา/BU/ความใกล้ (เหมือนหน้าเว็บตอนใบขอยังโหลดไม่ขึ้น) · รายชื่อยังขึ้น
+    logError('job-applications paged: board jobs', e);
+    return [] as JobRequest[];
+  });
+  st.mark('jobs');
+  const state = parseRmListState(pick('state'));
+  const lookups = buildRmJobLookups(jobs);
+  const model = buildRmListModel({
+    rows: items as unknown as PublicApplication[],
+    state,
+    rmFilters: { ...EMPTY_RM_FILTERS, dateFrom: state.dateFrom, dateTo: state.dateTo },
+    lookups: { recruiterOf: lookups.recruiterOf, areaOf: lookups.areaOf, buOf: lookups.buOf },
+    now: new Date(),
+    contactChipIds: CONTACT_CHIPS.map((c) => c.id),
+  });
+  st.mark('model');
+  const size = pageSizeOf(q.size);
+  const total = model.shown.length;
+  const pages = Math.max(1, Math.ceil(total / size));
+  const findId = pick('find');
+  const foundIndex = findId ? model.shown.findIndex((r) => r.id === findId) : -1;
+  const askedPage = foundIndex >= 0 ? Math.floor(foundIndex / size) + 1 : Math.floor(Number(pick('page'))) || 1;
+  const page = Math.min(Math.max(1, askedPage), pages);
+  res.setHeader?.('Server-Timing', st.header());
+  res.setHeader?.('Cache-Control', 'no-store');
+  return res.status(200).json({
+    total,
+    page,
+    size,
+    loaded: items.length,
+    filteredCount: model.filtered.length,
+    tabCounts: model.tabCounts,
+    listViewCounts: model.listViewCounts,
+    facets: model.facets,
+    contactChipCounts: model.contactChipCounts,
+    appointmentBoard: model.appointmentBoard,
+    appointmentPlaces: model.appointmentPlaces,
+    elsewhere: model.elsewhere,
+    dayRows: model.dayRows,
+    rows: pick('all') === '1' ? model.shown : model.shown.slice((page - 1) * size, page * size),
+    // ใบที่ขอให้หา (?open=) — อยู่ในชุดที่โหลดแต่ไม่อยู่ในชุดที่กรอง = ส่งใบมาให้เปิดป๊อปได้
+    ...(findId ? { found: (items as unknown as PublicApplication[]).find((r) => r.id === findId) ?? null, foundShown: foundIndex >= 0 } : {}),
+  });
+}
+
+async function handler(req: AuthedReq, res: ApiRes) {
+  const method = (req.method || 'GET').toUpperCase();
+
+  if (method === 'POST') {
+    try {
+      return await createByStaff(req, res);
+    } catch (e) {
+      return handleApiError(res, e, 'job-applications POST', { userId: req.user.sub });
+    }
+  }
+
+  if (method === 'PATCH') {
+    try {
+      return await patchStatus(req, res);
+    } catch (e) {
+      return handleApiError(res, e, 'job-applications PATCH', { userId: req.user.sub });
+    }
+  }
+
+  if (method !== 'GET') {
+    res.setHeader?.('Allow', 'GET, POST, PATCH');
+    return res.status(405).json({ error: 'Method not allowed' });
+  }
+
+  res.setHeader?.('Cache-Control', 'no-store');
+
+  try {
+    // จำกัดตาม BU — ใบสมัครผูกกับ job_id ('siamraj-sql:<เลขใบขอ>') จึงกรองจากใบขอที่ผู้ใช้เห็นได้
+    // (null = admin เห็นทุกแผนก) · ใบสมัครที่ไม่ระบุงาน (job_id null) ผูก BU ไม่ได้ → staff ไม่เห็น
+    const scopedJobIds = await loadScopedJobIdSet(req.user);
+
+    // ป๊อปรายละเอียดผู้สมัคร แท็บ "ประวัติการสมัคร" + "การโทร" (1 ต.ค. 2569) — อ่านอย่างเดียว
+    const detailOf = getString(req.query?.detail_of);
+    if (detailOf) return await getApplicationDetailExtras(req, res, detailOf);
+
+    if (getString(req.query?.counts) === '1') {
+      // ⚠️ ต้องกรอง `not is_lead` ให้ตรงกับ dialog กล่องงาน (?job_id= ใช้ leadWhere='not is_lead')
+      // ไม่งั้นเก็บ Lead แล้วเลขบนการ์ด (8) ไม่ตรงกับที่กดเข้าไปเห็น (5) — เชื่อไม่ได้
+      // ฐานที่ยังไม่รัน 083 (ไม่มีคอลัมน์ is_lead) → ถอยเป็นนับทั้งหมด (42703)
+      // ไม่นับใบที่ "ยกเลิกข้อมูลผู้สมัคร" (135) — เลขบนการ์ดต้องเท่ารายชื่อที่กดเข้าไปเห็น
+      const NOT_CANCELLED = `and not exists (select 1 from ${tableInAppSchema('application_cancellations')} x where x.application_id = ${tbl}.id)`;
+      /**
+       * 🔴 15 ต.ค. 2569 (เจ้าของ "ไม่นับใบที่ยกเลิกแล้ว"): ยอดอื่นบนการ์ดต้องไม่นับใบที่ยกเลิกข้อมูลเหมือน `counts`
+       * เดิมกรองแค่ `counts` → ยกเลิกใบทดสอบแล้วการ์ดยัง "ส่ง AI แล้ว 2/2" (aiCounts/ที่มา/Lead นับใบที่ยกเลิกด้วย)
+       * ยังไม่รัน 135 (ไม่มีตารางยกเลิก) = นับแบบเดิม
+       */
+      const notCancelledA = `and not exists (select 1 from ${tableInAppSchema('application_cancellations')} x where x.application_id = a.id)`;
+      const withoutCancelled = async <T extends Record<string, unknown>>(sql: (f: string) => string): Promise<T[]> => {
+        try {
+          return (await dbQuery<T>(sql(notCancelledA))).rows;
+        } catch (e) {
+          if (!isUndefinedTable(e)) throw e;
+          return (await dbQuery<T>(sql(''))).rows;
+        }
+      };
+      const countsSql = (leadFilter: string, cancelFilter = NOT_CANCELLED) =>
+        `select job_id, count(*)::text as n from ${tbl}
+          where job_id is not null ${leadFilter} ${cancelFilter} group by job_id`;
+      let rows: Array<{ job_id: string; n: string }>;
+      try {
+        ({ rows } = await dbQuery<{ job_id: string; n: string }>(countsSql('and not is_lead')));
+      } catch (e) {
+        if (isUndefinedTable(e)) {
+          ({ rows } = await dbQuery<{ job_id: string; n: string }>(countsSql('and not is_lead', '')));
+        } else {
+          if (!isUndefinedColumn(e)) throw e;
+          ({ rows } = await dbQuery<{ job_id: string; n: string }>(countsSql('', '')));
+        }
+      }
+      const counts: Record<string, number> = {};
+      for (const r of rows) {
+        if (scopedJobIds && !scopedJobIds.has(r.job_id)) continue;
+        counts[r.job_id] = Number(r.n);
+      }
+
+      /**
+       * แยกยอดตาม **ที่มา** ต่อใบขอ (เจ้าของสั่ง 16 ส.ค. 2569: *"บอกในใบขอนั้น ๆ ว่า
+       * AI หากี่คน สมัครใหม่มากี่คน"*) — นิยามเดียวกับชิปบนรายชื่อ (applicationOriginSql)
+       * ⚠️ อ่านไม่ได้/schema เก่า = ไม่ส่ง `countsByOrigin` มาเลย ไม่ใช่ส่งศูนย์
+       * (ศูนย์แปลว่า "ไม่มีคนกลุ่มนั้น" คนละเรื่องกับ "ยังบอกไม่ได้")
+       */
+      let countsByOrigin: Record<string, Record<string, number>> | undefined;
+      try {
+        const originRows = await withoutCancelled<{ job_id: string; origin: string; n: string }>(
+          (f) => `select a.job_id, ${applicationOriginExpr('a')} as origin, count(*)::text as n
+             from ${tbl} a
+            where a.job_id is not null and not a.is_lead ${f}
+            group by a.job_id, ${applicationOriginExpr('a')}`,
+        );
+        countsByOrigin = {};
+        for (const r of originRows) {
+          if (scopedJobIds && !scopedJobIds.has(r.job_id)) continue;
+          if (!isApplicationOrigin(r.origin)) continue;
+          (countsByOrigin[r.job_id] ||= {})[r.origin] = Number(r.n);
+        }
+      } catch (e) {
+        if (!isUndefinedColumn(e)) throw e;
+        countsByOrigin = undefined;
+      }
+
+      /**
+       * ยอด **Lead** แยกอีกก้อน (เจ้าของเคาะ 17 ส.ค. 2569: *"แยกเป็นเลขที่สอง"*)
+       *
+       * ที่มา: ใบที่ถูกกด "เก็บ Lead" หายจากยอดบนการ์ดทั้งก้อน (ตัวนับข้างบนกรอง
+       * `not is_lead` ให้ตรงกับ dialog) — การ์ดเลยขึ้น "ผู้สมัคร 0 คน" ทั้งที่มีคนจริง
+       * แก้ด้วยการโชว์สองเลขข้างกัน ไม่ใช่ยุบรวม (ยุบรวม = เลขบนการ์ดไม่ตรงกับที่กด
+       * เข้าไปเห็นอีกแบบ ซึ่งเป็นเหตุผลที่ตัวนับกรอง Lead ออกตั้งแต่แรก)
+       * ⚠️ schema เก่าไม่มี `is_lead` → ไม่ส่งคีย์นี้เลย (คนละเรื่องกับ "ไม่มี Lead")
+       */
+      let leadCounts: Record<string, number> | undefined;
+      try {
+        const leadRows = await withoutCancelled<{ job_id: string; n: string }>(
+          (f) => `select a.job_id, count(*)::text as n from ${tbl} a
+            where a.job_id is not null and a.is_lead ${f} group by a.job_id`,
+        );
+        leadCounts = {};
+        for (const r of leadRows) {
+          if (scopedJobIds && !scopedJobIds.has(r.job_id)) continue;
+          leadCounts[r.job_id] = Number(r.n);
+        }
+      } catch (e) {
+        if (!isUndefinedColumn(e)) throw e;
+        leadCounts = undefined;
+      }
+
+      /**
+       * ยอด "ส่งให้ AI โทรแล้ว x จาก y คน" ต่อใบขอ (เจ้าของเคาะ 22 ก.ย. 2569 นิยามกล่องงานข้อ 6:
+       * *"เข้ามาแล้วถูกส่งไปหา AI เพื่อให้ AI โทรหรือยัง"*)
+       *
+       * sent = ใบสมัครที่มีแถวในคิว Lumos (`person_ref = 'app-<id>'` — ตรงตัว ไม่พึ่งเบอร์
+       * ที่อาจซ้ำข้ามใบ) · total = ใบสมัครที่นับบนการ์ด (job_id not null · not is_lead —
+       * ชุดเดียวกับ `counts` ข้างบน ให้ x/y หารกับเลข "ผู้สมัคร N คน" ได้ตรง)
+       * ⚠️ อ่านไม่ได้ = ไม่ส่งคีย์ (ห้ามส่งศูนย์ — ศูนย์ = "ยังไม่ส่งสักคน" คนละเรื่องกับ "ยังบอกไม่ได้")
+       */
+      let aiCounts: Record<string, { sent: number; total: number; called: number }> | undefined;
+      try {
+        // called = โทรแล้ว (AI หรือเจ้าหน้าที่ · หลักฐานชุดเดียวกับภาพรวม `CALLED_SQL`) — คอลัมน์ "คนกรอก" หน้าใบขอ
+        // ขึ้น "โทรแล้ว/คนกรอก" (เจ้าของ 2 ธ.ค. 2569 Choice · เดิมพลาดเอาเลขโทรของ Scrap มาใส่ OPL6905114 ขึ้น 0/163)
+        const aiRows = await withoutCancelled<{ job_id: string; total: string; sent: string; called: string }>(
+          (f) => `select a.job_id,
+                  count(*)::text as total,
+                  count(*) filter (where exists (
+                    select 1 from ${queueTbl} q where q.person_ref = 'app-' || a.id::text
+                  ))::text as sent,
+                  count(*) filter (where ${CALLED_SQL})::text as called
+             from ${tbl} a
+            where a.job_id is not null and not a.is_lead ${f}
+            group by a.job_id`,
+        );
+        aiCounts = {};
+        for (const r of aiRows) {
+          if (scopedJobIds && !scopedJobIds.has(r.job_id)) continue;
+          aiCounts[r.job_id] = { sent: Number(r.sent), total: Number(r.total), called: Number(r.called) };
+        }
+      } catch (e) {
+        // queue table มีจริงเสมอ (คิวเดินอยู่) — จับเฉพาะ schema เก่าที่ยังไม่มีคอลัมน์
+        if (!isUndefinedColumn(e)) throw e;
+        aiCounts = undefined;
+      }
+
+      /**
+       * ผู้สมัครต่อกล่องลอย (เจ้าของ 16 พ.ย. 2569 "ทำให้เลขบนการ์ดตรงกับที่กดเข้าไปเห็น") — กติกาเดียวกับ `counts`
+       * (ไม่นับ Lead · ไม่นับใบที่ยกเลิก) + ไม่นับใบที่มีคนเก็บไปโทรแล้ว (อยู่แท็บการติดต่อ ไม่อยู่แท็บผู้สมัครที่ปุ่มพาไป)
+       * + ชุดเดียวกับที่ปุ่ม "ดูรายชื่อ" กรอง: ใบไม่ผูกใบขอที่สมัครผ่านประกาศกล่องลอย
+       * + สิทธิ์ BU แบบรายชื่อ (ใบไม่ผูกใบขอเห็นได้เมื่อ BU ของใบอยู่ในสิทธิ์) · อ่านไม่ได้ = ไม่ส่งคีย์ (การ์ดใช้ยอดเดิม)
+       */
+      let standaloneCounts: Record<string, number> | undefined;
+      try {
+        const deptScope = await loadUserDepartmentScope(req.user);
+        const deptCodes = deptScope.mode === 'code' ? deptScope.codes : null;
+        if (deptScope.mode === 'none') {
+          standaloneCounts = {};
+        } else {
+          const kindRows = await withoutCancelled<{ kind: string; dept: string | null; n: string }>(
+            (f) => `select p.standalone_kind as kind, a.department_code as dept, count(*)::text as n
+               from ${tbl} a join ${tableInAppSchema('recruit_postings')} p on p.id = a.posting_id
+              where p.job_id is null and p.standalone_kind is not null and a.job_id is null and not a.is_lead and a.claimed_by is null ${f}
+              group by p.standalone_kind, a.department_code`,
+          );
+          standaloneCounts = {};
+          for (const r of kindRows) {
+            if (deptCodes && !(r.dept && deptCodes.includes(r.dept.trim().toUpperCase()))) continue;
+            standaloneCounts[r.kind] = (standaloneCounts[r.kind] ?? 0) + Number(r.n);
+          }
+        }
+      } catch (e) {
+        if (!isUndefinedColumn(e)) throw e;
+        standaloneCounts = undefined;
+      }
+
+      return res.status(200).json({
+        counts,
+        ...(standaloneCounts ? { standaloneCounts } : {}),
+        ...(countsByOrigin ? { countsByOrigin } : {}),
+        ...(leadCounts ? { leadCounts } : {}),
+        ...(aiCounts ? { aiCounts } : {}),
+      });
+    }
+
+    if (getString(req.query?.paged) === '1') return await listPage(req, res, scopedJobIds);
+    // เวลาแต่ละขั้น → หัว Server-Timing (3 ธ.ค. 2569 หน้าผู้สมัครช้า)
+    const st = serverTimer();
+    let items: Awaited<ReturnType<typeof loadListItems>>;
+    try {
+      items = await loadListItems(req, req.query, scopedJobIds, st);
+    } catch (e) {
+      if (e instanceof ListAccessError) return sendError(res, e.status, e.title, e.message);
+      throw e;
     }
     res.setHeader?.('Server-Timing', st.header());
     return res.status(200).json({ items });

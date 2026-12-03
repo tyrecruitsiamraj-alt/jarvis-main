@@ -189,13 +189,15 @@ describe('หน้าเว็บ: ปุ่ม ของฉัน / ทุก�
     expect(code).toMatch(/const everyoneAppointments =\s*tab === 'appointments' &&\s*appointmentScope === 'all' &&\s*canSeeEveryoneAppointments\(user\?\.role\)/);
     // ชุดที่โหลด (ของฉัน · นัดทุกคน · การติดต่อทุกคน) ตัดสินจาก everyoneAppointments ตัวเดิม
     expect(code).toContain("const rowsScope = jobAll ? `job:${jobAll}` : everyoneAppointments ? 'appointments' : everyoneContact ? 'contact' : 'mine';");
-    expect(code).toMatch(/useEffect\(load, \[[^\]]*rowsScope\]\)/);
+    expect(code).toMatch(/useEffect\(load, \[[^\]]*rowsScope, pagedMode\]\)/);
   });
 
   it('🔴 ชุด "ทุกคน" มีแต่แถวนัด — ไม่เอาไปนับให้แท็บอื่น', () => {
     // 10 พ.ย. 2569 ครอบชุดการติดต่อของทุกคนด้วย (everyoneView = นัดทุกคน หรือ การติดต่อทุกคน)
     expect(code).toContain("const everyoneView = rowsScope !== 'mine';");
-    expect(code).toMatch(/if \(bucket \|\| everyoneView \|\|/);
+    // 3 ธ.ค. 2569 ตรรกะย้ายไปตัวคิดเดียว (`rmListModel.ts`)
+    expect(readFileSync(new URL('../../src/lib/rmListModel.ts', import.meta.url), 'utf8')).toMatch(/everyoneView \|\| facetCount === 0 \|\| filtered\.length > 0/);
+    expect(code).toContain('const elsewhere = bucket || scrapMode ? [] : paged ? paged.elsewhere : model.elsewhere;');
     // แถบ "ต้องเลือกวิธีโทร" ถอดแล้ว (เจ้าของ 17 พ.ย. 2569 Choice "ถอดแถบ ชื่ออยู่ชิปเดิม") — ไม่มีตัวนับกองนี้บนหน้าอีก
     expect(code).not.toContain('awaitingChoiceRows');
   });

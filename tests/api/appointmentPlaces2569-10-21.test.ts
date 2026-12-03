@@ -99,6 +99,7 @@ describe('โหลดเป็น PDF แบบใบ iRecruit', () => {
     expect(sheet).toContain('hidden print:block');
     expect(ws).toContain("{tab === 'appointments' ? <AppointmentPrintSheet groups={printGroups} /> : null}");
     expect(ws).toContain("<div className={tab === 'appointments' ? 'print:hidden' : undefined}>");
-    expect(ws).toMatch(/rows: filtered\s*\n?\s*\.filter/);
+    // 3 ธ.ค. 2569 โหมดทีละหน้า: ทุกคนของวันมาจาก server (`dayRows`) · โหมดเดิมยังใช้ชุดที่กรอง
+    expect(ws).toMatch(/rows: \(paged \? paged\.dayRows : filtered\)\s*\n?\s*\.filter/);
   });
 });

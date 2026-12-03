@@ -138,8 +138,12 @@ describe('ทุกจุดใช้ความหมายเดียวก�
     expect(ws).toContain('jobRecruiterName={jobRecruiterOf?.(profileApp) ?? null}');
     expect(ws).toContain('recruiterName={contactApp ? recruiterOf(contactApp) : null}');
     // 23 พ.ย. 2569 ตัวเดียวทั้งระบบ: ที่แก้รายคน › ใบขอ › กล่องลอย = ชื่อที่เลือกตอน Gen link
-    expect(ws).toContain('applicantRecruiterName(r, jobRecruiterOf?.(r))');
-    expect(ws.match(/downloadApplicantExport\(shown, \{ recruiterOf \}\)/g)?.length).toBe(2);
+    // 3 ธ.ค. 2569 ตัวช่วยใบขอย้ายไป `rmLookups.ts` (หน้าเว็บกับ server ใช้ร่วม)
+    expect(readFileSync('src/lib/rmLookups.ts', 'utf8')).toContain('recruiterOf: (r) => applicantRecruiterName(r, jobRecruiterOf(r))');
+    expect(ws).toContain('const jobLookups = useMemo(() => buildRmJobLookups(jobs), [jobs]);');
+    // 3 ธ.ค. 2569 ส่งออกผ่านตัวเดียว (`exportShown`) — โหมดทีละหน้าขอทุกแถวที่กรองจาก server ก่อน
+    expect(ws.match(/downloadApplicantExport\(all, \{ recruiterOf \}\)/g)?.length).toBe(1);
+    expect(ws.match(/void exportShown\(\)/g)?.length).toBe(2);
     expect(readFileSync('src/components/jobs/JobApplicantsDialog.tsx', 'utf8')).toContain(
       'recruiterName={job?.recruiter_name?.trim() || null}',
     );

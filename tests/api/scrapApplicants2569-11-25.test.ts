@@ -151,8 +151,9 @@ describe('ใบจาก Scrap แยกจากผู้สมัคร', () 
   });
   it('แท็บผู้สมัครตัดใบจาก Scrap ออก · แท็บ Scrap บนกล่องงานใช้ตารางผู้สมัคร', () => {
     const ws = read('src/components/recruit-rm/RmWorkspace.tsx');
-    expect(ws).toContain('rows.filter((r) => !isScrapApplication(r))');
-    expect(ws).toContain('filterApplications(candidateRows, tab, rmFilters, keyword, everyoneContact, Boolean(jobAll))');
+    // 3 ธ.ค. 2569 ตรรกะย้ายไปตัวคิดเดียว (`rmListModel.ts`)
+    expect(readFileSync(new URL('../../src/lib/rmListModel.ts', import.meta.url), 'utf8')).toContain('rows.filter((r) => !isScrapApplication(r))');
+    expect(readFileSync(new URL('../../src/lib/rmListModel.ts', import.meta.url), 'utf8')).toContain('filterApplications(candidateRows, tab, rmFilters, keyword, everyoneContact, jobAll)');
     expect(ws).toContain('resolveScrapApplicationIds(aiConfirmIds)');
     const page = read('src/pages/jobs/StaffJobBoardPage.tsx');
     expect(page).toContain('<RmWorkspace key="scrap" tab="candidates" scrap');

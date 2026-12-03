@@ -52,7 +52,8 @@ describe('ข้อมูลผู้สรรหาของใบสมัค�
 
 describe('จอที่ใช้กติกานี้', () => {
   it('คอลัมน์เจ้าของงาน/ตัวกรอง/รายงาน (RmWorkspace) และป๊อปผู้สมัคร ใช้ตัวเดียวกัน', () => {
-    expect(read('src/components/recruit-rm/RmWorkspace.tsx')).toContain('applicantRecruiterName(r, jobRecruiterOf?.(r))');
+    // 3 ธ.ค. 2569 ตัวช่วยใบขอย้ายไป `rmLookups.ts` (หน้าเว็บกับ server ใช้ร่วม)
+    expect(read('src/lib/rmLookups.ts')).toContain('recruiterOf: (r) => applicantRecruiterName(r, jobRecruiterOf(r))');
     const panel = read('src/components/recruit-rm/ApplicantInfoPanel.tsx');
     expect(panel).toContain('show(applicantRecruiterName(a, recruiterName))');
     expect(panel).toContain('`ตามลิงก์ (${linkRecruiter})`');

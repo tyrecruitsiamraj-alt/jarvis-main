@@ -1,7 +1,5 @@
-import { applicantAreaOf, type ApplicantArea } from '@/lib/applicantArea';
 import { isNoCallView, noCallViewOf, ownBoxReasons, type NoCallReason, type NoCallView } from '@/lib/applicantNoCall';
 import { fetchNoCallReasons, setApplicationNoCall } from '@/lib/applicantNoCallApi';
-import { jobBuOf } from '@/lib/soScraping';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { GlassTabIndicator, glassTabClass, glassTabsListClass } from '@/components/ui/tabs';
 import { createPortal } from 'react-dom';
@@ -53,12 +51,14 @@ import {
   chooseApplicationCall,
   fetchAllJobApplications,
   fetchJobApplications,
+  fetchRmPage,
   markApplicationDialed,
   recordAppointmentAttendance,
   setApplicationCancelled,
   setJobApplicationLead,
   type CallChoiceOutcome,
   type PublicApplication,
+  type RmPageResponse,
 } from '@/lib/publicApplicationsApi';
 import { downloadApplicantExport } from '@/lib/applicantExport';
 import { summarizeCallChoice } from '@/lib/callChoiceSummary';
@@ -76,6 +76,8 @@ import {
   type AppointmentChip,
 } from '@/lib/appointmentBoard';
 import { sortByBoxEntered } from '@/lib/rmBoxEnteredAt';
+import { buildRmListModel, type RmListState } from '@/lib/rmListModel';
+import { buildRmJobLookups } from '@/lib/rmLookups';
 import { CONTACT_CHIPS, CONTACT_KPI_TONE, contactEquation, isInContactChip, type ContactChip } from '@/lib/recruitRm';
 import {
   RM_APPOINTMENT_SCOPES,
@@ -101,7 +103,6 @@ import {
   FilterPopoverPanel,
   type FilterExtraSection,
 } from '@/components/jobs/BoardFilterPanel';
-import { buildJobKeyIndex } from '@/lib/jobKeyIndex';
 import type { JobRequest } from '@/types';
 import SearchableSelect from '@/components/shared/SearchableSelect';
 import { bindJobOptions } from '@/lib/bindJobPicker';
@@ -460,6 +461,20 @@ const RmWorkspace: React.FC<{
   /** ชุดที่โหลด: ของฉัน · นัดทุกคน · การติดต่อทุกคน · ทุกคนของใบเดียว */
   const rowsScope = jobAll ? `job:${jobAll}` : everyoneAppointments ? 'appointments' : everyoneContact ? 'contact' : 'mine';
   const everyoneView = rowsScope !== 'mine';
+  /**
+   * ═══ โหมดทีละหน้า (3 ธ.ค. 2569 เจ้าของ Choice "ทำทีละหน้าเต็มรูป" · `docs/plan-rm-paging-2569-12-03.md`) ═══
+   * server คิดเลขทุกชิป/แท็บ/แถบกรองด้วยตัวคิดเดียวกับหน้านี้ (`rmListModel.ts`) แล้วส่งแค่แถวของหน้าที่ดู
+   * (วัดจริง: รายชื่อทั้งก้อน 4.5 MB ถึงเครื่อง 4–14 วิ) · ไม่ใช้กับ ?bucket / แท็บ Scrap / ใบเดียว (ชุดเล็ก คิดในหน้านี้แบบเดิม)
+   * ⚠️ รอบแรกเปิดเฉพาะ `?rows=paged` — เทียบเลขกับแบบเดิมบนเว็บจริงก่อน ตรงแล้วค่อยเปลี่ยนเป็นค่าเริ่ม (ทางถอย `?rows=full`)
+   */
+  const pagedMode = !bucket && !scrapMode && !jobAll && searchParams.get('rows') === 'paged';
+  const [pageData, setPageData] = useState<RmPageResponse | null>(null);
+  /** เวลาที่ขอของสด — server จำใบที่โหลด 60 วิต่อค่านี้ · เปลี่ยนหน้า/ตัวกรองใช้ค่าเดิม (ไม่โหลดใบใหม่) · กดทำงานแล้ว load() = ค่าใหม่ */
+  const [pageRev, setPageRev] = useState(0);
+  /** แถวที่เคยเห็นในหน้าก่อน ๆ — ติ๊กข้ามหน้าแล้วกดส่ง AI ยังรู้ชื่อ */
+  const seenRows = useRef(new Map<string, PublicApplication>());
+  /** สภาพหน้าจอล่าสุด (ประกาศทีหลังในไฟล์) — ตัวหาใบของ ?open= ใช้ */
+  const listStateRef = useRef<RmListState | null>(null);
 
   /** ลำดับคำขอ — สลับของฉัน/ทุกคนเร็ว ๆ แล้วคำตอบเก่ามาทีหลัง ต้องไม่ทับรายชื่อที่เลือกอยู่ */
   const loadSeq = useRef(0);
@@ -468,10 +483,16 @@ const RmWorkspace: React.FC<{
   /** ชุดเต็มยังไม่มา (ใช้ตัดสินว่าชุดแรกยังควรขึ้นไหม — state อ่านใน then ไม่ได้ค่าล่าสุด) */
   const loadingRef = useRef(true);
   const load = () => {
+    if (pagedMode) {
+      setLoadError(null);
+      setPageRev(Date.now());
+      return;
+    }
     const seq = ++loadSeq.current;
     loadingRef.current = true;
     setLoading(true);
     setLoadError(null);
+    // ชุดบนจอเป็นของชุดอื่น/ของโหมดทีละหน้า (แถวแค่หน้าเดียว) = ล้างก่อน ไม่ให้เลขคิดจากแถวไม่ครบ
     if (rowsScopeRef.current !== null && rowsScopeRef.current !== rowsScope) setRows([]);
     const appsReq = (jobAll ? fetchJobApplications(jobAll) : fetchAllJobApplications(leadView, bucket, cancelledView, everyoneAppointments, everyoneContact, bucket ? searchParams.get('bu') : null));
     // ชุดแรก 150 ใบล่าสุด (เฉพาะรายชื่อปกติ — ใบเดียว/กล่องจาก Dashboard/Scrap เล็กอยู่แล้ว หรือต้องครบก่อนจับคู่)
@@ -522,7 +543,7 @@ const RmWorkspace: React.FC<{
         }
       });
   };
-  useEffect(load, [leadView, bucket, cancelledView, refreshKey, scrapMode, rowsScope]);
+  useEffect(load, [leadView, bucket, cancelledView, refreshKey, scrapMode, rowsScope, pagedMode]);
 
   /**
    * `?open=<id>` — ลิงก์จากรายชื่อบนหน้าหลัก/ภาพรวม (เจ้าของ 9 พ.ย. 2569 "กดไปทำงานต่อได้") ·
@@ -535,11 +556,35 @@ const RmWorkspace: React.FC<{
    * หัวหน้ากดชื่อในขั้นเก็บ/ติดต่อได้/นัดได้แล้วเจอ "ไม่เจอคนนี้" เกือบทุกครั้ง)
    */
   const openTriedEveryone = useRef(false);
+  /** โหมดทีละหน้า: ถาม server ว่าใบนี้อยู่ในชุดที่โหลดไหม (แถวบนจอมีแค่หน้าเดียว) */
+  const [openFound, setOpenFound] = useState<{ id: string; scope: string; row: PublicApplication | null } | null>(null);
+  useEffect(() => {
+    if (!pagedMode || !openParam || pageRev === 0) return;
+    let alive = true;
+    void fetchRmPage({
+      state: listStateRef.current!,
+      page: 1,
+      size: pageSize,
+      rev: pageRev,
+      leadView,
+      cancelledView,
+      everyoneAppointments,
+      everyoneContact,
+      find: openParam,
+    })
+      .then((d) => alive && setOpenFound({ id: openParam, scope: rowsScope, row: d.found ?? null }))
+      .catch(() => alive && setOpenFound({ id: openParam, scope: rowsScope, row: null }));
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- ถามครั้งเดียวต่อลิงก์ต่อชุด
+  }, [pagedMode, openParam, pageRev, rowsScope]);
   useEffect(() => {
     if (!openParam || loading || partial) return;
+    if (pagedMode && !(openFound && openFound.id === openParam && openFound.scope === rowsScope)) return;
     // สลับไปทุกคนแล้ว รอจนรายชื่อชุดทุกคนโหลดเสร็จจริง (รอบแรกหลังสลับยังเป็นรายชื่อเดิม)
-    if (openTriedEveryone.current && rowsScopeRef.current !== 'contact') return;
-    const found = rows.find((r) => r.id === openParam);
+    if (openTriedEveryone.current && (pagedMode ? rowsScope : rowsScopeRef.current) !== 'contact') return;
+    const found = pagedMode ? (openFound?.row ?? undefined) : rows.find((r) => r.id === openParam);
     if (!found && canSeeEveryoneContact && !everyoneContact) {
       if (openTriedEveryone.current) return; // รอรายชื่อทุกคนโหลด
       openTriedEveryone.current = true;
@@ -562,7 +607,7 @@ const RmWorkspace: React.FC<{
     setPage(1);
     setProfileApp(row);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- ทำครั้งเดียวต่อลิงก์ หลังรายชื่อโหลดเสร็จ (รอบสองหลังสลับไปการติดต่อทุกคน)
-  }, [openParam, loading, partial, everyoneContact]);
+  }, [openParam, loading, partial, everyoneContact, openFound]);
 
   const setCancelledView = (on: boolean) => {
     const next = new URLSearchParams(searchParams);
@@ -649,13 +694,6 @@ const RmWorkspace: React.FC<{
     setSelectedIds([]);
   }, [dateInHeader, controlledDateRange?.from, controlledDateRange?.to]);
 
-  /** จำนวนต่อแท็บ — นิยามเดียวกับตัวกรอง (isInRmTab) เลขบนแท็บจึงตรงกับที่เห็นเสมอ */
-  const tabCounts = useMemo(() => {
-    const out = {} as Record<RmTab, number>;
-    for (const t of RM_TABS) out[t] = rows.filter((r) => isInRmTab(r, t)).length;
-    return out;
-  }, [rows]);
-
   /** ตัวกรองที่หน้านี้ใช้จริง — สามกลุ่มเดิมไม่มี UI แล้ว (ถอด 17 ส.ค. 2569) เหลือช่วงวันที่ */
   const rmFilters = useMemo(
     () => ({ ...EMPTY_RM_FILTERS, dateFrom: dateRange?.from ?? null, dateTo: dateRange?.to ?? null }),
@@ -672,59 +710,11 @@ const RmWorkspace: React.FC<{
     [bucket, searchParams],
   );
   /**
-   * เจ้าหน้าที่สรรหาของใบขอที่คนนี้สมัคร — จากช่องผู้รับผิดชอบของใบขอ (ชุดเดียวกับการ์ดกล่องงาน)
-   * 🔴 จับใบด้วย `buildJobKeyIndex` (id ใบขอมี 3 รูป) · ใบที่ไม่อยู่ในชุดที่โหลด = ไม่ระบุ
+   * ตัวช่วยจากใบขอที่หน้ากล่องงานโหลดไว้ — ผู้สรรหา (แก้รายคนก่อน · 154) · หน่วยงาน · ความใกล้ (24 พ.ย.) · BU (26 พ.ย.)
+   * ตัวเดียวกับ server โหมดทีละหน้า (`rmLookups.ts` · 3 ธ.ค. 2569)
    */
-  const jobRecruiterOf = useMemo(() => {
-    if (!jobs || jobs.length === 0) return undefined;
-    const idx = buildJobKeyIndex(
-      jobs.map((j) => [j.id, (j.recruiter_name ?? '').trim() || null] as const),
-      (existing) => existing,
-    );
-    return (r: PublicApplication) => (r.job_id ? (idx.get(r.job_id) ?? null) : null);
-  }, [jobs]);
-  /**
-   * ผู้สรรหาที่ใช้จริง = ที่แก้รายคน (154 · เจ้าของ 19 ต.ค. 2569 "ข้อมูลผู้สรรหา ทำให้แก้ไขได้") ก่อน ไม่มีค่อยใช้ของใบขอ
-   * ใช้กับคอลัมน์เจ้าของงาน · ไฟล์รายงาน · ป๊อป
-   */
-  const recruiterOf = useMemo(
-    // กล่องลอยไม่มีใบขอ = เจ้าหน้าที่สรรหาที่เลือกตอน Gen link (`applicantRecruiterName` · 23 พ.ย. 2569)
-    () => (r: PublicApplication) => applicantRecruiterName(r, jobRecruiterOf?.(r)),
-    [jobRecruiterOf],
-  );
-  /** หน่วยงานจากใบขอ — ใบสมัครที่ไม่มี unit_name เคยโชว์ชื่อประกาศ/ตำแหน่งในคอลัมน์หน่วยงาน (QA 18 ต.ค. 2569) */
-  const unitOf = useMemo(() => {
-    if (!jobs || jobs.length === 0) return undefined;
-    const idx = buildJobKeyIndex(
-      jobs.map((j) => [j.id, (j.unit_name ?? '').trim() || null] as const),
-      (existing) => existing,
-    );
-    return (r: PublicApplication) => (r.job_id ? (idx.get(r.job_id) ?? null) : null);
-  }, [jobs]);
-  /**
-   * ผู้สมัครอยู่ใกล้งานแค่ไหน (เจ้าของ 24 พ.ย. 2569 · `applicantArea.ts`) — ใบขอที่หน้าโหลดไว้ · กล่องลอยใช้ที่ตั้งของประกาศ
-   * ใบขอยังโหลดไม่ขึ้น = ไม่มีหัวข้อ/ป้ายนี้ (ไม่เดาว่าไกล)
-   */
-  const areaOf = useMemo(() => {
-    if (!jobs || jobs.length === 0) return undefined;
-    const idx = buildJobKeyIndex(
-      jobs.map((j) => [j.id, j] as const),
-      (existing) => existing,
-    );
-    return (r: PublicApplication): ApplicantArea => applicantAreaOf(r, r.job_id ? idx.get(r.job_id) : null);
-  }, [jobs]);
-  /** BU ของใบสมัคร = BU ของใบขอ (ไซต์ก่อน · `jobBuOf`) — หาใบขอไม่เจอ = BU บนใบสมัคร (26 พ.ย. 2569 กรอง LBD แล้วขึ้นใบของ LBA) */
-  const buOf = useMemo(() => {
-    if (!jobs || jobs.length === 0) return undefined;
-    const idx = buildJobKeyIndex(
-      jobs.map((j) => [j.id, j] as const),
-      (existing) => existing,
-    );
-    return (r: PublicApplication): string | null => {
-      const job = r.job_id ? idx.get(r.job_id) : null;
-      return job ? (jobBuOf(job) ?? null) : null;
-    };
-  }, [jobs]);
+  const jobLookups = useMemo(() => buildRmJobLookups(jobs), [jobs]);
+  const { jobRecruiterOf, recruiterOf, unitOf, areaOf, buOf } = jobLookups;
   const applicantFacts = useMemo<ApplicantFacetFacts>(
     () => ({ tab, now: new Date(), recruiterOf, areaOf, buOf }),
     [tab, recruiterOf, areaOf, buOf],
@@ -774,11 +764,6 @@ const RmWorkspace: React.FC<{
   const scrapById = useMemo(() => new Map(scrapWork.map((w) => [w.app.id, w] as const)), [scrapWork]);
   /** แถวที่ตาราง/ป๊อปยืนยันใช้ — แท็บ Scrap = แถวของ Scrap · แท็บอื่น = ใบที่โหลด */
   const workRows = useMemo(() => (scrapMode ? scrapWork.map((w) => w.app) : rows), [scrapMode, scrapWork, rows]);
-  /** ใบที่สร้างจาก Scrap ไม่ขึ้นแท็บผู้สมัคร (เจ้าของ "แยกยอดเป็น Scrap") · ดูทุกคนของใบเดียวยังเห็นครบ (ตรงเลขบนการ์ด) */
-  const candidateRows = useMemo(
-    () => (tab === 'candidates' && (!jobAll || lockedJobId) ? rows.filter((r) => !isScrapApplication(r)) : rows),
-    [rows, tab, jobAll, lockedJobId],
-  );
   /** ฐานของแท็บ Scrap ก่อนกดชิป — คำค้น/วันที่ชุดเดียวกับแท็บผู้สมัคร */
   const scrapBase = useMemo(
     () => (scrapMode ? filterApplications(workRows, 'candidates', rmFilters, keyword, false, true) : []),
@@ -815,54 +800,124 @@ const RmWorkspace: React.FC<{
     setPage(1);
   };
 
-  /** ชุดก่อนแถบซ้าย (แท็บ + มุมมองย่อย + วันที่ + คำค้น) — ฐานของเลขต่อท้ายตัวเลือก */
-  const baseFiltered = useMemo(() => {
-    // โหมด drill-down: server กรองด้วยนิยามเดียวกับกล่องแล้ว — แสดงตามนั้นตรง ๆ
-    // (หั่นต่อด้วยแท็บ/ตัวกรอง = เลขไม่ตรงกล่อง)
-    if (bucket) return rows;
-    // แท็บ Scrap: ชิปของ Scrap แบ่งเอง (รวมคนที่มีคนเก็บไปแล้ว) จึงไม่หั่นด้วยแท็บ
-    if (scrapMode) return scrapBase.filter((r) => scrapPick(r, scrapView, scrapResult));
-    const base = filterApplications(candidateRows, tab, rmFilters, keyword, everyoneContact, Boolean(jobAll));
-    // มุมมองย่อยใช้เฉพาะแท็บรายชื่อผู้สมัคร — แท็บอื่นมีความหมายของตัวเองอยู่แล้ว
-    if (tab !== 'candidates') return base;
-    return base.filter((r) => listViews.some((v) => isInRmListView(r, v)));
-  }, [rows, candidateRows, tab, keyword, listViews, bucket, rmFilters, everyoneContact, jobAll, scrapMode, scrapBase, scrapPick, scrapView, scrapResult]);
-
   /** หัวคอลัมน์ "เข้ากล่อง" (27 พ.ย. 2569 · `rmBoxEnteredAt.ts`) — null = ลำดับเดิมของกล่อง */
   const [enteredSort, setEnteredSort] = useState<'desc' | 'asc' | null>(null);
   const cycleEnteredSort = () => {
     setEnteredSort((v) => (v === null ? 'desc' : v === 'desc' ? 'asc' : null));
     setPage(1);
   };
-  const filtered = useMemo(() => {
-    if (bucket) return baseFiltered;
-    const out = applyApplicantFilters(baseFiltered, applicantFilterState, applicantFacts);
-    if (tab === 'candidates' && enteredSort) return sortByBoxEntered(out, enteredSort);
-    // รายชื่อคนที่สนใจ: เข้ากล่องล่าสุดขึ้นบน (เจ้าของ 2 ธ.ค. 2569 "หน้านี้เรียงตามการเข้ามาสิ ใหม่ๆอยู่บน"
-    // — แทน Choice 24 พ.ย. ที่เรียงคนใกล้งานก่อน · ป้ายความใกล้ยังอยู่ในช่องที่อยู่ ไม่ตัดใครทิ้ง)
-    return tab === 'candidates' && !multiView && listView === 'interested' ? sortByBoxEntered(out, 'desc') : out;
-  }, [bucket, baseFiltered, applicantFilterState, applicantFacts, tab, listView, multiView, enteredSort]);
-  const applicantFacets = useMemo(
-    () => (bucket ? [] : buildApplicantFacets(baseFiltered, applicantFilterState, applicantFacts)),
-    [bucket, baseFiltered, applicantFilterState, applicantFacts],
+  /**
+   * สภาพหน้าจอที่มีผลต่อรายชื่อ (3 ธ.ค. 2569) — ตัวคิดเดียวกับ server (`rmListModel.ts`) ⇒ โหมดทีละหน้าได้เลขเท่าโหมดเดิม
+   */
+  const listState = useMemo<RmListState>(
+    () => ({
+      tab,
+      listViews,
+      keyword,
+      dateFrom: dateRange?.from ?? null,
+      dateTo: dateRange?.to ?? null,
+      filter: applicantFilterState,
+      everyoneContact,
+      everyoneView,
+      jobAll: Boolean(jobAll),
+      lockedJob: Boolean(lockedJobId),
+      enteredSort,
+      contactChip,
+      appointmentChip,
+      placeDay,
+      placePick,
+    }),
+    [tab, listViews, keyword, dateRange, applicantFilterState, everyoneContact, everyoneView, jobAll, lockedJobId, enteredSort, contactChip, appointmentChip, placeDay, placePick],
   );
+  /** ตัวคิดของโหมดปกติ (ไม่ใช่ ?bucket / แท็บ Scrap) — คิดจากใบที่โหลดมา */
+  const model = useMemo(
+    () => buildRmListModel({ rows, state: listState, rmFilters, lookups: { recruiterOf, areaOf, buOf }, now: applicantFacts.now, contactChipIds: CONTACT_CHIPS.map((c) => c.id) }),
+    [rows, listState, rmFilters, recruiterOf, areaOf, buOf, applicantFacts.now],
+  );
+  listStateRef.current = listState;
+
+  /**
+   * โหมดทีละหน้า — ขอเลข+แถวของหน้าที่ดูจาก server ทุกครั้งที่สภาพหน้าจอเปลี่ยน (ใบที่โหลดจำไว้ที่ server ตาม pageRev)
+   * เปลี่ยนหน้า/ตัวกรอง = แถวเดิมค้างบนจอจนของใหม่มา (ไม่กระพริบเป็น "กำลังโหลด") · เปลี่ยนชุด (ของฉัน/ทุกคน/Lead/ยกเลิก) = ล้างก่อน
+   */
+  const pageSeq = useRef(0);
+  const pageScopeKey = `${rowsScope}|${leadView ? 1 : 0}|${cancelledView ? 1 : 0}`;
+  const pageScopeRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!pagedMode || pageRev === 0) return;
+    const seq = ++pageSeq.current;
+    const ctrl = new AbortController();
+    if (pageScopeRef.current !== pageScopeKey) {
+      pageScopeRef.current = pageScopeKey;
+      setPageData(null);
+      setRows([]);
+      setLoading(true);
+    }
+    void fetchRmPage({
+      state: listState,
+      page,
+      size: pageSize,
+      rev: pageRev,
+      leadView,
+      cancelledView,
+      everyoneAppointments,
+      everyoneContact,
+      signal: ctrl.signal,
+    })
+      .then((d) => {
+        if (seq !== pageSeq.current) return;
+        setPageData(d);
+        setRows(d.rows);
+        for (const r of d.rows) seenRows.current.set(r.id, r);
+        rowsScopeRef.current = `paged:${rowsScope}`;
+        setLoadError(null);
+        if (d.page !== page) setPage(d.page);
+      })
+      .catch((e: unknown) => {
+        if (seq === pageSeq.current && !ctrl.signal.aborted) setLoadError(friendlyErrorText(e, 'โหลดรายชื่อผู้สมัครไม่สำเร็จ'));
+      })
+      .finally(() => {
+        if (seq === pageSeq.current) {
+          loadingRef.current = false;
+          setLoading(false);
+        }
+      });
+    return () => ctrl.abort();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- ชุด (rowsScope ฯลฯ) อยู่ใน pageScopeKey แล้ว
+  }, [pagedMode, pageRev, listState, page, pageSize, pageScopeKey]);
+  const paged = pagedMode && pageData ? pageData : null;
+
+  /** จำนวนต่อแท็บ — นิยามเดียวกับตัวกรอง (isInRmTab) เลขบนแท็บจึงตรงกับที่เห็นเสมอ */
+  const tabCounts = paged ? paged.tabCounts : model.tabCounts;
+  /** ชุดก่อนแถบซ้าย ของโหมด drill-down / Scrap (โหมดปกติอยู่ในตัวคิด) */
+  const specialBase = useMemo(
+    // โหมด drill-down: server กรองด้วยนิยามเดียวกับกล่องแล้ว — แสดงตามนั้นตรง ๆ (หั่นต่อด้วยแท็บ/ตัวกรอง = เลขไม่ตรงกล่อง)
+    // แท็บ Scrap: ชิปของ Scrap แบ่งเอง (รวมคนที่มีคนเก็บไปแล้ว) จึงไม่หั่นด้วยแท็บ
+    () => (bucket ? rows : scrapMode ? scrapBase.filter((r) => scrapPick(r, scrapView, scrapResult)) : null),
+    [bucket, rows, scrapMode, scrapBase, scrapPick, scrapView, scrapResult],
+  );
+  const filtered = useMemo(() => {
+    if (bucket) return rows;
+    if (!specialBase) return model.filtered;
+    // แท็บ Scrap — เรียงแบบเดียวกับแท็บผู้สมัคร (ตรรกะเดิมก่อนย้ายเข้าตัวคิด)
+    const out = applyApplicantFilters(specialBase, applicantFilterState, applicantFacts);
+    if (tab === 'candidates' && enteredSort) return sortByBoxEntered(out, enteredSort);
+    return tab === 'candidates' && !multiView && listView === 'interested' ? sortByBoxEntered(out, 'desc') : out;
+  }, [bucket, rows, specialBase, model.filtered, applicantFilterState, applicantFacts, tab, enteredSort, multiView, listView]);
+  const applicantFacets = useMemo(
+    () => (bucket ? [] : specialBase ? buildApplicantFacets(specialBase, applicantFilterState, applicantFacts) : paged ? paged.facets : model.facets),
+    [bucket, specialBase, applicantFilterState, applicantFacts, model.facets, paged],
+  );
+  /** จำนวนหลังแถบกรอง (ก่อนชิปของแท็บ) — โหมดทีละหน้าได้จาก server */
+  const filteredCount = paged ? paged.filteredCount : filtered.length;
   /**
    * 🔴 ตัวกรองนี้ได้ 0 คนในแท็บนี้ แต่มีคนในแท็บอื่น — บอกพร้อมปุ่มพาไป (27 ก.ย. 2569)
    * เจอจริงตอนตรวจ: กด "ดูรายชื่อ" จากการ์ดกล่องงาน → ผู้สมัครคนเดียวของใบนั้นถูก "เก็บไปโทรเอง"
    * แล้ว จึงอยู่แท็บการโทรของฉัน · แท็บนี้เลยขึ้น 0 คนทั้งที่การ์ดบอก 1 คน (อ่านแล้วนึกว่าพัง)
    * นับด้วยนิยามแท็บชุดเดียวกับตาราง (`filterApplications` + ตัวกรองชุดเดียวกัน) · โผล่เฉพาะตอนว่าง
    */
-  const elsewhere = useMemo(() => {
-    // มุมมองทุกคน (นัด/การติดต่อ) มีแต่แถวของมุมนั้น — นับให้แท็บอื่นไม่ได้
-    if (bucket || everyoneView || scrapMode || applicantFacetCount === 0 || filtered.length > 0) return [];
-    return RM_TABS.filter((t) => t !== tab)
-      .map((t) => {
-        const base = filterApplications(rows, t, rmFilters, keyword);
-        const n = applyApplicantFilters(base, applicantFilterState, { ...applicantFacts, tab: t }).length;
-        return { tab: t, n };
-      })
-      .filter((x) => x.n > 0);
-  }, [scrapMode, bucket, everyoneView, applicantFacetCount, filtered.length, tab, rows, rmFilters, keyword, applicantFilterState, applicantFacts]);
+  // มุมมองทุกคน (นัด/การติดต่อ) มีแต่แถวของมุมนั้น — นับให้แท็บอื่นไม่ได้ (ตัวคิดเช็กให้แล้ว)
+  const elsewhere = bucket || scrapMode ? [] : paged ? paged.elsewhere : model.elsewhere;
   const goToTab = (t: RmTab) =>
     setSearchParams((prev) => {
       const p = new URLSearchParams(prev);
@@ -873,9 +928,15 @@ const RmWorkspace: React.FC<{
     });
 
   /** บอร์ดสรุปนัดต่อวัน (ข้อ 12 · 20 ส.ค. 2569) — คิดจากชุดเดียวกับตาราง เลขจึงตรงกันเสมอ */
-  const appointmentBoard = useMemo(() => buildAppointmentBoard(filtered), [filtered]);
+  const appointmentBoard = useMemo(
+    () => (specialBase ? buildAppointmentBoard(filtered) : paged ? paged.appointmentBoard : model.appointmentBoard),
+    [specialBase, filtered, model.appointmentBoard, paged],
+  );
   /** ตารางนัดรายสถานที่ของวันที่ดู — ชุดเดียวกับตาราง (ไม่ผ่านชิป) */
-  const appointmentPlaces = useMemo(() => buildAppointmentPlaces(filtered, placeDay), [filtered, placeDay]);
+  const appointmentPlaces = useMemo(
+    () => (specialBase ? buildAppointmentPlaces(filtered, placeDay) : paged ? paged.appointmentPlaces : model.appointmentPlaces),
+    [specialBase, filtered, placeDay, model.appointmentPlaces, paged],
+  );
   /**
    * ใบพิมพ์ "โหลดเป็น PDF" แบบฟอร์ม iRecruit (21 ต.ค. 2569) — หน้าละสถานที่+เวลาของวันที่ดู · กดแถวไว้ = พิมพ์แถวนั้น
    * ทุกคนในวันนั้น ไม่ใช่แค่หน้าที่แบ่งไว้ (เดิมพิมพ์แค่หน้าปัจจุบันของตาราง)
@@ -889,11 +950,11 @@ const RmWorkspace: React.FC<{
         ymd: placeDay,
         place: p.place,
         time: p.times.length > 0 ? p.times.join(' · ') : null,
-        rows: filtered
+        rows: (paged ? paged.dayRows : filtered)
           .filter((r) => isInAppointmentPlace(r, placeDay, p.key) && placeKeyOf(r) === p.key)
           .sort((a, b) => (appointmentTimeOf(a.appointment_at) ?? '').localeCompare(appointmentTimeOf(b.appointment_at) ?? '') || a.full_name.localeCompare(b.full_name, 'th')),
       }));
-  }, [appointmentPlaces, filtered, placeDay, placePick]);
+  }, [appointmentPlaces, filtered, paged, placeDay, placePick]);
 
   /** หมุดเวลาเดียวต่อการ render — ทุกป้ายนับถอยหลังจึงนับจากจุดเดียวกัน
    *  (แพตเทิร์นเดียวกับ RmTable ที่จับเวลาครั้งเดียวต่อ render ไม่ต้อง memo) */
@@ -902,22 +963,8 @@ const RmWorkspace: React.FC<{
   // ก้อน "นัด → มาไหม" (ยอดทั้งระบบจาก /api/recruit-rm-overview) ถอดแล้ว 4 ต.ค. 2569 — ไม่ต้องโหลดอีก
 
   /** เลขบนปุ่มมุมมองย่อย — นับหลังตัวกรอง/คำค้นเดียวกัน เลขจึงตรงกับที่เห็นเสมอ */
-  const listViewCounts = useMemo(() => {
-    // แถบซ้ายกรองก่อนนับด้วย — เลขบนปุ่มมุมมองย่อยต้องตรงกับที่เห็นเมื่อกดเข้าไป
-    const base = applyApplicantFilters(
-      filterApplications(candidateRows, 'candidates', rmFilters, keyword, false, Boolean(jobAll)),
-      applicantFilterState,
-      applicantFacts,
-    );
-    const out = {} as Record<RmListView, number> & Record<string, number>;
-    for (const v of RM_LIST_VIEWS) out[v] = base.filter((r) => isInRmListView(r, v)).length;
-    // กล่องของเหตุผล "ไม่โทร" — นับจากกล่องที่แต่ละใบอยู่ (`rmShownViewOf`)
-    for (const r of base) {
-      const v = rmShownViewOf(r);
-      if (isNoCallView(v)) out[v] = (out[v] ?? 0) + 1;
-    }
-    return out;
-  }, [candidateRows, keyword, rmFilters, applicantFilterState, applicantFacts, jobAll]);
+  // แถบซ้ายกรองก่อนนับด้วย — เลขบนปุ่มมุมมองย่อยต้องตรงกับที่เห็นเมื่อกดเข้าไป (ตัวคิด `rmListModel.ts`)
+  const listViewCounts = paged ? paged.listViewCounts : model.listViewCounts;
 
   /**
    * ═══ ปุ่ม "ไม่โทร" (เจ้าของ 26 พ.ย. 2569) — เลือกเหตุผล → ใบย้ายไปกล่องของเหตุผล · AI ไม่โทร ═══
@@ -990,23 +1037,27 @@ const RmWorkspace: React.FC<{
   const contactChipCounts = useMemo(() => {
     const out = {} as Record<ContactChip, number>;
     for (const c of CONTACT_CHIPS) {
-      out[c.id] = filtered.filter((r) => isInContactChip(r, c.id)).length + matchKeyed.filter((r) => isInSelectionChip(r, c.id)).length;
+      const own = specialBase ? filtered.filter((r) => isInContactChip(r, c.id)).length : paged ? (paged.contactChipCounts[c.id] ?? 0) : model.contactChipCounts[c.id];
+      out[c.id] = own + matchKeyed.filter((r) => isInSelectionChip(r, c.id)).length;
     }
     return out;
-  }, [filtered, matchKeyed]);
+  }, [specialBase, filtered, model.contactChipCounts, paged, matchKeyed]);
 
   /** ชุดที่ตารางโชว์ = `filtered` + ชิปของแท็บ (ถัง drill-down ไม่กรองต่อ — เลขต้องเท่ากล่องที่กดมา) */
   const shown = useMemo(() => {
     if (bucket) return filtered;
+    if (!specialBase) return model.shown;
     if (tab === 'contact') return filtered.filter((r) => isInContactChip(r, contactChip));
     if (tab === 'appointments') {
       const byChip = filtered.filter((r) => isInAppointmentChip(r, appointmentChip));
       return placePick ? byChip.filter((r) => isInAppointmentPlace(r, placePick.ymd, placePick.key)) : byChip;
     }
     return filtered;
-  }, [bucket, filtered, tab, contactChip, appointmentChip, placePick]);
+  }, [bucket, specialBase, model.shown, filtered, tab, contactChip, appointmentChip, placePick]);
 
-  const totalPages = getTotalPages(shown.length, pageSize);
+  /** จำนวนที่ตารางโชว์ทั้งหมด (ทุกหน้า) — โหมดทีละหน้าได้จาก server (`shown` = แถวหน้านี้เท่านั้น) */
+  const shownTotal = paged ? paged.total : shown.length;
+  const totalPages = getTotalPages(shownTotal, pageSize);
   const currentPage = Math.min(page, totalPages);
   /**
    * ระหว่างรอชุดเต็ม (`partial`) ตารางขึ้นได้เมื่อหน้าที่ดูอยู่ครบและเรียงถูกแน่นอนเท่านั้น (เจ้าของ 2 ธ.ค. 2569 "เพิ่มชุดแรกให้หน้าแรกเต็ม 20 คน"
@@ -1015,7 +1066,7 @@ const RmWorkspace: React.FC<{
    * ไม่แน่ใจ = ขึ้น "กำลังโหลด" รอชุดเต็ม (ห้ามขึ้นครึ่งเดียวแล้วขยับ)
    */
   const partialPageSure = useMemo(() => {
-    if (!partial) return true;
+    if (pagedMode || !partial) return true;
     if (partialCutoff === null) return false;
     if (tab !== 'candidates' || listViews.includes('interested') || enteredSort) return false;
     const need = currentPage * pageSize;
@@ -1026,10 +1077,11 @@ const RmWorkspace: React.FC<{
       if (sure >= need) return true;
     }
     return partialCutoff === Number.NEGATIVE_INFINITY;
-  }, [partial, partialCutoff, tab, listViews, enteredSort, currentPage, pageSize, shown]);
+  }, [pagedMode, partial, partialCutoff, tab, listViews, enteredSort, currentPage, pageSize, shown]);
   const pageRows = useMemo(
-    () => shown.slice((currentPage - 1) * pageSize, currentPage * pageSize),
-    [shown, currentPage, pageSize],
+    // โหมดทีละหน้า: `rows` = แถวของหน้านี้จาก server (แก้ในที่ได้ เช่น จดเวลากดโทร) — ไม่ต้องหั่นซ้ำ
+    () => (pagedMode ? rows : shown.slice((currentPage - 1) * pageSize, currentPage * pageSize)),
+    [pagedMode, rows, shown, currentPage, pageSize],
   );
 
   /**
@@ -1116,13 +1168,28 @@ const RmWorkspace: React.FC<{
    * แล้วบอกในผลว่าข้ามใครเพราะอะไร (ทำไม่ได้ต้องเห็น)
    */
   const [aiPreSkipped, setAiPreSkipped] = useState<Array<{ name: string; reason: string }>>([]);
+  /** หาแถวจาก id — แถวบนจอก่อน · โหมดทีละหน้ารวมแถวที่เคยเห็นในหน้าก่อน (ติ๊กข้ามหน้า) */
+  const rowOf = (id: string): PublicApplication | undefined => workRows.find((r) => r.id === id) ?? seenRows.current.get(id);
+  /** ส่งออก Excel = ทุกคนที่กรองอยู่ (ไม่ใช่แค่หน้านี้) — โหมดทีละหน้าขอครบจาก server ตอนกด */
+  const exportShown = async () => {
+    try {
+      const all = pagedMode
+        ? (
+            await fetchRmPage({ state: listState, page: 1, size: pageSize, rev: pageRev, leadView, cancelledView, everyoneAppointments, everyoneContact, all: true })
+          ).rows
+        : shown;
+      downloadApplicantExport(all, { recruiterOf });
+    } catch (e) {
+      say(friendlyErrorText(e, 'ส่งออกไม่สำเร็จ'));
+    }
+  };
   const askSendAi = (ids: string[]) => {
     if (ids.length === 0) return;
     say(null);
     const pre: Array<{ name: string; reason: string }> = [];
     const ok: string[] = [];
     for (const id of ids) {
-      const row = workRows.find((r) => r.id === id);
+      const row = rowOf(id);
       const why = row ? aiSendBlockedReasonOf(row) : null;
       if (row && why) pre.push({ name: row.full_name, reason: why });
       else ok.push(id);
@@ -1173,8 +1240,9 @@ const RmWorkspace: React.FC<{
   const aiConfirmNames = useMemo(
     () =>
       (aiConfirmIds ?? [])
-        .map((id) => workRows.find((r) => r.id === id)?.full_name)
+        .map((id) => rowOf(id)?.full_name)
         .filter((n): n is string => Boolean(n)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- rowOf อ่าน workRows + แถวที่เคยเห็น
     [aiConfirmIds, workRows],
   );
   /**
@@ -1187,10 +1255,11 @@ const RmWorkspace: React.FC<{
   );
   const aiUnbound = useMemo(
     () =>
-      workRows.filter(
-        (r) =>
-          (aiConfirmIds ?? []).includes(r.id) && (!r.job_id?.trim() || (openJobIds !== null && !openJobIds.has(r.job_id.trim()))),
-      ),
+      (aiConfirmIds ?? [])
+        .map((id) => rowOf(id))
+        .filter((r): r is PublicApplication => Boolean(r))
+        .filter((r) => !r.job_id?.trim() || (openJobIds !== null && !openJobIds.has(r.job_id.trim()))),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- rowOf อ่าน workRows + แถวที่เคยเห็น
     [aiConfirmIds, workRows, openJobIds],
   );
   const bindGroups = useMemo(() => {
@@ -1621,7 +1690,7 @@ const RmWorkspace: React.FC<{
             onToggle={toggleApplicantFacet}
             sections={applicantPanelSections}
             onClear={clearApplicantPanel}
-            resultText={`เหลือ ${filtered.length.toLocaleString('th-TH')} รายชื่อ`}
+            resultText={`เหลือ ${filteredCount.toLocaleString('th-TH')} รายชื่อ`}
           />
           {panelSelected > 0 ? (
             <>
@@ -1629,7 +1698,7 @@ const RmWorkspace: React.FC<{
                 <RotateCcw aria-hidden /> ล้าง
               </Button>
               <span className={cn('text-xs', DASH.sub)}>
-                เหลือ {filtered.length.toLocaleString('th-TH')} รายชื่อ
+                เหลือ {filteredCount.toLocaleString('th-TH')} รายชื่อ
               </span>
             </>
           ) : null}
@@ -1648,7 +1717,7 @@ const RmWorkspace: React.FC<{
             onToggle={toggleApplicantFacet}
             sections={applicantPanelSections}
             onClear={clearApplicantPanel}
-            resultText={`เหลือ ${filtered.length.toLocaleString('th-TH')} รายชื่อ`}
+            resultText={`เหลือ ${filteredCount.toLocaleString('th-TH')} รายชื่อ`}
           />
         ) : null}
         <div className="min-w-0 flex-1 space-y-4">
@@ -1689,11 +1758,11 @@ const RmWorkspace: React.FC<{
             /* "ถอย Lead" — การติดต่อ ติ๊กแล้วโผล่ (5 ต.ค. 2569) · ย้ายกลับแท็บผู้สมัคร */
             onReleaseSelected={tab === 'contact' ? () => void releaseSelected() : undefined}
             releasing={releasing}
-            onExport={tab === 'candidates' && !scrapMode && !headerActionsSlot ? () => downloadApplicantExport(shown, { recruiterOf }) : undefined}
-            exportCount={shown.length}
+            onExport={tab === 'candidates' && !scrapMode && !headerActionsSlot ? () => void exportShown() : undefined}
+            exportCount={shownTotal}
             /* แท็บติดตามนัดหมาย: "โหลดเป็น PDF" (4 ต.ค. 2569) · window.print + print CSS เฉพาะก้อน rm-print-area */
             onPrintPdf={tab === 'appointments' ? () => window.print() : undefined}
-            printDisabled={Boolean(loadError) || loading || rows.length === 0}
+            printDisabled={Boolean(loadError) || loading || (pagedMode ? shownTotal : rows.length) === 0}
           />
           {/* นำเข้า Excel + รายงาน ขึ้นแถวหัวข้างปุ่มวันที่ (14 ต.ค. 2569) — หน้าตาเดียวกับปุ่มเดิมใน `RmSearchBar` */}
           {tab === 'candidates' && !scrapMode && headerActionsSlot
@@ -1706,9 +1775,9 @@ const RmWorkspace: React.FC<{
                     type="button"
                     variant="outline"
                     size="xs"
-                    onClick={() => downloadApplicantExport(shown, { recruiterOf })}
-                    disabled={shown.length === 0}
-                    title={shown.length === 0 ? 'ไม่มีรายชื่อให้ส่งออก' : `ส่งออก ${shown.length} รายชื่อที่กรองอยู่ เป็นไฟล์ Excel (.csv)`}
+                    onClick={() => void exportShown()}
+                    disabled={shownTotal === 0}
+                    title={shownTotal === 0 ? 'ไม่มีรายชื่อให้ส่งออก' : `ส่งออก ${shownTotal} รายชื่อที่กรองอยู่ เป็นไฟล์ Excel (.csv)`}
                     className="shrink-0"
                   >
                     <Download aria-hidden /> รายงาน
@@ -1963,11 +2032,11 @@ const RmWorkspace: React.FC<{
                 pageCount={totalPages}
                 onPageChange={setPage}
                 summary={
-                  partial
+                  partial && !pagedMode
                     ? 'กำลังโหลดรายชื่อที่เหลือ…'
                     : `แสดง ${
-                        shown.length + matchShown.length === 0 ? 0 : currentPage === 1 ? 1 : matchShown.length + (currentPage - 1) * pageSize + 1
-                      }–${matchShown.length + Math.min(currentPage * pageSize, shown.length)} จาก ${shown.length + matchShown.length}`
+                        shownTotal + matchShown.length === 0 ? 0 : currentPage === 1 ? 1 : matchShown.length + (currentPage - 1) * pageSize + 1
+                      }–${matchShown.length + Math.min(currentPage * pageSize, shownTotal)} จาก ${shownTotal + matchShown.length}`
                 }
                 size={{
                   value: pageSize,

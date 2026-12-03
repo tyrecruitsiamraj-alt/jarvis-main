@@ -31,7 +31,9 @@ describe('บังคับใช้', () => {
   it('API: ขอ scope=all โดยไม่มีสิทธิ์ = 403 · ป้ายผู้เก็บขึ้นเฉพาะเมื่อผ่านสิทธิ์', () => {
     const h = readFileSync('api/_handlers/job-applications.ts', 'utf8');
     expect(h).toContain("checkFunctionAccess(req.user.role, 'contact_view_all')");
-    expect(h).toContain("sendError(res, 403, 'Forbidden', 'ไม่มีสิทธิ์ดูรายชื่อการติดต่อของทุกคน')");
+    // 3 ธ.ค. 2569 ตัวโหลดรายชื่อแยกเป็นฟังก์ชัน — โยน 403 ออกไปให้เส้นที่เรียกตอบ (ข้อความเดิม)
+    expect(h).toContain("throw new ListAccessError(403, 'Forbidden', 'ไม่มีสิทธิ์ดูรายชื่อการติดต่อของทุกคน')");
+    expect(h).toContain('if (e instanceof ListAccessError) return sendError(res, e.status, e.title, e.message);');
     expect(h).toContain('const showClaimer = everyoneContact;');
   });
   it('จอ: ปุ่ม ของฉัน/ทุกคน และการโหลดของทุกคน ผูกกับสิทธิ์', () => {

@@ -26,6 +26,17 @@ vi.mock('@/contexts/RolePermissionsContext', async () => {
 vi.mock('@/lib/publicApplicationsApi', async (orig) => ({
   ...(await orig<typeof import('@/lib/publicApplicationsApi')>()),
   fetchAllJobApplications: (...a: unknown[]) => fetchAll(...a),
+  // โหมดทีละหน้า (3 ธ.ค. 2569) — แปลงเป็นธงชุดเดิมของ fetchAllJobApplications ให้ด่านเดิมตรวจได้ตามเดิม
+  fetchRmPage: async (i: { leadView: boolean; cancelledView: boolean; everyoneAppointments: boolean; everyoneContact: boolean; page: number; size: number }) => {
+    const rows = (await fetchAll(i.leadView, null, i.cancelledView, i.everyoneAppointments, i.everyoneContact, null, null)) ?? [];
+    const { buildAppointmentBoard } = await import('@/lib/appointmentBoard');
+    return {
+      total: rows.length, page: i.page, size: i.size, loaded: rows.length, filteredCount: rows.length,
+      tabCounts: { candidates: 0, contact: 0, appointments: 0 }, listViewCounts: {}, facets: [],
+      contactChipCounts: { all: 0, uncalled: 0, called: 0 }, appointmentBoard: buildAppointmentBoard([]),
+      appointmentPlaces: { total: 0, places: [] }, elsewhere: [], dayRows: [], rows,
+    };
+  },
 }));
 vi.mock('@/lib/callHoldsApi', () => ({ fetchCallHoldsByPhones: vi.fn(async () => new Map()) }));
 vi.mock('@/pages/matching/MyCallsPage', () => ({ MyCallsSection: () => null }));

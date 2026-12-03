@@ -807,3 +807,60 @@ export async function fetchPublicChannels(): Promise<PublicChannel[]> {
   const data = (await r.json().catch(() => null)) as { channels?: PublicChannel[] } | null;
   return Array.isArray(data?.channels) ? data.channels : [];
 }
+
+/**
+ * ═══ หน้าผู้สมัคร/การติดต่อ/นัดหมาย โหมดทีละหน้า (3 ธ.ค. 2569 · `docs/plan-rm-paging-2569-12-03.md`) ═══
+ * server คิดเลขทุกชิป/แท็บ/แถบกรองด้วยตัวคิดเดียวกับหน้าเว็บ (`rmListModel.ts`) แล้วส่งแค่แถวของหน้าที่ดู
+ * `rev` = เวลาที่ขอของสด (server จำใบที่โหลด 60 วิต่อ rev) · `all` = ทุกแถวที่กรองอยู่ (ส่งออก) · `find` = หาใบเดียว (?open=)
+ */
+export type RmPageResponse = {
+  total: number;
+  page: number;
+  size: number;
+  loaded: number;
+  filteredCount: number;
+  tabCounts: Record<import('./recruitRm').RmTab, number>;
+  listViewCounts: Record<string, number>;
+  facets: import('./facetEngine').FacetView<import('./applicantFilters').ApplicantFacetKey>[];
+  contactChipCounts: Record<import('./recruitRm').ContactChip, number>;
+  appointmentBoard: import('./appointmentBoard').AppointmentBoard;
+  appointmentPlaces: { total: number; places: import('./appointmentPlaces').AppointmentPlaceSummary[] };
+  elsewhere: Array<{ tab: import('./recruitRm').RmTab; n: number }>;
+  dayRows: PublicApplication[];
+  rows: PublicApplication[];
+  found?: PublicApplication | null;
+  foundShown?: boolean;
+};
+
+export async function fetchRmPage(input: {
+  state: import('./rmListModel').RmListState;
+  page: number;
+  size: number;
+  rev: number;
+  leadView: boolean;
+  cancelledView: boolean;
+  everyoneAppointments: boolean;
+  everyoneContact: boolean;
+  all?: boolean;
+  find?: string | null;
+  signal?: AbortSignal;
+}): Promise<RmPageResponse> {
+  const qs = new URLSearchParams({ paged: '1', state: JSON.stringify(input.state), page: String(input.page), size: String(input.size), rev: String(input.rev) });
+  if (input.leadView) qs.set('lead', '1');
+  if (input.cancelledView) qs.set('cancelled', '1');
+  if (input.everyoneAppointments) {
+    qs.set('view', 'appointments');
+    qs.set('scope', 'all');
+  } else if (input.everyoneContact) {
+    qs.set('view', 'contact');
+    qs.set('scope', 'all');
+  }
+  if (input.all) qs.set('all', '1');
+  if (input.find) qs.set('find', input.find);
+  const r = await apiFetch(`/api/job-applications?${qs}`, { signal: input.signal });
+  if (!r.ok) {
+    const body = (await r.json().catch(() => null)) as { message?: string } | null;
+    throw new Error(body?.message || 'โหลดรายชื่อผู้สมัครไม่สำเร็จ');
+  }
+  return (await r.json()) as RmPageResponse;
+}

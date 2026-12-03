@@ -43,7 +43,8 @@ describe('สถานะจอ + มือถือ + ปุ่ม', () => {
   it('โหลดล้ม: ตารางรายวันไม่โชว์เลขเก่า · PDF กดไม่ได้', () => {
     const w = read('src/components/recruit-rm/RmWorkspace.tsx');
     expect(w).toContain('(loadError ? [] : appointmentBoard.days)');
-    expect(w).toContain('printDisabled={Boolean(loadError) || loading || rows.length === 0}');
+    // 3 ธ.ค. 2569 โหมดทีละหน้า: แถวบนจอมีแค่หน้าเดียว ⇒ ดูจำนวนทั้งหมดจาก server
+    expect(w).toContain('printDisabled={Boolean(loadError) || loading || (pagedMode ? shownTotal : rows.length) === 0}');
   });
   it('แถบแท็บเลื่อนหาแท็บปัจจุบันหลังจัดหน้าเสร็จ', () => {
     expect(read('src/components/jobs/JobBoardView.tsx')).toContain('const t = window.setTimeout(run, 400);');
