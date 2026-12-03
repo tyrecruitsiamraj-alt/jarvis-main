@@ -30,6 +30,16 @@ describe('ประกาศแบบย่อของการ์ดกล่�
     expect(fb.code).toBe('');
     expect(p.links.find((l) => l.channelLabel === null)!.hitCount).toBe(2);
   });
+  it('เกิน 3 ช่องทาง = 3 ช่องทางแรกตามเดิม + แถว "อื่น ๆ" แถวเดียว · คลิกรวม/ล่าสุดเท่าเดิม', () => {
+    const links = ['A', 'B', 'C', 'D', 'E'].map((label, i) =>
+      link({ channelLabel: label, hitCount: i + 1, createdAt: `2026-12-0${i + 1}T03:00:00Z`, createdByName: `คน${label}` }),
+    );
+    const out = collapsePostingLinks({ links }).links;
+    expect(out.map((l) => l.channelLabel)).toEqual(['A', 'B', 'C', 'อื่น ๆ']);
+    expect(out[3].hitCount).toBe(4 + 5);
+    expect(out[3].createdAt).toBe('2026-12-05T03:00:00Z');
+    expect(out[3].createdByName).toBe('คนE');
+  });
   it('ยอดคลิกรวมของใบเท่าเดิม', () => {
     const links = [link({ hitCount: 3 }), link({ hitCount: 4, channelLabel: 'LINE' }), link({ hitCount: 1 })];
     const sum = (ls: RecruitPostingLink[]) => ls.reduce((s, l) => s + l.hitCount, 0);

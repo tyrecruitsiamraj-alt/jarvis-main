@@ -109,6 +109,8 @@ export type RecruitPostingLink = {
  * ═══ ประกาศแบบย่อสำหรับการ์ดกล่องงาน (`?slim=1` · 3 ธ.ค. 2569 เจ้าของ "ไล่เช็คทุกหน้าว่าหน้าไหนช้า") ═══
  * การ์ดใช้ลิงก์แค่ 3 อย่าง: ยอดคลิกรวมต่อช่องทาง · ยอดคลิกรวมของใบ · Gen link ล่าสุด (เวลา + คนกด)
  * ⇒ รวมลิงก์ที่ป้ายช่องทางเดียวกันเป็นแถวเดียว: คลิกรวม · เวลา/คนของลิงก์ล่าสุด — เดิมส่งลิงก์ทุกตัว 7,965 ลิงก์ (3.7 MB)
+ * ลิงก์กลุ่ม Facebook มีป้ายของแต่ละกลุ่ม (6,348 ป้าย) และการ์ดโชว์แค่ 3 ช่องทางแรก ⇒ ช่องทางที่ 4 ขึ้นไปรวมเป็นแถว "อื่น ๆ" แถวเดียว
+ *   (ยอดคลิกรวมของใบ · Gen link ล่าสุด ยังเท่าเดิม · แถวนี้อยู่หลัง 3 ช่องทางจริงเสมอ จึงไม่ขึ้นเป็นชิป)
  * ห้ามใช้ข้อมูลแบบย่อกับป๊อปที่ต้องการลิงก์จริง (รหัสลิงก์ · โน้ต) — ป๊อปพวกนั้นโหลดประกาศของใบเองอยู่แล้ว
  */
 export function collapsePostingLinks<P extends { links: RecruitPostingLink[] }>(posting: P): P {
@@ -126,8 +128,20 @@ export function collapsePostingLinks<P extends { links: RecruitPostingLink[] }>(
       cur.createdByName = l.createdByName ?? null;
     }
   }
-  return { ...posting, links: [...byLabel.values()] };
+  const list = [...byLabel.values()];
+  if (list.length <= SLIM_CHANNELS_SHOWN) return { ...posting, links: list };
+  const rest = list.slice(SLIM_CHANNELS_SHOWN + 1).reduce((acc, l) => {
+    acc.hitCount += l.hitCount;
+    if (l.createdAt > acc.createdAt) {
+      acc.createdAt = l.createdAt;
+      acc.createdByName = l.createdByName ?? null;
+    }
+    return acc;
+  }, { ...list[SLIM_CHANNELS_SHOWN], channelLabel: 'อื่น ๆ' });
+  return { ...posting, links: [...list.slice(0, SLIM_CHANNELS_SHOWN), rest] };
 }
+/** ชิปช่องทางบนการ์ดกล่องงานโชว์ 3 อันแรก (`JobBoardView` · slice(0, 3)) */
+const SLIM_CHANNELS_SHOWN = 3;
 
 export type RecruitPosting = {
   id: string;
