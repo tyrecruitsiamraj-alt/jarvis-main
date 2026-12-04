@@ -750,12 +750,13 @@ export const API_CATALOG: ApiCatalogEntry[] = [
    "POST",
    "PATCH"
   ],
-  "doc": "/api/emergency-requests — ใบลาออกฉุกเฉินที่ทีมคีย์เอง (เจ้าของ 4 ธ.ค. 2569 · migration 206 · ตรรกะ `api/_lib/emergencyRequests.ts`)\nGET   ?site=<รหัสไซต์>                → { site } ชื่อหน่วยงาน · BU · ที่ทำงานจากใบขอล่าสุด (อ่าน ERP) · ไม่พบ = 404\nGET   ?no=EMG-0001                    → { job } ใบเดียว (รวมที่ปิดแล้ว)\nPOST  { site_code, position, headcount, required_date, work_place, gender, age_min, age_max, income, license, ... }\n                                      → { job } สร้างใบ (ช่องที่ตัวจับคู่/AI ต้องใช้บังคับกรอก)\nPATCH { no, ...ช่องเดิม }              → แก้ใบที่ยังเปิด\nPATCH { no, close: true }             → ปิดใบ (ไม่ลบแถว)\nทุกการเปลี่ยนจด audit_logs · ใบนอกแผนกของผู้ใช้ = 403",
+  "doc": "/api/emergency-requests — ใบลาออกฉุกเฉินที่ทีมคีย์เอง (เจ้าของ 4 ธ.ค. 2569 · migration 206 · ตรรกะ `api/_lib/emergencyRequests.ts`)\nGET   ?site=<รหัสไซต์>                → { site } ชื่อหน่วยงาน · BU · ที่ทำงานจากใบขอล่าสุด (อ่าน ERP) · ไม่พบ = 404\nGET   ?no=EMG-0001                    → { job } ใบเดียว (รวมที่ปิดแล้ว)\nPOST  { site_code, position, headcount, required_date, work_place, gender, age_min, age_max, income, license, ... }\n                                      → { job } สร้างใบ (ช่องที่ตัวจับคู่/AI ต้องใช้บังคับกรอก)\nPATCH { no, ...ช่องเดิม }              → แก้ใบที่ยังเปิด\nPATCH { no, close: true }             → ปิดใบ (ไม่ลบแถว)\nPATCH { no, link_to: 'siamraj-sql:…' } → ผูกกับใบจริงที่ระบบเสนอ (ตรงหลายใบ · ขั้น 2 `emergencyLink.ts`) · ผู้สมัคร/ผลติดต่อ/ประกาศย้ายไปใบจริง\nทุกการเปลี่ยนจด audit_logs · ใบนอกแผนกของผู้ใช้ = 403",
   "query": [],
   "body": [
    "js",
-   "close",
-   "no"
+   "link_to",
+   "no",
+   "close"
   ],
   "reachesPeople": false
  },

@@ -49,8 +49,11 @@ export type EmergencyRequestRow = {
   resigned_reason: string | null;
   contact_name: string | null;
   contact_phone: string | null;
-  status: 'open' | 'closed';
+  status: 'open' | 'closed' | 'linked';
   created_by_name: string | null;
+  /** ขั้น 2 (208): ใบจริงที่ผูกแล้ว · ใบจริงที่ตรงหลายใบรอคนเลือก */
+  linked_job_id?: string | null;
+  link_candidates?: Array<{ id: string; request_no: string; role: string; request_date: string | null }> | null;
   created_at: Date | string;
 };
 
@@ -119,7 +122,20 @@ export function mapEmergencyRow(r: EmergencyRequestRow) {
     penalty_per_day: 0,
     days_without_worker: 0,
     total_penalty: 0,
+    /** ใบจริงที่ตรงหลายใบ — หน้าจับคู่ให้คนกดเลือก (ตรงใบเดียวระบบผูกเอง · `emergencyLink.ts`) */
+    emergency_link_candidates: r.link_candidates ?? [],
   };
+}
+
+/** ใบฉุกเฉินนี้ผูกกับใบจริงแล้ว → id ใบจริง · ยังไม่ผูก/ไม่ใช่ใบฉุกเฉิน = null */
+export async function emergencyLinkedJobId(idOrNo: string): Promise<string | null> {
+  const no = emergencyNoOf(idOrNo);
+  if (!no) return null;
+  const { rows } = await dbQuery<{ linked_job_id: string | null }>(
+    `select linked_job_id from ${TABLE} where request_no = $1 and status = 'linked' limit 1`,
+    [no],
+  );
+  return rows[0]?.linked_job_id ?? null;
 }
 
 export type EmergencyJob = ReturnType<typeof mapEmergencyRow>;

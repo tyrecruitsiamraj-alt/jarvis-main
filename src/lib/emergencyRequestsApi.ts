@@ -55,6 +55,13 @@ export async function closeEmergencyRequest(no: string): Promise<void> {
   if (!r.ok) return readError(r);
 }
 
+/** ผูกใบฉุกเฉินกับใบจริงที่ระบบเสนอ — ผู้สมัคร/ผลติดต่อ/ประกาศย้ายไปใบจริง */
+export async function linkEmergencyRequest(no: string, jobId: string): Promise<{ linkedJobId: string; moved: Record<string, number> }> {
+  const r = await apiFetch('/api/emergency-requests', { method: 'PATCH', body: JSON.stringify({ no, link_to: jobId }) });
+  if (!r.ok) return readError(r);
+  return (await r.json()) as { linkedJobId: string; moved: Record<string, number> };
+}
+
 /** ค่าในฟอร์มจากใบเดิม (ปุ่มแก้ใบ) */
 export function emergencyFormOf(job: JobRequest): EmergencyForm {
   const s = (v: unknown) => (v === null || v === undefined ? '' : String(v));

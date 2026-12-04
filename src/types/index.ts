@@ -386,6 +386,8 @@ export interface JobRequest {
   license_required?: string;
   /** รุ่นรถที่ขับ — มีเฉพาะใบฉุกเฉิน */
   vehicle_model?: string;
+  /** ใบฉุกเฉิน: ใบขอจริงที่ตรงหลายใบ รอคนเลือกผูก (ตรงใบเดียวระบบผูกเอง · `api/_lib/emergencyLink.ts`) */
+  emergency_link_candidates?: Array<{ id: string; request_no: string; role: string; request_date: string | null }>;
   /** วันสิ้นสุดที่ลูกค้าอยากได้ — มีเฉพาะใบขอล่วงหน้า */
   wanted_until_date?: string;
   /** หน่วยของอัตราค่าแรง: M ต่อเดือน · D ต่อวัน · H ต่อชั่วโมง */

@@ -18,7 +18,7 @@ import { useHeaderSearch } from '@/hooks/useHeaderSearch';
 import SearchableSelect from '@/components/shared/SearchableSelect';
 import { Phone, MapPin, Search, Users, RefreshCw, Building2, ExternalLink, LoaderCircle, ChevronDown, Plus } from 'lucide-react';
 import EmergencyRequestDialog from '@/components/matching/EmergencyRequestDialog';
-import { closeEmergencyRequest } from '@/lib/emergencyRequestsApi';
+import { closeEmergencyRequest, linkEmergencyRequest } from '@/lib/emergencyRequestsApi';
 import { cn } from '@/lib/utils';
 import {
   SEARCH_LEGACY_POOL,
@@ -2498,6 +2498,39 @@ const MatchingPage: React.FC<{ embedded?: boolean; lockedJob?: JobRequest | null
                   <p className="text-xs leading-relaxed text-muted-foreground">{jobDetail.location_address}</p>
                 ) : null}
                 {emgCloseError ? <p className={cn('text-xs', TONE.danger.value)}>{emgCloseError}</p> : null}
+                {/* ใบฉุกเฉินขั้น 2: ERP ออกใบจริงตรงหลายใบ = ให้คนเลือก (ตรงใบเดียวระบบผูกเอง ทุก 10 นาที) */}
+                {jobDetail.is_emergency ? (
+                  (jobDetail.emergency_link_candidates ?? []).length > 0 ? (
+                    <div className="space-y-2" data-testid="emergency-link-candidates">
+                      <p className="text-xs text-foreground">ใบขอจริงตรง {(jobDetail.emergency_link_candidates ?? []).length} ใบ เลือกใบที่ใช่</p>
+                      <div className="flex flex-wrap gap-2">
+                        {(jobDetail.emergency_link_candidates ?? []).map((c) => (
+                          <Button
+                            key={c.id}
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={async () => {
+                              setEmgCloseError(null);
+                              try {
+                                await linkEmergencyRequest(jobDetail.request_no ?? jobDetail.id, c.id);
+                                setJobDetail(null);
+                                void fetchServerPage(1, false);
+                              } catch (e) {
+                                setEmgCloseError(friendlyErrorText(e, 'ผูกใบไม่สำเร็จ'));
+                              }
+                            }}
+                          >
+                            ผูกกับ {c.request_no}
+                            {c.request_date ? ` · ${formatYmdDmyBe(c.request_date)}` : ''}
+                          </Button>
+                        ))}
+                      </div>
+                    </div>
+                  ) : (
+                    <p className="text-xs text-muted-foreground" data-testid="emergency-link-waiting">รอเลขใบขอจาก ERP</p>
+                  )
+                ) : null}
                 {/* โฉมใหม่ (26 พ.ย. 2569): หัวใบเหลือบรรทัดเดียว — ป้าย 7 อัน + แถวผลโทร + กล่องเลข 6 กล่องถอดออก */}
                 {classic ? null : (
                   <p className="flex flex-wrap gap-x-4 gap-y-1 text-sm tabular-nums text-muted-foreground" data-testid="match-job-facts">

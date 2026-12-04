@@ -29,6 +29,8 @@ import { startSoScrapingNoticeWorker } from '../api/_lib/soScrapingNotices.ts';
 import { startIrecruitLateReminderWorker } from '../api/_lib/irecruitLateReminder.ts';
 import { startRequestDailySnapshotWorker } from '../api/_lib/requestDailySnapshot.ts';
 import { startDocumentOutboxWorker } from '../api/_lib/documents/outbox.ts';
+import { startEmergencyLinkWorker } from '../api/_lib/emergencyLink.ts';
+import { listSiamrajUnitRequests } from '../api/_lib/siamrajUnitRequests.ts';
 import { loadOpenStuckRequestsAll, loadOpenWorkStatusesAll } from '../api/_handlers/recruit-stuck.ts';
 import { startUnitRequestKeepWarm } from '../api/_lib/unitRequestCache.ts';
 import { preferIpv4 } from '../api/_lib/netPreferIpv4.ts';
@@ -270,6 +272,24 @@ server.listen(port, '127.0.0.1', () => {
    * คิวว่าง = ไม่ถามฐาน · ปิดด้วย DOCUMENT_OUTBOX_WORKER_ENABLED=false
    */
   startDocumentOutboxWorker();
+  /**
+   * ใบฉุกเฉินที่ทีมคีย์เอง ผูกกับใบขอจริงเมื่อ ERP ออกเลข (เจ้าของ 4 ธ.ค. 2569 · 208) — ทุก 10 นาที
+   * ตรงใบเดียว = ผูก+ย้ายผู้สมัคร · ตรงหลายใบ = รอคนเลือก · ปิดด้วย EMERGENCY_LINK_ENABLED=false
+   */
+  startEmergencyLinkWorker(async () => {
+    const rows = (await listSiamrajUnitRequests({ limit: 500, mode: 'all' })) as Array<Record<string, unknown>>;
+    return rows
+      .filter((j) => String(j.id ?? '').startsWith('siamraj-sql:'))
+      .map((j) => ({
+        id: String(j.id),
+        request_no: (j.request_no as string | null) ?? null,
+        site_code: (j.site_code as string | null) ?? null,
+        request_date: (j.request_date as string | null) ?? null,
+        job_description_code_1: (j.job_description_code_1 as string | null) ?? null,
+        job_description_code_2: (j.job_description_code_2 as string | null) ?? null,
+        status: (j.status as string | null) ?? null,
+      }));
+  });
   /**
    * อุ่นสำเนาใบขอไว้ก่อนหมดอายุ ระหว่างที่มีคนใช้งาน (เจ้าของ 8 ต.ค. 2569 "หน้าอื่นที่ช้าไล่แก้ให้เร็วด้วย")
    * ไม่มีคนใช้เกินครึ่งชั่วโมง = หยุดถามระบบงานหลัก · ปิดด้วย UNIT_REQUEST_KEEP_WARM_ENABLED=false

@@ -6,6 +6,7 @@
  *                                       → { job } สร้างใบ (ช่องที่ตัวจับคู่/AI ต้องใช้บังคับกรอก)
  * PATCH { no, ...ช่องเดิม }              → แก้ใบที่ยังเปิด
  * PATCH { no, close: true }             → ปิดใบ (ไม่ลบแถว)
+ * PATCH { no, link_to: 'siamraj-sql:…' } → ผูกกับใบจริงที่ระบบเสนอ (ตรงหลายใบ · ขั้น 2 `emergencyLink.ts`) · ผู้สมัคร/ผลติดต่อ/ประกาศย้ายไปใบจริง
  * ทุกการเปลี่ยนจด audit_logs · ใบนอกแผนกของผู้ใช้ = 403
  */
 import { withRbac, sendError, handleApiError, type ApiRes, type AuthedReq } from '../_lib/http.js';
@@ -22,6 +23,7 @@ import {
   parseEmergencyInput,
   updateEmergencyRequest,
 } from '../_lib/emergencyRequests.js';
+import { linkEmergencyRequest } from '../_lib/emergencyLink.js';
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const q = (req: AuthedReq, k: string): string => {
@@ -54,6 +56,20 @@ async function handler(req: AuthedReq, res: ApiRes) {
     const body = await readJsonBody(req);
     if (!isObj(body)) return sendError(res, 400, 'Bad request', 'Invalid JSON body');
     const actor = { id: req.user.sub, name: req.user.email || null };
+
+    if (method === 'PATCH' && typeof body.link_to === 'string') {
+      const no = emergencyNoOf(typeof body.no === 'string' ? body.no : '');
+      const cur = no ? await getEmergencyRow(no) : null;
+      if (!no || !cur || !inScope(cur.department_code)) return sendError(res, 404, 'Not found', 'ไม่พบใบนี้');
+      // เลือกได้เฉพาะใบที่ระบบเสนอไว้ (ไซต์+ตำแหน่งตรง) — กันผูกผิดใบด้วยการยิงเลขอื่นมา
+      const target = (cur.link_candidates ?? []).find((c) => c.id === body.link_to);
+      if (!target) return sendError(res, 400, 'Bad request', 'ใบนี้ไม่อยู่ในรายการที่ตรงกัน');
+      const done = await linkEmergencyRequest(no, target, actor.name ?? actor.id);
+      if (!done) return sendError(res, 409, 'Conflict', 'ใบนี้ปิดหรือผูกไปแล้ว');
+      const moved = Object.fromEntries(Object.entries(done.moved).map(([k, v]) => [k, v.length]));
+      await auditFromAuthed(req, { action: 'emergency_request.link', entityType: 'emergency_request', entityId: cur.id, before: { status: cur.status }, after: { linked_job_id: target.id, moved } });
+      return res.status(200).json({ linkedJobId: target.id, moved });
+    }
 
     if (method === 'PATCH' && body.close === true) {
       const no = emergencyNoOf(typeof body.no === 'string' ? body.no : '');

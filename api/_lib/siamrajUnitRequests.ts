@@ -18,7 +18,7 @@ import {
 } from './siamrajSqlServerThroughput.js';
 import { listSiamrajSqlServerClosedRequests } from './siamrajSqlServerClosed.js';
 import { getSiamrajSqlServerPrequestById, isPrequestId, listSiamrajSqlServerPrequests } from './siamrajSqlServerPrequests.js';
-import { getEmergencyJob, isEmergencyId, listOpenEmergencyJobs } from './emergencyRequests.js';
+import { emergencyLinkedJobId, getEmergencyJob, isEmergencyId, listOpenEmergencyJobs } from './emergencyRequests.js';
 import { inferJobTypeFromDescription, primaryJobRoleLabel } from './siamrajJobMapping.js';
 import { toBangkokYmd } from './businessDate.js';
 import { listSiamrajSqlServerUnits } from './siamrajSqlServerUnits.js';
@@ -391,6 +391,9 @@ export async function getSiamrajUnitRequestById(
 ) {
   // ใบลาออกฉุกเฉินที่ทีมคีย์เอง (`siamraj-pre:EMG-0001`) อยู่ฐานฝั่งเรา ไม่ใช่ ERP
   if (isEmergencyId(id)) {
+    // ผูกกับใบจริงแล้ว (ขั้น 2 · `emergencyLink.ts`) = เปิดใบจริงแทน — ลิงก์/คิวที่ถือเลขเดิมยังเปิดได้
+    const linked = await emergencyLinkedJobId(id).catch(() => null);
+    if (linked) return getSiamrajUnitRequestById(linked, departmentScope, options);
     const emg = await getEmergencyJob(id, { includeClosed: options?.includeClosed }).catch(() => null);
     if (!emg) return null;
     if (departmentScope && !jobAllowedByDepartmentScope(emg, departmentScope)) return null;
