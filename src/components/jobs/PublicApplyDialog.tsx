@@ -24,7 +24,8 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { CheckCircle2, ClipboardList, Loader2, Lock, MapPin, Paperclip, PhoneCall, Send, UserRound, X } from 'lucide-react';
-import { BrandMark, BrandTitle } from '@/components/shared/BrandMark';
+import { BrandMark } from '@/components/shared/BrandMark';
+import { COMPANY_NAME_TH, COMPANY_WEBSITE_LABEL, COMPANY_WEBSITE_URL } from '@/lib/companyInfo';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { CALL_TIME_OPTIONS } from '@/lib/callTimePreference';
 import { lineBotChannelOf, referralSourceOfChannel } from '@/lib/referralChannel';
@@ -341,7 +342,7 @@ const PublicApplyDialog: React.FC<PublicApplyDialogProps> = ({ open, job, onClos
           <div className="flex items-center gap-3">
             <BrandMark size="md" className="h-12 w-12 shrink-0 rounded-xl" />
             <div className="min-w-0 flex-1">
-              <BrandTitle className="block text-xs font-medium text-muted-foreground" />
+              <p className="text-xs font-medium text-muted-foreground">{COMPANY_NAME_TH}</p>
               <DialogTitle className="text-base font-medium leading-tight sm:text-lg">
                 {submitted ? 'ส่งใบสมัครแล้ว' : 'ฟอร์มสมัครงาน'}
               </DialogTitle>
@@ -804,6 +805,12 @@ const PublicApplyDialog: React.FC<PublicApplyDialogProps> = ({ open, job, onClos
                 {submitting ? <Loader2 className="animate-spin" /> : <Send aria-hidden />}
                 ส่งใบสมัคร
               </Button>
+              <p className="mt-2 text-center text-xs text-muted-foreground">
+                {COMPANY_NAME_TH} ·{' '}
+                <a href={COMPANY_WEBSITE_URL} target="_blank" rel="noopener noreferrer" className="text-primary underline-offset-2 hover:underline">
+                  {COMPANY_WEBSITE_LABEL}
+                </a>
+              </p>
             </div>
           </form>
         )}

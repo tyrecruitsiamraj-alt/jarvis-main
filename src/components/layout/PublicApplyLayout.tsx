@@ -1,5 +1,6 @@
 import React, { useEffect } from 'react';
 import { useBranding } from '@/contexts/BrandingContext';
+import { COMPANY_NAME_TH, COMPANY_WEBSITE_LABEL, COMPANY_WEBSITE_URL } from '@/lib/companyInfo';
 import { getAppShellBackgroundStyle } from '@/lib/brandingStorage';
 import { BrandMark, BrandTitle } from '@/components/shared/BrandMark';
 import { cn } from '@/lib/utils';
@@ -56,6 +57,14 @@ const PublicApplyLayout: React.FC<{ children: React.ReactNode; kicker?: string; 
         <p className="px-4">
           {/* QA 17 ต.ค. 2569: เดิมบอกให้ "ใช้ช่องทางสมัครที่ระบุ" ซึ่งไม่มีบนหน้า */}
           ข้อมูลตำแหน่งงานตามที่บริษัทประกาศ
+        </p>
+        {/* ผู้ว่าจ้างจริง + เว็บไซต์ (เจ้าของ 4 ธ.ค. 2569 "เอาตามตัวอย่าง เอา link สยามราช มาด้วย") */}
+        <p className="mt-2 px-4">
+          <span className="font-medium text-foreground">{COMPANY_NAME_TH}</span>
+          <br />
+          <a href={COMPANY_WEBSITE_URL} target="_blank" rel="noopener noreferrer" className="text-primary underline-offset-2 hover:underline">
+            {COMPANY_WEBSITE_LABEL}
+          </a>
         </p>
       </footer>
       )}
