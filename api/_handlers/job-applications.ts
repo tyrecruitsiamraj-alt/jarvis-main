@@ -1,3 +1,5 @@
+import { APP_DEPARTMENT_CODES } from '../../src/lib/departmentCodes.js';
+import { loadAiAgePolicy } from '../_lib/aiAgePolicyStore.js';
 import { checkFunctionAccess } from '../_lib/roleFunctionGrants.js';
 import { loadNoCallByApplication } from '../_lib/applicantNoCall.js';
 import { cancelApplication, isUndefinedTable, loadCancellations, restoreApplication } from '../_lib/applicationCancellations.js';
@@ -827,6 +829,10 @@ async function createByStaff(req: AuthedReq, res: ApiRes) {
   const callMode = b.call_mode === 'manual' || b.call_mode === 'ai' ? b.call_mode : null;
   // เลือกกล่องลอยในช่องตำแหน่ง (3 ธ.ค. 2569 · `standaloneEntryPosting.ts`) — ผูกใบขอแล้วไม่ใช้
   const standaloneKind = v.job_id ? null : parseStandaloneKind(b.standalone_kind);
+  // BU ของกล่องลอย: ล็อก BU = BU ตัวเอง · ดูทุก BU = ต้องเลือกเอง (QA 5 ธ.ค. 2569 · กติกา 24 พ.ย. "ห้ามใส่ BU ให้เอง" · เดิมได้ BU ของประกาศล่าสุด)
+  const pickedBu = typeof b.department_code === 'string' ? b.department_code.trim().toUpperCase() : '';
+  const boxBu = standaloneKind ? (entryDept.code ?? ((APP_DEPARTMENT_CODES as readonly string[]).includes(pickedBu) ? pickedBu : null)) : null;
+  if (standaloneKind && !boxBu) return sendError(res, 400, 'Bad request', 'เลือก BU ของกล่องก่อน', { fields: ['department_code'] });
   let noStandalonePosting = false;
 
   let rows: Row[];
@@ -839,7 +845,7 @@ async function createByStaff(req: AuthedReq, res: ApiRes) {
         repeat = hit.lastAt;
         return [];
       }
-      const posting = standaloneKind ? await pickStandaloneEntryPosting(client, standaloneKind, entryDept.code) : null;
+      const posting = standaloneKind ? await pickStandaloneEntryPosting(client, standaloneKind, boxBu) : null;
       if (standaloneKind && !posting) {
         noStandalonePosting = true;
         return [];
@@ -2033,6 +2039,8 @@ async function listPage(req: AuthedReq, res: ApiRes, scopedJobIds: Set<string> |
     return [] as JobRequest[];
   });
   st.mark('jobs');
+  // อายุที่ AI ไม่โทร "ตาม BU" (ตั้งค่า) — กล่องอายุเกินต้องใช้ชุดเดียวกับตัวส่ง AI (QA 5 ธ.ค. 2569 · เดิมใช้ค่าที่ค้างในหน่วยความจำ)
+  await loadAiAgePolicy().catch(() => undefined);
   const state = parseRmListState(pick('state'));
   const lookups = buildRmJobLookups(jobs);
   const model = buildRmListModel({

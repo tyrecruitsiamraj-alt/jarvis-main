@@ -25,6 +25,8 @@ import { publicJobPositionLabel } from '@/lib/unitRequestDisplay';
 import type { JobRequest } from '@/types';
 import { createApplicationByStaff, type PublicApplication } from '@/lib/publicApplicationsApi';
 import { useRecruitPostingKinds } from '@/lib/recruitPostingKindsApi';
+import { useAuth } from '@/contexts/AuthContext';
+import { APP_DEPARTMENT_CODES } from '@/lib/departmentCodes';
 import {
   RM_EDUCATION_LEVELS,
   RM_LICENSE_TYPES,
@@ -101,6 +103,13 @@ const AddApplicantDialog: React.FC<{
   })();
   /** กล่องที่ตั้งว่า AI ไม่โทร — ส่ง AI ไม่ได้ เหลือเก็บไปโทรเอง */
   const kindNoAi = pickedKind?.noAiCall === true;
+  /**
+   * BU ของกล่องลอย — บัญชีที่ดูทุก BU ต้องเลือกเอง (QA 5 ธ.ค. 2569 · กติกา 24 พ.ย. "ห้ามใส่ BU ให้เอง")
+   * บัญชีที่ล็อก BU ใช้ BU ตัวเอง (server ตัดสิน) ไม่ต้องเลือก
+   */
+  const { user } = useAuth();
+  const seesAllBu = user?.role === 'admin' || !user?.department_code;
+  const [boxBu, setBoxBu] = useState('');
   const [callMode, setCallMode] = useState<CallMode | ''>('');
   const [education, setEducation] = useState('');
   /** ช่องทางที่ผู้สมัครมาจาก — 1:1 ตาม ChannelPicker แบบใหม่ (2 ก.ย. 2569) */
@@ -126,6 +135,7 @@ const AddApplicantDialog: React.FC<{
     setChannel(null);
     setLicenses([]);
     setConsent(false);
+    setBoxBu('');
     setError(null);
     setSaving(false);
     // 🔴 ห้ามกลับไปใช้ /api/app-users (admin เท่านั้น — คนอื่นได้ลิสต์ว่าง · 11 ต.ค. 2569)
@@ -151,6 +161,7 @@ const AddApplicantDialog: React.FC<{
     if (age.trim() && (!Number.isFinite(ageNum) || ageNum < 15 || ageNum > 80)) {
       return setError('อายุต้องอยู่ระหว่าง 15–80 ปี');
     }
+    if (pickedKind && seesAllBu && !boxBu) return setError('เลือก BU ของกล่องก่อน');
     if (!callMode) return setError('เลือกว่าจะส่ง AI โทร หรือเก็บไปโทรเอง');
     // ทุกใบต้องมีช่องทาง (เจ้าของ 28 ต.ค. 2569 Choice "บังคับทุกทางเข้า")
     if (!channel) return setError('เลือกช่องทางการรับสมัครก่อน');
@@ -166,6 +177,7 @@ const AddApplicantDialog: React.FC<{
         // ผูกใบขอเมื่อเปิดจากป๊อปของใบ (ดู prop `job` ข้างบน)
         job_id: picked?.id ?? fromProp?.id ?? null,
         standalone_kind: pickedKind?.code ?? null,
+        ...(pickedKind && seesAllBu ? { department_code: boxBu } : {}),
         job_title: picked ? publicJobPositionLabel(picked) : (fromProp?.title ?? null),
         unit_name: picked ? (picked.unit_name ?? null) : (fromProp?.unitName ?? null),
         first_name: firstName.trim(),
@@ -314,6 +326,17 @@ const AddApplicantDialog: React.FC<{
                 />
               </div>
             </div>
+            {pickedKind && seesAllBu ? (
+              <div className="space-y-1.5">
+                <label className={labelCls}>BU ของกล่อง *</label>
+                <FieldSelect
+                  ariaLabel="BU ของกล่อง"
+                  value={boxBu}
+                  onChange={setBoxBu}
+                  options={[{ value: '', label: 'เลือก BU' }, ...APP_DEPARTMENT_CODES.map((bu) => ({ value: bu, label: bu }))]}
+                />
+              </div>
+            ) : null}
             <div className="space-y-1.5">
               <label className={labelCls}>วุฒิการศึกษา</label>
               <FieldSelect

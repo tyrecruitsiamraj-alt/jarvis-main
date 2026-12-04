@@ -8,7 +8,7 @@
  *   (request_id = `jarvis-<เลขใบสั่ง>-<ลำดับ>` จึงรู้แน่ว่าเป็นของใบไหน)
  * key/URL จากที่ตั้งค่า (`phoneBox.ts`) · เรียกจาก server เท่านั้น
  */
-import { dbQuery, isPgUndefinedTable } from './postgres.js';
+import { dbQuery, dbTransaction, isPgUndefinedTable } from './postgres.js';
 import { tableInAppSchema } from './schema.js';
 import { getPhoneBoxKeyView, savedPhoneBoxKey } from './phoneBox.js';
 import { isProductionRuntime } from './runtime.js';
@@ -90,14 +90,54 @@ export async function refreshTrackedPost(
 
 type OrderRow = { id: string; posts: PhoneBoxTrackedPost[] | null };
 
-async function savePosts(orderId: string, posts: readonly PhoneBoxTrackedPost[]): Promise<void> {
-  // ตารางนี้ So Scraping อ่าน/เขียนด้วย — คำสั่งสั้น + ห้ามรอล็อกนาน (บทเรียน 24 พ.ย. 2569 ช่องต่อฐานเต็ม)
-  await dbQuery(
-    `update ${ORDERS}
-        set job_snapshot = jsonb_set(coalesce(job_snapshot, '{}'::jsonb), '{phone_box_posts}', $2::jsonb, true)
-      where id = $1::uuid and job_snapshot->>'sent_via' = 'phone-box'`,
-    [orderId, JSON.stringify(posts)],
-  );
+/**
+ * รวมผลรอบนี้เข้ากับของในฐาน "ตอนเขียน" (QA 5 ธ.ค. 2569) — ระหว่างรอบอ่าน (ยิง HTTP นานได้หลายนาที) webhook อาจบันทึกสถานะใหม่แล้ว
+ * งานไหนในฐานไม่เหมือนตอนที่เราอ่านมา = มีคนอื่นเขียนก่อน ⇒ เก็บของในฐาน ไม่เขียนทับ · งานใหม่ที่ตัวไล่เจอ = เติมท้าย
+ * จับคู่ด้วย request_id (ไม่มีค่อยใช้ลำดับ) · ตรรกะล้วน เทสต์ได้
+ */
+export function mergeOntoCurrent(
+  current: readonly PhoneBoxTrackedPost[],
+  before: readonly PhoneBoxTrackedPost[],
+  after: readonly PhoneBoxTrackedPost[],
+): PhoneBoxTrackedPost[] {
+  const keyOf = (p: PhoneBoxTrackedPost, i: number) => p.request_id || `#${i}`;
+  const beforeBy = new Map(before.map((p, i) => [keyOf(p, i), p] as const));
+  const afterBy = new Map(after.map((p, i) => [keyOf(p, i), p] as const));
+  const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+  const seen = new Set<string>();
+  const out = current.map((cur, i) => {
+    const k = keyOf(cur, i);
+    seen.add(k);
+    const b = beforeBy.get(k);
+    const a = afterBy.get(k);
+    return a && b && same(b, cur) ? a : cur;
+  });
+  after.forEach((p, i) => {
+    const k = keyOf(p, i);
+    if (!seen.has(k) && !beforeBy.has(k)) out.push(p);
+  });
+  return out;
+}
+
+async function savePosts(orderId: string, before: readonly PhoneBoxTrackedPost[], after: readonly PhoneBoxTrackedPost[]): Promise<void> {
+  // ตารางนี้ So Scraping อ่าน/เขียนด้วย — ธุรกรรมสั้น + รอล็อกไม่เกิน 3 วิ (บทเรียน 24 พ.ย. 2569 ช่องต่อฐานเต็ม)
+  await dbTransaction(async (client) => {
+    await client.query(`set local lock_timeout = '3s'`);
+    await client.query(`set local statement_timeout = '10s'`);
+    const { rows } = await client.query<{ posts: PhoneBoxTrackedPost[] | null }>(
+      `select job_snapshot->'phone_box_posts' as posts from ${ORDERS}
+        where id = $1::uuid and job_snapshot->>'sent_via' = 'phone-box' for update`,
+      [orderId],
+    );
+    if (!rows[0]) return;
+    const merged = mergeOntoCurrent(Array.isArray(rows[0].posts) ? rows[0].posts : [], before, after);
+    await client.query(
+      `update ${ORDERS}
+          set job_snapshot = jsonb_set(coalesce(job_snapshot, '{}'::jsonb), '{phone_box_posts}', $2::jsonb, true)
+        where id = $1::uuid`,
+      [orderId, JSON.stringify(merged)],
+    );
+  });
 }
 
 async function loadOrders(sinceDays: number | null): Promise<OrderRow[]> {
@@ -139,7 +179,7 @@ export async function runPhoneBoxTrackingOnce(fetchImpl: typeof fetch = fetch, n
       if (r.post.status !== p.status || r.post.reason !== p.reason || r.post.post_url !== p.post_url) out.changed += 1;
       next[pi] = r.post;
     }
-    await savePosts(order.id, next);
+    await savePosts(order.id, posts, next);
   }
   return out;
 }
@@ -246,7 +286,7 @@ export async function runPhoneBoxBackfill(fetchImpl: typeof fetch = fetch, now =
     out.orders += 1;
     out.changed += m.changed;
     out.added += m.added;
-    await savePosts(order.id, m.posts);
+    await savePosts(order.id, posts, m.posts);
   }
   return out;
 }

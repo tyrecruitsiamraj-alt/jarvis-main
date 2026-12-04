@@ -887,6 +887,8 @@ export async function aiCallsTodayByPhone(phones: readonly string[]): Promise<Ma
         where q.channel = 'interview' and q.status in ('pending', 'delivered') and q.result is null
           and q.push_state = 'pushed' and ${ph} = any($1::text[])
           and (q.push_started_at at time zone 'Asia/Bangkok')::date = today.d
+          -- ผลของรอบที่ส่งไปมาแล้ว (นับจากกล่องผลข้างบนแล้ว) — แถวที่ถูกตั้งโทรซ้ำกลับเป็น pending/result null ห้ามนับซ้ำ (QA 5 ธ.ค. 2569)
+          and (q.last_result_at is null or q.last_result_at < q.push_started_at)
      ) x group by phone`,
     [list],
   );
@@ -1078,6 +1080,9 @@ async function insertQueueItems(
     let itemNextAttempt = nextAttemptAt;
     if (phone && (callsToday.get(phone) ?? 0) >= AI_CALLS_PER_PHONE_PER_DAY) {
       itemNextAttempt = !itemNextAttempt || nextMorning > itemNextAttempt ? nextMorning : itemNextAttempt;
+    } else if (phone && channel === 'interview' && jobRef !== 'follow' && !item.scheduledFor) {
+      // เบอร์เดียวกันหลายใบขอในรอบเดียวกัน — นับสายที่กำลังจะโทรวันนี้ด้วย (QA 5 ธ.ค. 2569 · เดิมนับครั้งเดียวก่อนวน เกินเพดานได้)
+      callsToday.set(phone, (callsToday.get(phone) ?? 0) + 1);
     }
     if (item.scheduledFor) {
       const sched = new Date(item.scheduledFor);

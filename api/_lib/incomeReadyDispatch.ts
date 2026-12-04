@@ -101,7 +101,8 @@ export async function dispatchWaitingApplications(
     ? await enqueueLumosInterviewForApplications(
         jobId,
         send.map((r) => ({ ...r, created_by_name: null })),
-        { autoPush: true },
+        // ส่งอัตโนมัติ = โทรตามช่วงที่ผู้สมัครเลือก (QA 5 ธ.ค. 2569 · ทางนี้หลุด)
+        { autoPush: true, respectCallTime: true },
       )
     : { queued: 0, skipped: [] as Array<{ reason: string }> };
   const result = { found: rows.length, queued: outcome.queued, skipped: rows.length - outcome.queued };

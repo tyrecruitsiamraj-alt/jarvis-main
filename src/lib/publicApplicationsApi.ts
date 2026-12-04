@@ -379,6 +379,8 @@ export async function fetchAllJobApplications(
 export async function createApplicationByStaff(input: {
   /** ผูกใบขอ (เปิดฟอร์มจากป๊อป "ดูรายชื่อ" ของใบ) · null = สมัครทั่วไป */
   job_id?: string | null;
+  /** BU ของกล่องลอย — บัญชีที่ดูทุก BU ต้องส่ง (QA 5 ธ.ค. 2569) · ล็อก BU ไม่ต้องส่ง */
+  department_code?: string | null;
   /** กล่องลอยที่เลือกในช่องตำแหน่ง (รหัสประเภท · 3 ธ.ค. 2569) — server ผูกประกาศล่าสุดของกล่อง · ใช้เมื่อไม่ผูกใบขอ */
   standalone_kind?: string | null;
   job_title?: string | null;

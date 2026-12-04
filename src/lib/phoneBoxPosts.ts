@@ -125,7 +125,9 @@ export function parsePhoneBoxPost(json: unknown): Partial<PhoneBoxTrackedPost> {
   // reason / post_url เป็น null ได้จริง (ล้มแล้วกลับมาสำเร็จ) — เก็บตามที่ API บอกเมื่อมีสถานะมาด้วย
   if (st) {
     out.reason = str(b.reason);
-    out.post_url = str(b.post_url);
+    // ลิงก์ที่ไม่ใช่ http(s) (เช่น javascript:) ไม่เก็บ — ค่านี้ไปเป็นลิงก์ให้คนกดบนจอ (QA 5 ธ.ค. 2569)
+    const pu = str(b.post_url);
+    out.post_url = pu && /^https?:\/\//i.test(pu) ? pu : null;
   }
   return out;
 }

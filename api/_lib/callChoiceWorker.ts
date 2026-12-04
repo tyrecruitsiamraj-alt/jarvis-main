@@ -35,6 +35,7 @@ import {
   type UnclaimedItem,
 } from '../../src/lib/callChoiceGuard.js';
 import { splitIrecruitDuplicates } from './irecruitDuplicates.js';
+import { notNoAiFormSql } from './applyForms.js';
 
 const APPS = tableInAppSchema('public_job_applications');
 const USERS = tableInAppSchema('users');
@@ -184,6 +185,8 @@ async function autoSendToAi(limit: number): Promise<{ queued: number; skipped: n
           and ${ageOkForAppSql('a')}
           -- ซ้ำกับ iRecruit (143) = ไม่ส่งเอง · ไม่ปั๊ม auto_ai ให้ (ไม่งั้นค้าง "ส่ง AI แล้ว" ทั้งที่ไม่มีสาย)
           and not exists (select 1 from ${IRECRUIT_DUPS} d where d.application_id = a.id)
+          -- ฟอร์ม/กล่องที่ตั้ง "ไม่ส่ง AI โทร" = ไม่ส่งเอง (QA 5 ธ.ค. 2569 · ตัวส่งอีก 2 ทางกันแล้ว ทางนี้หลุด) ⇒ ค้างให้คนเลือกวิธีโทร
+          and ${notNoAiFormSql('a')}
         order by a.unclaimed_at asc
         limit $1
      )
@@ -227,7 +230,7 @@ async function autoSendToAi(limit: number): Promise<{ queued: number; skipped: n
         );
       }
       if (apps.length === 0) continue;
-      const outcome = await enqueueLumosInterviewForApplications(jobId, apps, { autoPush: true });
+      const outcome = await enqueueLumosInterviewForApplications(jobId, apps, { autoPush: true, respectCallTime: true });
       queued += outcome.queued;
       skipped += apps.length - outcome.queued;
     } catch (e) {

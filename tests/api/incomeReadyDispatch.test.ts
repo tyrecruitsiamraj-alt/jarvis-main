@@ -69,7 +69,7 @@ describe('หยิบเฉพาะใบที่ค้างเพราะ�
     enqueue.mockResolvedValue({ queued: 1, duplicated: [], skipped: [] });
     const r = await mod.dispatchWaitingApplications('OPL1');
     expect(dbQuery.mock.calls[0][1]).toEqual(['siamraj-sql:OPL1', mod.INCOME_GATE_SINCE]);
-    expect(enqueue).toHaveBeenCalledWith('siamraj-sql:OPL1', [expect.objectContaining({ id: 'a1', created_by_name: null })], { autoPush: true });
+    expect(enqueue).toHaveBeenCalledWith('siamraj-sql:OPL1', [expect.objectContaining({ id: 'a1', created_by_name: null })], { autoPush: true, respectCallTime: true });
     expect(r).toEqual({ found: 1, queued: 1, skipped: 0 });
   });
 

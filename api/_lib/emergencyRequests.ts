@@ -142,12 +142,15 @@ export type EmergencyJob = ReturnType<typeof mapEmergencyRow>;
 
 /** ใบฉุกเฉินที่ยังเปิด ตามสิทธิ์แผนก — ตารางเล็ก อ่านสดทุกครั้ง (คีย์แล้วขึ้นทันที ไม่รอสำเนา) */
 export async function listOpenEmergencyJobs(scope?: DepartmentScope): Promise<EmergencyJob[]> {
+  // กรอง BU ที่ฐานก่อนตัดจำนวน (QA 5 ธ.ค. 2569 · เดิมตัด 200 ใบทั้งบริษัทก่อนแล้วค่อยกรอง = บาง BU มองไม่เห็นใบตัวเอง)
+  const codes = !scope || scope.mode === 'all' ? null : scope.mode === 'none' ? [] : scope.codes;
+  if (codes && codes.length === 0) return [];
   const { rows } = await dbQuery<EmergencyRequestRow>(
-    `select * from ${TABLE} where status = 'open' order by created_at desc limit 200`,
+    `select * from ${TABLE} where status = 'open' and ($1::text[] is null or upper(btrim(department_code)) = any($1::text[]))
+      order by created_at desc limit 500`,
+    [codes ? codes.map((c) => c.toUpperCase()) : null],
   );
-  const jobs = rows.map(mapEmergencyRow);
-  if (!scope || scope.mode === 'all') return jobs;
-  return jobs.filter((j) => jobAllowedByDepartmentScope(j, scope));
+  return rows.map(mapEmergencyRow);
 }
 
 /** เปิดใบเดียว · `includeClosed` = หน้ารายละเอียด/เส้นแก้ไข (เส้น AI/จับคู่ห้ามส่ง) */
@@ -272,13 +275,28 @@ const COLS = [
   'gender', 'age_min', 'age_max', 'income', 'license', 'vehicle', 'resigned_name', 'resigned_reason', 'contact_name', 'contact_phone',
 ] as const;
 
+/** ชื่อเล่นของคนคีย์ (ชุดเดียวกับคนนำเข้า) — ไม่มี = ส่วนหน้า @ ของอีเมล (QA 5 ธ.ค. 2569 · เดิมโชว์อีเมลเต็ม) */
+async function nicknameOf(userId: string, email: string | null): Promise<string | null> {
+  const fallback = email ? email.split('@')[0] : null;
+  try {
+    const { rows } = await dbQuery<{ n: string | null }>(
+      `select coalesce(nullif(btrim(nickname), ''), nullif(btrim(full_name), '')) as n from ${tableInAppSchema('users')} where id::text = $1 limit 1`,
+      [userId],
+    );
+    return rows[0]?.n ?? fallback;
+  } catch {
+    return fallback;
+  }
+}
+
 export async function createEmergencyRequest(input: EmergencyInput, actor: { id: string; name: string | null }): Promise<EmergencyRequestRow> {
   const vals = COLS.map((c) => input[c]);
+  const name = await nicknameOf(actor.id, actor.name);
   const { rows } = await dbQuery<EmergencyRequestRow>(
     `insert into ${TABLE} (${COLS.join(', ')}, created_by, created_by_name)
      values (${COLS.map((_, i) => `$${i + 1}`).join(', ')}, $${COLS.length + 1}, $${COLS.length + 2})
      returning *`,
-    [...vals, actor.id, actor.name],
+    [...vals, actor.id, name],
   );
   return rows[0];
 }

@@ -17,7 +17,7 @@ import { tableInAppSchema } from '../_lib/schema.js';
 import { logError, logInfo } from '../_lib/logger.js';
 import { withIntegrationKey } from '../_lib/integrationKeyAuth.js';
 import { mergeBackfill, orderIdOfRequestId } from '../_lib/phoneBoxTracking.js';
-import { parsePhoneBoxPost, type PhoneBoxTrackedPost } from '../../src/lib/phoneBoxPosts.js';
+import { parsePhoneBoxPost, PHONE_BOX_ACTIVE_STATUSES, type PhoneBoxTrackedPost } from '../../src/lib/phoneBoxPosts.js';
 
 export const PHONE_BOX_WEBHOOK_PATH = '/api/integrations/phone-box/status';
 export const PHONE_BOX_WEBHOOK_KEY_NAME = 'phone-box-webhook';
@@ -51,10 +51,16 @@ async function applyToOrder(
     // event_id เดิมของงานนั้น = ส่งซ้ำ ข้าม (ไม่เขียนทับด้วยข้อมูลเก่า)
     const lastEvent = new Map(posts.filter((p) => p.request_id).map((p) => [p.request_id as string, p.last_event_id ?? null] as const));
     const duplicates = new Set<string>();
+    // สถานะจบแล้ว (โพสต์สำเร็จ/ล้ม) ห้ามถอยกลับเป็น "กำลังทำ" — เหตุการณ์เก่าที่มาถึงทีหลัง (QA 5 ธ.ค. 2569)
+    const statusOf = new Map(posts.filter((p) => p.request_id).map((p) => [p.request_id as string, p.status ?? null] as const));
+    const stale = new Set<string>();
     const fresh = items.filter((it) => {
       const dup = Boolean(it.last_event_id) && lastEvent.get(it.request_id as string) === it.last_event_id;
       if (dup) duplicates.add(it.request_id as string);
-      return !dup;
+      const cur = statusOf.get(it.request_id as string);
+      const old = !dup && Boolean(cur) && !PHONE_BOX_ACTIVE_STATUSES.has(cur as string) && PHONE_BOX_ACTIVE_STATUSES.has(String(it.status ?? ''));
+      if (old) stale.add(it.request_id as string);
+      return !dup && !old;
     });
     const merged = mergeBackfill(orderId, posts, fresh, nowIso);
     const eventChanged = fresh.some((it) => it.last_event_id && lastEvent.get(it.request_id as string) !== it.last_event_id);
@@ -67,6 +73,7 @@ async function applyToOrder(
         [orderId, JSON.stringify(merged.posts)],
       );
     }
+    for (const r of stale) duplicates.add(r);
     return { found: true, changed: merged.changed + merged.added, matchedReqs, duplicates };
   });
 }

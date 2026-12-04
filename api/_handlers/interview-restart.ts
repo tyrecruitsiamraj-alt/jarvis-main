@@ -10,6 +10,9 @@ import { withRbac, sendError, handleApiError, type ApiRes, type AuthedReq } from
 import { readJsonBody } from '../_lib/body.js';
 import { auditFromAuthed } from '../_lib/audit.js';
 import { scheduleInterviewRestart, type RestartMode } from '../_lib/interviewRestart.js';
+import { dbQuery } from '../_lib/postgres.js';
+import { tableInAppSchema } from '../_lib/schema.js';
+import { isApplicationInWriteScope } from '../_lib/applicationScope.js';
 
 const MAX_IDS = 1000;
 const BKK_MS = 7 * 3_600_000;
@@ -52,11 +55,20 @@ async function handler(req: AuthedReq, res: ApiRes) {
       if (!inCallWindow(d)) return sendError(res, 400, 'Bad request', 'โทรได้เฉพาะ 09:00–19:00');
     }
 
-    const outcome = await scheduleInterviewRestart(ids, { mode: mode as RestartMode, at, laterAt });
+    // สิทธิ์ BU รายใบ (QA 5 ธ.ค. 2569) — Supervisor ที่ล็อก BU สั่งโทรผู้สมัคร BU อื่นไม่ได้ · ด่านเดียวกับปุ่มไม่โทร/ส่ง AI
+    const { rows: scopeRows } = await dbQuery<{ id: string; job_id: string | null; department_code: string | null; created_by_name: string | null }>(
+      `select id::text as id, job_id, department_code, created_by_name from ${tableInAppSchema('public_job_applications')} where id = any($1::uuid[])`,
+      [ids],
+    );
+    const allowed: string[] = [];
+    for (const r of scopeRows) if (await isApplicationInWriteScope(req.user, r)) allowed.push(r.id);
+    if (allowed.length === 0) return sendError(res, 403, 'Forbidden', 'ใบสมัครที่เลือกอยู่นอก BU ของคุณ');
+
+    const outcome = await scheduleInterviewRestart(allowed, { mode: mode as RestartMode, at, laterAt });
     void auditFromAuthed(req, {
       action: `interview.restart.${mode}`,
       entityType: 'job_application',
-      entityId: `bulk:${ids.length}`,
+      entityId: `bulk:${allowed.length}`,
       after: { at: at.toISOString(), later_at: laterAt?.toISOString() ?? null, scheduled: outcome.scheduled, early: outcome.early, late: outcome.late, skipped: outcome.skipped.length },
     });
     return res.status(200).json(outcome);
