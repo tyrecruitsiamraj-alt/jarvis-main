@@ -83,7 +83,7 @@ describe('เส้นผู้สมัคร 6 ขั้นต่อกัน�
   it('แถวกรอกมา = ตัวตัดสินเดียวกับภาพรวม: คนโทรเอง แยก · เบอร์ใช้ไม่ได้ที่ค้างคิว = ยังไม่มีใครโทร (QA 15 พ.ย. 2569)', () => {
     const s = buildApplicantFunnel([f({ calledByStaff: true, logOk: true }), f({ aiQueued: true, phoneOk: false }), f({ aiQueued: true })]);
     expect(Object.fromEntries(s[0].rows.map((r) => [r.key, r.value]))).toEqual({ aiCalled: 0, staffOnly: 1, aiQueued: 1, notCalled: 1 });
-    expect(s[0].rows.map((r) => r.label)).toEqual(['AI โทรแล้ว', 'คนโทรเอง', 'รอ AI โทร', 'ยังไม่มีใครโทร']);
+    expect(s[0].rows.map((r) => r.label)).toEqual(['AI โทรแล้ว', 'ทีมโทรเอง', 'รอ AI โทร', 'ยังไม่โทร']);
   });
   it('ว่าง = ทุกขั้น 0 (ห้ามหาย)', () => {
     const empty = buildApplicantFunnel([]);

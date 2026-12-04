@@ -66,11 +66,11 @@ export function buildPersonJourney(list: readonly RecruitAppFact[], now: Date = 
   return [
     stage('apps', 'กรอกเข้ามา', list, [
       part('aiCalled', 'AI โทรแล้ว', 'info', aiCalled, { next: true }),
-      part('staffOnly', 'คนโทรเอง', 'violet', staffOnly, {
+      part('staffOnly', 'ทีมโทรเอง', 'violet', staffOnly, {
         note: noteOf([['ติดต่อได้', staffOnlyReached.length], ['นัดได้', staffOnly.filter((f) => f.appointmentAt).length]]),
       }),
       part('queued', 'รอ AI โทร', 'neutral', queued),
-      part('noQueue', 'ยังไม่มีใครโทร', 'danger', noQueue, {
+      part('noQueue', 'ยังไม่โทร', 'danger', noQueue, {
         note: noteOf([['เบอร์ผิด', noQueueBy('bad')], ['อายุเกิน', noQueueBy('overAge')], ['มาจาก iRecruit', noQueueBy('irecruit')], ['ยังไม่ส่ง AI', noQueueBy('notSent')]]),
       }),
     ]),

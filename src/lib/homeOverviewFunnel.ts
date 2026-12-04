@@ -92,7 +92,7 @@ const NUM = new Intl.NumberFormat('th-TH');
  */
 export function buildApplicantFunnel(apps: readonly RecruitAppFact[]): FunnelStep[] {
   // 🔴 แบ่งด้วยตัวตัดสินเดียวกับภาพรวมงานสรรหา (`applicantCallBucketOf`) — QA 15 พ.ย. 2569: หน้าหลักไม่แยก "คนโทรเอง"
-  // และนับเบอร์ใช้ไม่ได้ที่ค้างคิวเป็นรอ AI ⇒ "รอ AI 177 · ยังไม่โทร 176" แต่ภาพรวม "รอ AI 127 · ยังไม่มีใครโทร 114 · คนโทรเอง 112"
+  // และนับเบอร์ใช้ไม่ได้ที่ค้างคิวเป็นรอ AI ⇒ "รอ AI 177 · ยังไม่โทร 176" แต่ภาพรวม "รอ AI 127 · ยังไม่โทร 114 · คนโทรเอง 112"
   const bucketIs = (keys: readonly string[]) => apps.filter((f) => keys.includes(applicantCallBucketOf(f)));
   const aiCalled = bucketIs(APPLICANT_CALLED);
   const staffOnly = bucketIs(['staff']);
@@ -127,9 +127,9 @@ export function buildApplicantFunnel(apps: readonly RecruitAppFact[]): FunnelSte
       value: apps.length,
       rows: [
         row('aiCalled', 'AI โทรแล้ว', aiCalled, 'neutral'),
-        row('staffOnly', 'คนโทรเอง', staffOnly, 'neutral'),
+        row('staffOnly', 'ทีมโทรเอง', staffOnly, 'neutral'),
         row('aiQueued', 'รอ AI โทร', aiQueued, 'warn'),
-        row('notCalled', 'ยังไม่มีใครโทร', notCalled, 'warn'),
+        row('notCalled', 'ยังไม่โทร', notCalled, 'warn'),
       ],
       channels: channelsOf(apps),
       ids: idsOf(apps),
@@ -140,10 +140,10 @@ export function buildApplicantFunnel(apps: readonly RecruitAppFact[]): FunnelSte
       value: aiCalled.length,
       rows: [
         row('yes', 'สนใจ', interested, 'success'),
-        row('noPickup', 'ไม่รับสาย', noPickup, 'neutral'),
-        row('no', 'ไม่สนใจ', no, 'neutral'),
+        row('noPickup', 'ไม่รับสาย · รับแล้ววาง', noPickup, 'neutral'),
+        row('no', 'ไม่สนใจ · ไม่ใช่เจ้าตัว', no, 'neutral'),
         row('outOfArea', 'คนละพื้นที่', outOfArea, 'neutral'),
-        row('other', 'ยังสรุปไม่ได้', aiOther, 'neutral'),
+        row('other', 'คุยแล้วสรุปไม่ได้', aiOther, 'neutral'),
       ],
       channels: channelsOf(aiCalled),
       ids: idsOf(aiCalled),

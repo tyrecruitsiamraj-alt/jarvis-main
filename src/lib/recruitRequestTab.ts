@@ -351,7 +351,7 @@ export const APPLICANT_BUCKET_LABEL: Record<ApplicantCallBucket, string> = {
   no: 'ไม่สนใจ',
   unreached: 'ติดต่อไม่ได้',
   unclear: 'สรุปไม่ได้',
-  staff: 'คนโทรเอง',
+  staff: 'ทีมโทรเอง',
 };
 
 const UNREACHED = new Set(['no_pickup', 'picked_silent', 'wrong_person']);

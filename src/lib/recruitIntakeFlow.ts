@@ -66,7 +66,7 @@ export function buildIntakeFlow(cohort: readonly RecruitAppFact[]): IntakeBox[] 
         row('ai', 'AI โทร', ai, false),
         row('staff', 'ทีมโทรเอง', self, false),
         row('queued', 'รอ AI โทร', notCalled.filter((f) => f.aiQueued), false),
-        row('none', 'ยังไม่มีใครโทร', notCalled.filter((f) => !f.aiQueued), true),
+        row('none', 'ยังไม่โทร', notCalled.filter((f) => !f.aiQueued), true),
       ],
     },
     {
