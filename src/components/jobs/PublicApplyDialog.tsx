@@ -758,12 +758,17 @@ const PublicApplyDialog: React.FC<PublicApplyDialogProps> = ({ open, job, onClos
                     value={callTime}
                     onValueChange={(v) => setCallTime(v)}
                     aria-label="สะดวกให้โทรช่วงไหน"
-                    className="flex-wrap justify-start"
+                    // ปุ่มกว้างเท่ากัน ชื่อช่วงบน เวลาล่าง (เจ้าของ 4 ธ.ค. 2569 "มันดูไม่สวยเลย") · มือถือ 2 คอลัมน์
+                    className="grid w-full grid-cols-2 gap-2 sm:grid-cols-4"
                   >
                     {CALL_TIME_OPTIONS.map((o) => (
-                      <ToggleGroupItem key={o.id} value={o.id} className="h-auto py-1.5">
-                        {o.label}
-                        {o.hint ? <span className="ml-1 text-xs text-muted-foreground">{o.hint}</span> : null}
+                      <ToggleGroupItem
+                        key={o.id}
+                        value={o.id}
+                        className="flex h-14 w-full flex-col items-center justify-center gap-0 rounded-xl px-2"
+                      >
+                        <span className="text-sm">{o.label}</span>
+                        <span className="text-xs font-normal opacity-70">{o.hint || '09:00–19:00'}</span>
                       </ToggleGroupItem>
                     ))}
                   </ToggleGroup>
