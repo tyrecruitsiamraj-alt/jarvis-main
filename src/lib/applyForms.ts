@@ -49,9 +49,12 @@ export type ApplyExtraAnswers = {
   position?: string;
   /** คำตอบฟอร์มกล่อง (203 · `boxForm.ts`) */
   box?: import('./boxForm').BoxAnswer[];
+  /** ช่วงที่สะดวกให้โทร (เลือกในฟอร์มสมัคร · 4 ธ.ค. 2569 · `callTimePreference.ts`) */
+  callTime?: string;
 };
 
 import { boxAnswerLines } from './boxForm';
+import { callTimeLabel } from './callTimePreference';
 
 const FIELD_KEYS = new Set<string>(APPLY_FORM_FIELDS.map((f) => f.key));
 const MAX_TEXT = 120;
@@ -133,5 +136,7 @@ export function applyExtraLines(ans: ApplyExtraAnswers | null | undefined): Arra
     lines.push({ label: 'เงินเดือนที่ต้องการ', value });
   }
   if (ans.position) lines.push({ label: 'ตำแหน่งที่สนใจ', value: ans.position });
+  const ct = callTimeLabel(ans.callTime);
+  if (ct) lines.push({ label: 'สะดวกให้โทร', value: ct });
   return lines;
 }

@@ -9,6 +9,7 @@ import { rateLimitOrReject } from '../../_lib/rateLimit.js';
 import { validatePublicApplication } from '../../_lib/publicApplications.js';
 import { resolveApplicationDepartment } from '../../_lib/applicationDepartment.js';
 import { enqueueLumosInterviewForApplications } from '../../_lib/lumosDispatch.js';
+import { isCallTimePreference } from '../../../src/lib/callTimePreference.js';
 import { splitIrecruitDuplicates } from '../../_lib/irecruitDuplicates.js';
 import { logError, logWarn } from '../../_lib/logger.js';
 import { auditFromAnonymous } from '../../_lib/audit.js';
@@ -279,6 +280,14 @@ export default async function handler(req: ApiReq, res: ApiRes) {
         [id],
       ).catch((e: unknown) => logWarn('public_apply.line_responsible_failed', { applicationId: id, message: e instanceof Error ? e.message : String(e) }));
     }
+    // ช่วงที่สะดวกให้โทร (เจ้าของ 4 ธ.ค. 2569 "ให้เขาเลือกมาเลย ... ตั้งเวลาไว้แล้วค่อยส่งให้ Lumos โทร") — ไม่บังคับ
+    // เก็บกับใบ (ป๊อปผู้สมัครโชว์ · ตัวส่ง AI อ่านไปนัดเวลา) · หลังช่องเสริมของฟอร์ม (ตัวนั้นเขียนทับทั้งก้อน)
+    if (isCallTimePreference(rawBody?.call_time)) {
+      await dbQuery(
+        `update ${tbl} set extra_answers = coalesce(extra_answers, '{}'::jsonb) || jsonb_build_object('callTime', $2::text) where id = $1`,
+        [id, rawBody.call_time],
+      ).catch((e: unknown) => logWarn('public_apply.call_time_failed', { applicationId: id, message: e instanceof Error ? e.message : String(e) }));
+    }
     if (consented) await recordApplicationConsent([id], 'apply', null);
     // แจ้ง LINE Bot So Work ว่าส่งใบสำเร็จ — ไม่รอ ไม่ทำให้ใบล้ม (28 ต.ค. 2569)
     // 22 พ.ย. 2569 ทีมบอทขอ ชื่อ + ลิงก์เปิดใบ — ทีมสรรหากดจาก LINE แล้วเข้าใบนี้ใน So Recruit ได้เลย (ไม่ส่งเบอร์/เลขบัตร)
@@ -325,7 +334,7 @@ export default async function handler(req: ApiReq, res: ApiRes) {
               // กรอกเองผ่านลิงก์ = ไม่มีคนคีย์ ⇒ บทผู้สมัครผ่านลิงก์ (5 ต.ค. 2569)
               created_by_name: null,
             },
-          ], { autoPush: true });
+          ], { autoPush: true, respectCallTime: true });
         }
       } catch (e) {
         logError('public/apply auto-dispatch failed (ใบสมัครถูกบันทึกแล้ว — ส่งซ้ำได้จากงานสรรหา)', e, {

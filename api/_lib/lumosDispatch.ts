@@ -22,6 +22,30 @@ import { KEEP_PUSH_FAILED_SQL } from '../../src/lib/followDispatchState.js';
 import { dbQuery, isPgUndefinedTable } from './postgres.js';
 import { isOverAge, overAgeReason } from '../../src/lib/applicantAge.js';
 import { appBusOf, loadAiAgePolicy } from './aiAgePolicyStore.js';
+import { callAtForPreference } from '../../src/lib/callTimePreference.js';
+
+/**
+ * ช่วงที่ผู้สมัครสะดวกให้โทร (เลือกในฟอร์มสมัคร · `extra_answers.callTime` · เจ้าของ 4 ธ.ค. 2569)
+ * → เวลาเริ่มโทร (ISO) ต่อใบ · อยู่ในช่วงแล้ว/ไม่ได้เลือก/ได้ทุกช่วง = ไม่มีในแผนที่ (โทรตามปกติ) · อ่านไม่ได้ = โทรตามปกติ
+ */
+export async function appCallAtOf(ids: readonly string[], now: Date = new Date()): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  if (ids.length === 0) return out;
+  try {
+    const { rows } = await dbQuery<{ id: string; call_time: string | null }>(
+      `select id::text as id, extra_answers->>'callTime' as call_time from ${tableInAppSchema('public_job_applications')}
+        where id::text = any($1::text[]) and extra_answers ? 'callTime'`,
+      [ids],
+    );
+    for (const r of rows) {
+      const at = callAtForPreference(r.call_time, now);
+      if (at) out.set(r.id, at.toISOString());
+    }
+  } catch {
+    /* ยังไม่มีช่อง/อ่านไม่ได้ = โทรตามปกติ */
+  }
+  return out;
+}
 import { AI_BLOCK_REASON } from '../../src/lib/aiBlockReasons.js';
 import { GREETING_JOB_REF } from '../../src/lib/greetingCall.js';
 import { isRequestClosedForApply } from './requestClosedForApply.js';
@@ -405,6 +429,8 @@ export async function enqueueLumosInterviewForApplications(
     offerIds?: ReadonlySet<string>;
     /** เจ้าหน้าที่กดส่ง AI เอง — แถวเดิมที่จบแล้วเปิดโทรใหม่ได้ (`REVIVE_FINISHED_ON_CONFLICT` · 2 ธ.ค. 2569) */
     reviveFinished?: boolean;
+    /** ส่งอัตโนมัติ (กรอกเอง · ตัวส่งซ้ำ) = โทรตามช่วงที่ผู้สมัครเลือก (`appCallAtOf` · 4 ธ.ค. 2569) · คนกดส่งเอง = ไม่ส่งค่านี้ */
+    respectCallTime?: boolean;
   },
 ): Promise<LumosDispatchOutcome> {
   // บทฉบับแก้จากหน้าตั้งค่า — โหลดก่อนประกอบบทเสมอ (ล้มก็ใช้บทเดิม ไม่ทำให้สายล้ม)
@@ -412,8 +438,9 @@ export async function enqueueLumosInterviewForApplications(
   // อายุที่ AI ไม่โทร ตาม BU ของใบ (ตั้งค่า › อายุที่ AI ไม่โทร · 30 พ.ย. 2569) — โหลดค่าก่อนตัดสินทุกครั้ง
   await loadAiAgePolicy();
   const appBu = await appBusOf(applications.map((a) => a.id));
+  const callAt = opts?.respectCallTime ? await appCallAtOf(applications.map((a) => a.id)) : new Map<string, string>();
   const skipped: LumosDispatchOutcome['skipped'] = [];
-  const items: Array<{ personRef: string; payload: LumosInterviewPayload; matchRank: number | null }> = [];
+  const items: Array<{ personRef: string; payload: LumosInterviewPayload; matchRank: number | null; scheduledFor?: string | null }> = [];
   // ข้อมูลใบขอ (ชื่อจุดทำงาน · พื้นที่ · อายุ · รายได้) — อ่านครั้งเดียวต่อใบขอ มีเพดานเวลา (ล้ม = บทสั้นลง ไม่ทำให้ส่งไม่ได้)
   const applyFacts = applications.some((a) => !isOverAge(a.age, appBu.get(a.id))) ? await loadApplyScriptFacts(jobId) : null;
   const requestClosed = applyFacts?.found === false ? await isRequestClosedForApply(jobId) : false;
@@ -469,7 +496,7 @@ export async function enqueueLumosInterviewForApplications(
       continue;
     }
     // ใบสมัครไม่มี tier จาก AI แมท — null = MATCH_RANK_UNKNOWN (เท่าเหลือง) ตอนเสิร์ฟ · ใบที่ย้ายมา = สายเสนองาน (ติดกติกา 30 วัน)
-    items.push({ personRef: `app-${app.id}`, payload, matchRank: opts?.offerIds?.has(app.id) ? MATCH_RANK_UNKNOWN : null });
+    items.push({ personRef: `app-${app.id}`, payload, matchRank: opts?.offerIds?.has(app.id) ? MATCH_RANK_UNKNOWN : null, scheduledFor: callAt.get(app.id) ?? null });
   }
   await attachInterviewAdminPhone(items, requestNoFromJobRef(jobId));
   const { added, held, suppressed, declined, guarded, employed, matchBusy, suppressedWhy } = await insertQueueItems('interview', jobId, items, {
@@ -573,13 +600,14 @@ export async function enqueueLumosGreetingForApplications(
     age?: number | null;
     created_by_name?: string | null;
   }>,
-  opts?: { autoPush?: boolean; /** เจ้าหน้าที่กดส่งเอง (2 ธ.ค. 2569) */ reviveFinished?: boolean },
+  opts?: { autoPush?: boolean; /** เจ้าหน้าที่กดส่งเอง (2 ธ.ค. 2569) */ reviveFinished?: boolean; /** โทรตามช่วงที่ผู้สมัครเลือก (4 ธ.ค. 2569) */ respectCallTime?: boolean },
 ): Promise<LumosDispatchOutcome> {
   await ensureCallScriptsFresh();
   await loadAiAgePolicy();
   const appBu = await appBusOf(applications.map((a) => a.id));
+  const callAt = opts?.respectCallTime ? await appCallAtOf(applications.map((a) => a.id)) : new Map<string, string>();
   const skipped: LumosDispatchOutcome['skipped'] = [];
-  const items: Array<{ personRef: string; payload: LumosInterviewPayload; matchRank: number | null }> = [];
+  const items: Array<{ personRef: string; payload: LumosInterviewPayload; matchRank: number | null; scheduledFor?: string | null }> = [];
   for (const app of applications) {
     if (isOverAge(app.age, appBu.get(app.id))) {
       skipped.push({ ref: `app-${app.id}`, name: app.full_name, reason: overAgeReason(appBu.get(app.id)) });
@@ -590,7 +618,7 @@ export async function enqueueLumosGreetingForApplications(
       skipped.push({ ref: `app-${app.id}`, name: app.full_name, reason: NO_PHONE_REASON });
       continue;
     }
-    items.push({ personRef: `app-${app.id}`, payload, matchRank: null });
+    items.push({ personRef: `app-${app.id}`, payload, matchRank: null, scheduledFor: callAt.get(app.id) ?? null });
   }
   await attachInterviewAdminPhone(items, null);
   const { added, held, suppressed, declined, guarded, employed, suppressedWhy } = await insertQueueItems('interview', GREETING_JOB_REF, items, {
@@ -1054,7 +1082,8 @@ async function insertQueueItems(
     if (item.scheduledFor) {
       const sched = new Date(item.scheduledFor);
       if (!Number.isNaN(sched.getTime())) {
-        const base = nextAttemptAt ? new Date(nextAttemptAt) : new Date();
+        // ช้าสุดระหว่าง ช่วงห้ามโทร/เพดานวันละ 2 ครั้ง (`itemNextAttempt`) กับเวลานัดของรายการ — เดิมทับเพดานรายวันทิ้ง
+        const base = itemNextAttempt ? new Date(itemNextAttempt) : new Date();
         itemNextAttempt = (sched.getTime() > base.getTime() ? sched : base).toISOString();
       }
     }

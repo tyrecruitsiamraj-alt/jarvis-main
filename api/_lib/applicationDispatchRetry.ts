@@ -152,7 +152,8 @@ export async function runApplicationDispatchRetryOnce(): Promise<DispatchRetryRu
         jobId,
         // กรอกผ่านลิงก์ = บทผู้สมัครผ่านลิงก์ · ใบคีย์/นำเข้า = บทเสนองาน (ส่งชื่อคนคีย์ต่อ)
         send.map((r) => ({ ...r, created_by_name: r.created_by_name ?? null })),
-        { autoPush: true },
+        // ส่งอัตโนมัติ = โทรตามช่วงที่ผู้สมัครเลือกในฟอร์ม (4 ธ.ค. 2569)
+        { autoPush: true, respectCallTime: true },
       );
       out.queued += res.queued;
       for (const s of res.skipped) out.reasons[s.reason] = (out.reasons[s.reason] ?? 0) + 1;
@@ -170,7 +171,7 @@ export async function runApplicationDispatchRetryOnce(): Promise<DispatchRetryRu
       const { send, dups } = await splitIrecruitDuplicates(unlinked);
       if (dups.length > 0) out.reasons['ซ้ำ iRecruit'] = (out.reasons['ซ้ำ iRecruit'] ?? 0) + dups.length;
       if (send.length > 0) {
-        const res = await enqueueLumosGreetingForApplications(send, { autoPush: true });
+        const res = await enqueueLumosGreetingForApplications(send, { autoPush: true, respectCallTime: true });
         out.queued += res.queued;
         for (const s of res.skipped) out.reasons[s.reason] = (out.reasons[s.reason] ?? 0) + 1;
         await recordAiBlockReasons(res.skipped);

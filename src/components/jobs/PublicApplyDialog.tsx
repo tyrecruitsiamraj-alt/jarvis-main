@@ -25,6 +25,8 @@ import {
 } from '@/components/ui/dialog';
 import { CheckCircle2, ClipboardList, Loader2, Lock, MapPin, Paperclip, PhoneCall, Send, UserRound, X } from 'lucide-react';
 import { BrandMark, BrandTitle } from '@/components/shared/BrandMark';
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
+import { CALL_TIME_OPTIONS } from '@/lib/callTimePreference';
 import { lineBotChannelOf, referralSourceOfChannel } from '@/lib/referralChannel';
 import PdpaConsentCheck from '@/components/shared/PdpaConsentCheck';
 import { PDPA_CONSENT_REQUIRED_MESSAGE, PDPA_CONSENT_TEXT_APPLICANT } from '@/lib/pdpaConsent';
@@ -140,6 +142,8 @@ const PublicApplyDialog: React.FC<PublicApplyDialogProps> = ({ open, job, onClos
   // ช่องแนบเอกสาร: ลิงก์ ตั้งค่า › ลิงก์หน้าสมัคร ที่ใส่ `doc=1` (27 ต.ค. 2569) หรือลิงก์ Gen ที่เลือก "มีช่องแนบเอกสาร" (23 พ.ย. 2569)
   const showDocument = applyLinkShowsDocument(searchParams) || posting?.attachDocuments === true;
   const [note, setNote] = useState('');
+  /** ช่วงที่สะดวกให้โทร (ไม่บังคับ · เจ้าของ 4 ธ.ค. 2569) — AI โทรในช่วงที่เลือก · ไม่เลือก = โทรตามปกติ */
+  const [callTime, setCallTime] = useState<string>('');
   /** ช่องเสริมของฟอร์ม (27 พ.ย. 2569) — ไม่บังคับกรอก · ส่งไปเฉพาะช่องที่ฟอร์มมี (server กรองซ้ำ) */
   const extraFields = new Set(posting?.applyFields ?? []);
   const [extra, setExtra] = useState<Record<string, string>>({});
@@ -198,6 +202,7 @@ const PublicApplyDialog: React.FC<PublicApplyDialogProps> = ({ open, job, onClos
     setReferralSource('');
     setFile(null);
     setNote('');
+    setCallTime('');
   };
 
   const onPickFile = (f: File | null) => {
@@ -303,6 +308,7 @@ const PublicApplyDialog: React.FC<PublicApplyDialogProps> = ({ open, job, onClos
            */
           position_interest: (job ? publicJobPositionLabel(job) : posting?.title) || null,
           note: note.trim() || null,
+          call_time: callTime || null,
           pdpa_consent: true,
           ...(extraFields.size > 0 ? { extra } : {}),
           ...(boxQs.length > 0 ? { box: boxAns } : {}),
@@ -744,12 +750,30 @@ const PublicApplyDialog: React.FC<PublicApplyDialogProps> = ({ open, job, onClos
                   )}
                 </Field>
                 ) : null}
+                {/* ช่วงที่สะดวกให้โทร — เลือกแทนพิมพ์ในหมายเหตุ (เจ้าของ 4 ธ.ค. 2569) · กดซ้ำ = ยกเลิกที่เลือก */}
+                <Field label="สะดวกให้โทรช่วงไหน">
+                  <ToggleGroup
+                    type="single"
+                    variant="outline"
+                    value={callTime}
+                    onValueChange={(v) => setCallTime(v)}
+                    aria-label="สะดวกให้โทรช่วงไหน"
+                    className="flex-wrap justify-start"
+                  >
+                    {CALL_TIME_OPTIONS.map((o) => (
+                      <ToggleGroupItem key={o.id} value={o.id} className="h-auto py-1.5">
+                        {o.label}
+                        {o.hint ? <span className="ml-1 text-xs text-muted-foreground">{o.hint}</span> : null}
+                      </ToggleGroupItem>
+                    ))}
+                  </ToggleGroup>
+                </Field>
                 {/* ช่อง "ตำแหน่งที่สนใจ" ถอดแล้ว (30 ก.ย. 2569) — ตำแหน่งมาจากใบขอที่เลือก · หมายเหตุย้ายมาอยู่ท้ายก้อนนี้ */}
                 <Field label="ข้อมูลเพิ่มเติม (ถ้ามี)">
                   <textarea
                     value={note}
                     onChange={(e) => setNote(e.target.value)}
-                    placeholder="เช่น ประสบการณ์ หรือเวลาที่สะดวกให้ติดต่อ"
+                    placeholder="เช่น ประสบการณ์ทำงาน"
                     rows={2}
                     className="jarvis-soft-area resize-none"
                   />

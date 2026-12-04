@@ -82,7 +82,7 @@ describe('ตัวลองส่งใบสมัครเข้า AI ซ้
     }
     expect(UNLINKED_GREET_SINCE).toBe(KEYED_AUTO_SINCE);
     const src = readFileSync('api/_lib/applicationDispatchRetry.ts', 'utf8');
-    expect(src).toContain('await enqueueLumosGreetingForApplications(send, { autoPush: true });');
+    expect(src).toContain('await enqueueLumosGreetingForApplications(send, { autoPush: true, respectCallTime: true });');
     expect(src).toContain('const { send, dups } = await splitIrecruitDuplicates(unlinked);');
   });
 
