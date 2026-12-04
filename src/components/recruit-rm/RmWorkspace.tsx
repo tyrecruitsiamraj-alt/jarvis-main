@@ -1139,14 +1139,14 @@ const RmWorkspace: React.FC<{
     say(null);
     try {
       // แท็บ Scrap: คนที่ยังไม่มีใบ สร้างใบก่อน แล้วเก็บด้วยเส้นเดียวกับผู้สมัคร (25 พ.ย. 2569)
-      const resolved = scrapMode ? await resolveScrapApplicationIds(ids) : { ids, notes: [] as string[] };
+      const resolved = scrapMode ? await resolveScrapApplicationIds(ids) : { ids, notes: [] as string[], skipped: [] as Array<{ name: string; reason: string }> };
       if (resolved.ids.length === 0) {
-        say(resolved.notes.join(' · ') || 'ไม่มีรายชื่อที่เก็บได้');
+        say([resolved.skipped.length > 0 ? summarizeCallChoice({ choice: 'manual', done: 0, skipped: resolved.skipped }) : '', ...resolved.notes].filter(Boolean).join('\n') || 'ไม่มีรายชื่อที่เก็บได้');
         load();
         return;
       }
       const outcome = await chooseApplicationCall(resolved.ids, 'manual');
-      say([summarizeCallChoice(outcome), ...resolved.notes].join('\n'), tab !== 'contact');
+      say([summarizeCallChoice({ ...outcome, skipped: [...outcome.skipped, ...resolved.skipped] }), ...resolved.notes].join('\n'), tab !== 'contact');
       load(); // ใบย้ายแท็บ (claimed_by_me) + ป้ายล็อกเปลี่ยน ต้องเห็นทันที
     } catch (e) {
       say(friendlyErrorText(e, 'เก็บไปโทรเองไม่สำเร็จ'));
@@ -1209,9 +1209,10 @@ const RmWorkspace: React.FC<{
     try {
       const bindJob = aiUnbound.length > 0 ? (jobs ?? []).find((j) => j.id === bindJobId) : undefined;
       // แท็บ Scrap: คนที่ยังไม่มีใบ สร้างใบก่อน (บท AI "เห็นประวัติบนเว็บ …") แล้วส่งด้วยเส้นเดียวกับผู้สมัคร
-      const resolved = scrapMode ? await resolveScrapApplicationIds(aiConfirmIds) : { ids: aiConfirmIds, notes: [] as string[] };
+      const resolved = scrapMode ? await resolveScrapApplicationIds(aiConfirmIds) : { ids: aiConfirmIds, notes: [] as string[], skipped: [] as Array<{ name: string; reason: string }> };
       if (resolved.ids.length === 0) {
-        say([...resolved.notes, ...(aiPreSkipped.length > 0 ? [summarizeCallChoice({ choice: 'ai', done: 0, skipped: aiPreSkipped })] : [])].join('\n') || 'ไม่มีรายชื่อที่ส่งได้');
+        const pre = [...aiPreSkipped, ...resolved.skipped];
+        say([...(pre.length > 0 ? [summarizeCallChoice({ choice: 'ai', done: 0, skipped: pre })] : []), ...resolved.notes].join('\n') || 'ไม่มีรายชื่อที่ส่งได้');
         setAiConfirmIds(null);
         setSelectedIds([]);
         load();
@@ -1226,7 +1227,7 @@ const RmWorkspace: React.FC<{
             ? { id: bindJob.id, title: publicJobPositionLabel(bindJob), unitName: bindJob.unit_name }
             : null,
       );
-      say([summarizeCallChoice({ ...outcome, skipped: [...aiPreSkipped, ...outcome.skipped] }), ...resolved.notes].join('\n'));
+      say([summarizeCallChoice({ ...outcome, skipped: [...aiPreSkipped, ...resolved.skipped, ...outcome.skipped] }), ...resolved.notes].join('\n'));
       setAiConfirmIds(null);
       setSelectedIds([]);
       load();
@@ -1294,7 +1295,10 @@ const RmWorkspace: React.FC<{
         say(null);
         void resolveScrapApplicationIds([row.id], 'to_contact')
           .then((r) => {
-            say(r.ids.length > 0 ? `เก็บ ${row.full_name} เข้า Lead แล้ว` : r.notes.join(' · ') || 'เก็บเข้า Lead ไม่สำเร็จ', r.ids.length > 0);
+            say(
+              r.ids.length > 0 ? `เก็บ ${row.full_name} เข้า Lead แล้ว` : [...r.skipped.map((x) => `${x.name}: ${x.reason}`), ...r.notes].join(' · ') || 'เก็บเข้า Lead ไม่สำเร็จ',
+              r.ids.length > 0,
+            );
             load();
           })
           .catch((e: unknown) => say(friendlyErrorText(e, 'เก็บเข้า Lead ไม่สำเร็จ')));

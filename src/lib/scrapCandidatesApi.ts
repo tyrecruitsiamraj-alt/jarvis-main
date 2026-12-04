@@ -62,9 +62,14 @@ export async function addScrapCandidatesToContact(jobId: string, candidateIds: s
 export async function resolveScrapApplicationIds(
   ids: readonly string[],
   mode: 'apply' | 'to_contact' = 'apply',
-): Promise<{ ids: string[]; notes: string[] }> {
+): Promise<{ ids: string[]; notes: string[]; skipped: Array<{ name: string; reason: string }> }> {
   const real: string[] = [];
   const notes: string[] = [];
+  /**
+   * คนที่ไม่ได้ทำ (สมัครงานอื่นใน 14 วัน · อยู่ในการติดต่อของคนอื่น) — ส่งเป็นรายการให้ข้อความผลนับรวม "ข้าม N คน" และจัดกลุ่มตามเหตุ
+   * (เจ้าของ 4 ธ.ค. 2569 "คือไร" — เดิมต่อท้ายข้อความทีละบรรทัด 55 บรรทัด แต่หัวบอก "ข้าม 1 คน")
+   */
+  const skipped: Array<{ name: string; reason: string }> = [];
   const byRequest = new Map<string, string[]>();
   for (const id of ids) {
     const v = parseScrapVirtualId(id);
@@ -89,12 +94,17 @@ export async function resolveScrapApplicationIds(
         const { results } = (await r.json()) as { results: ScrapToContactResult[] };
         for (const x of results) {
           if (x.application_id && x.outcome !== 'skipped') real.push(x.application_id);
-          else if (x.note) notes.push(`${x.name || 'ไม่มีชื่อ'}: ${x.note}`);
+          else if (x.note) {
+            const name = x.name || 'ไม่มีชื่อ';
+            const other = /^สมัครงาน (.+) มาแล้วภายใน 14 วัน/.exec(x.note);
+            if (other) skipped.push({ name: `${name} (${other[1]})`, reason: 'สมัครงานอื่นมาแล้วภายใน 14 วัน — ดูที่แท็บผู้สมัคร' });
+            else skipped.push({ name, reason: x.note });
+          }
         }
       } catch (e) {
         notes.push(`ใบขอ ${requestNo}: ${e instanceof Error ? e.message : 'ทำไม่สำเร็จ'}`);
       }
     }
   }
-  return { ids: real, notes };
+  return { ids: real, notes, skipped };
 }
