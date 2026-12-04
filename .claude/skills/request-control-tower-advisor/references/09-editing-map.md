@@ -14976,3 +14976,17 @@ Choice: ข้อ 5 "เหลือแค่ที่ยังไม่จบ" 
 กับดัก
 - 🔴 ห้ามพึ่ง updated_at ตัดสินว่าสายเปลี่ยน — มีกว่า 30 จุดเขียน follow_entries/คิว Lumos โดยไม่การันตีว่าจดเวลา ⇒ เทียบเนื้อแถวทั้งแถว (ลายนิ้วมือ)
 - เพิ่มช่องใหม่ในรายการติดตาม → ใส่ใน `followSelectSql`/`toResponse` ที่เดียว ลายนิ้วมือเปลี่ยนเองทุกวัน = เครื่องโหลดใหม่ทั้งชุดหนึ่งครั้ง (ถูกต้อง)
+
+## 4 ธ.ค. 2569 — ใบลาออกฉุกเฉินที่ทีมคีย์เอง (ขั้น 1 · migration 206)
+
+| ไฟล์ | ทำอะไร |
+|---|---|
+| `api/_lib/emergencyRequests.ts` | ตาราง `emergency_requests` · `mapEmergencyRow` → รูปใบขอชั่วคราว (`siamraj-pre:EMG-0001` · `is_prequest` + `is_emergency`) · `lookupEmergencySite` รหัสไซต์ → ชื่อหน่วยงาน/BU/ที่ทำงานจากใบขอล่าสุด (ERP อ่านอย่างเดียว) · `parseEmergencyInput` ช่องบังคับ |
+| `api/_handlers/emergency-requests.ts` | GET `?site=` / `?no=` · POST สร้าง · PATCH แก้ / `close: true` ปิด · BU มาจาก ERP เสมอ · จด audit |
+| `api/_lib/siamrajUnitRequests.ts` | `withEmergency` (ค่าเริ่มไม่ใส่) · `getSiamrajUnitRequestById` เปิดใบ EMG จากฐานเรา |
+| `src/components/matching/EmergencyRequestDialog.tsx` · `src/lib/emergencyRequestsApi.ts` | ฟอร์มคีย์/แก้ · ปุ่ม "+ ใบฉุกเฉิน" + แก้ใบ/ปิดใบ อยู่ `MatchingPage.tsx` |
+
+กับดัก
+- 🔴 เจ้าของ "ไม่นับไปก่อน" ⇒ ตัวนับหน้าภาพรวม/feed กล่องงานห้ามส่ง `withEmergency` (เทสต์ `emergencyRequests2569-12-04` คุมรายไฟล์) · จะนับเมื่อเจ้าของสั่ง
+- ผู้เรียกใหม่ที่ต้องเห็นใบฉุกเฉิน (ตัวส่ง AI · ตัวจับคู่ · สิทธิ์เห็นใบ) ต้องขอ `withEmergency: true` เอง ไม่งั้นใบหายจากเส้นนั้นเงียบ ๆ
+- ขั้น 2 (ยังไม่ทำ): ผูกกับใบจริงอัตโนมัติเมื่อ ERP ออกเลข — ของผูกเลขใบอยู่ ~25 ตาราง + Lumos/So Scraping ถือเลขเดิม ⇒ ทำแบบ "ใบจริงเห็นของใบฉุกเฉิน" ไม่ใช่ย้ายเลข

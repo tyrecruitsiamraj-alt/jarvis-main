@@ -72,7 +72,7 @@ async function handler(req: AuthedReq, res: ApiRes) {
     const departmentScope = await loadMatchingBuScope(req.user);
 
     // ท่อเดียวกับ feed หลักของหน้า Matching เดิม: ใบขอเปิด + ผู้รับผิดชอบ/หมายเหตุ/สถานะทำงาน + urgency
-    const raw = (await listSiamrajUnitRequests({ limit: 500, departmentScope })) as unknown[];
+    const raw = (await listSiamrajUnitRequests({ limit: 500, departmentScope, withEmergency: true })) as unknown[];
     await Promise.all([attachAssignments(raw), attachNotes(raw), attachWorkStatus(raw)]);
     const jobs = enrichJobsWithUrgency(raw as JobRequest[]);
 

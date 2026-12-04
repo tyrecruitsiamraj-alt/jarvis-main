@@ -45,7 +45,7 @@ async function handler(req: AuthedReq, res: ApiRes) {
 
     // ใบขอเปิด + scope BU — ท่อเดียวกับลิสต์หน้า Matching (คนเห็นลิสต์ไหนก็นับจากลิสต์นั้น)
     const departmentScope = await loadMatchingBuScope(req.user);
-    const jobs = (await listSiamrajUnitRequests({ limit: 500, departmentScope })) as Array<
+    const jobs = (await listSiamrajUnitRequests({ limit: 500, departmentScope, withEmergency: true })) as Array<
       Record<string, unknown>
     >;
     const jobById = new Map(jobs.map((j) => [String(j.id), j]));

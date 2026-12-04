@@ -24,6 +24,8 @@ export const AI_FUNCTION_RULES: Rule[] = [
     topic: 'ผู้สมัคร',
   },
   { re: /^\/api\/matching\//, read: 'candidates_read', topic: 'จับคู่งาน' },
+  // ใบลาออกฉุกเฉินที่ทีมคีย์เองในหน้าจับคู่งาน (4 ธ.ค. 2569)
+  { re: /^\/api\/emergency-requests$/, read: 'unit_requests_read', topic: 'จับคู่งาน' },
   // ใบขอ / งาน
   {
     re: /^\/api\/(jobs|job-assignments|job-public-release|job-release-skip|erp-inform-dates|unit-sector|work-status-master|request-cancel-reasons|request-control\/demand-forecast|request-pipeline|request-timeline|siamraj\/(unit-requests|unit-history|unit-work-status|unit-assignments|opl-import))$/,

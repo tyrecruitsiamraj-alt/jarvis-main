@@ -90,7 +90,7 @@ export function manualDailyWage(job: Record<string, unknown>): number | null {
 
 async function loadFacts(jobId: string): Promise<ApplyJobFacts> {
   const out: ApplyJobFacts = { loaded: true };
-  const items = (await listSiamrajUnitRequests({ limit: 500, mode: 'all' })) as unknown as Array<Record<string, unknown>>;
+  const items = (await listSiamrajUnitRequests({ limit: 500, mode: 'all', withEmergency: true })) as unknown as Array<Record<string, unknown>>;
   const found = items.find((j) => String(j.id ?? '') === jobId);
   if (!found) return { ...out, found: false };
   // สำเนาเป็นของกลาง — แนบค่าที่ทีมตั้งลงสำเนาของเราเอง ห้ามแตะ object ในแคช
@@ -197,7 +197,7 @@ export async function loadAverageIncomeChoices(
   );
   if (wanted.size === 0) return out;
   // 2) เฉพาะใบที่เลือกเฉลี่ย — หยิบสลิปคนเก่าจากสำเนาใบขอ (ตัวเดียวกับหน้า /apply)
-  const items = (await listSiamrajUnitRequests({ limit: 500, mode: 'all' })) as unknown as Array<Record<string, unknown>>;
+  const items = (await listSiamrajUnitRequests({ limit: 500, mode: 'all', withEmergency: true })) as unknown as Array<Record<string, unknown>>;
   const jobs = items.filter((j) => wanted.has(String(j.id ?? ''))).map((j) => ({ ...j }));
   if (jobs.length === 0) return out;
   await attachNotes(jobs);

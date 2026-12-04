@@ -274,6 +274,7 @@ async function scanAllDepartments(limit: number): Promise<PrecomputeJob[]> {
       const jobs = (await listSiamrajUnitRequests({
         limit,
         departmentScope: codeScope(code),
+        withEmergency: true,
       })) as PrecomputeJob[];
       for (const job of jobs) {
         const id = typeof job.id === 'string' ? job.id.trim() : '';

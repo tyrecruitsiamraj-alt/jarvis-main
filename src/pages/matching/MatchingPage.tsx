@@ -16,7 +16,9 @@ import SelectionRecallButton from '@/components/matching/SelectionRecallButton';
 import SearchField from '@/components/shared/SearchField';
 import { useHeaderSearch } from '@/hooks/useHeaderSearch';
 import SearchableSelect from '@/components/shared/SearchableSelect';
-import { Phone, MapPin, Search, Users, RefreshCw, Building2, ExternalLink, LoaderCircle, ChevronDown } from 'lucide-react';
+import { Phone, MapPin, Search, Users, RefreshCw, Building2, ExternalLink, LoaderCircle, ChevronDown, Plus } from 'lucide-react';
+import EmergencyRequestDialog from '@/components/matching/EmergencyRequestDialog';
+import { closeEmergencyRequest } from '@/lib/emergencyRequestsApi';
 import { cn } from '@/lib/utils';
 import {
   SEARCH_LEGACY_POOL,
@@ -565,6 +567,14 @@ const MatchingPage: React.FC<{ embedded?: boolean; lockedJob?: JobRequest | null
   const listTopRef = useRef<HTMLDivElement | null>(null);
   const listScrollPendingRef = useRef(false);
   const [jobDetail, setJobDetail] = useState<JobRequest | null>(null);
+  /**
+   * ใบลาออกฉุกเฉินที่ทีมคีย์เอง (เจ้าของ 4 ธ.ค. 2569 "ให้คีย์มาตรงๆไปเลย") — ปุ่ม "+ ใบฉุกเฉิน" · แก้/ปิดใบจากหัวใบ
+   * ป๊อปคีย์ห้ามซ้อนแผงใบ ⇒ กดแก้ใบ = ปิดแผงก่อนแล้วค่อยเปิดป๊อป · บันทึกแล้วเปิดใบให้หาคนต่อ
+   */
+  const [emgOpen, setEmgOpen] = useState(false);
+  const [emgEditJob, setEmgEditJob] = useState<JobRequest | null>(null);
+  const [emgConfirmClose, setEmgConfirmClose] = useState(false);
+  const [emgCloseError, setEmgCloseError] = useState<string | null>(null);
 
   /**
    * ประวัติเบราว์เซอร์ของแผงรายละเอียดใบขอ — เปิด = push `?jobId=` · ย้อนกลับ = ปิดแผง
@@ -1564,6 +1574,8 @@ const MatchingPage: React.FC<{ embedded?: boolean; lockedJob?: JobRequest | null
      */
     if (!locked) jobUrlHistory.openWithUrl(j.id);
     setJobDetail({ ...j, ...(localJobEditsById[j.id] || {}) });
+    setEmgConfirmClose(false);
+    setEmgCloseError(null);
     setShowDistantCandidates(true);
     setProposeError(null);
     // Lumos: เริ่มใหม่ทุกครั้งที่เปิดใบขอ (การเลือกผูกกับใบขอที่เปิดอยู่ใบเดียว)
@@ -2421,6 +2433,54 @@ const MatchingPage: React.FC<{ embedded?: boolean; lockedJob?: JobRequest | null
                     ) : null}
                   </div>
                   <div className="flex flex-wrap gap-2">
+                    {jobDetail.is_emergency ? (
+                      <>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          data-testid="emergency-request-edit"
+                          onClick={() => {
+                            const j = jobDetail;
+                            setJobDetail(null);
+                            setEmgEditJob(j);
+                            setEmgOpen(true);
+                          }}
+                        >
+                          แก้ใบ
+                        </Button>
+                        {emgConfirmClose ? (
+                          <>
+                            <Button
+                              type="button"
+                              variant="destructive"
+                              size="sm"
+                              data-testid="emergency-request-close-confirm"
+                              onClick={async () => {
+                                setEmgCloseError(null);
+                                try {
+                                  await closeEmergencyRequest(jobDetail.request_no ?? jobDetail.id);
+                                  setEmgConfirmClose(false);
+                                  setJobDetail(null);
+                                  void fetchServerPage(1, false);
+                                } catch (e) {
+                                  setEmgCloseError(friendlyErrorText(e, 'ปิดใบไม่สำเร็จ'));
+                                }
+                              }}
+                            >
+                              ยืนยันปิดใบ
+                            </Button>
+                            <Button type="button" variant="outline" size="sm" onClick={() => setEmgConfirmClose(false)}>
+                              ไม่ปิด
+                            </Button>
+                          </>
+                        ) : (
+                          <Button type="button" variant="outline" size="sm" data-testid="emergency-request-close" onClick={() => setEmgConfirmClose(true)}>
+                            ปิดใบ
+                          </Button>
+                        )}
+                      </>
+                    ) : null}
                     <Button type="button" variant="outline" size="sm" onClick={() => openBranchEditor(jobDetail)}>
                       <MapPin aria-hidden /> แก้เงื่อนไข/สาขา
                     </Button>
@@ -2437,6 +2497,7 @@ const MatchingPage: React.FC<{ embedded?: boolean; lockedJob?: JobRequest | null
                 {jobDetail.location_address ? (
                   <p className="text-xs leading-relaxed text-muted-foreground">{jobDetail.location_address}</p>
                 ) : null}
+                {emgCloseError ? <p className={cn('text-xs', TONE.danger.value)}>{emgCloseError}</p> : null}
                 {/* โฉมใหม่ (26 พ.ย. 2569): หัวใบเหลือบรรทัดเดียว — ป้าย 7 อัน + แถวผลโทร + กล่องเลข 6 กล่องถอดออก */}
                 {classic ? null : (
                   <p className="flex flex-wrap gap-x-4 gap-y-1 text-sm tabular-nums text-muted-foreground" data-testid="match-job-facts">
@@ -3452,6 +3513,15 @@ const MatchingPage: React.FC<{ embedded?: boolean; lockedJob?: JobRequest | null
 
   return (
     <div>
+      <EmergencyRequestDialog
+        open={emgOpen}
+        job={emgEditJob}
+        onClose={() => setEmgOpen(false)}
+        onSaved={(saved) => {
+          void fetchServerPage(1, false);
+          openJob(saved);
+        }}
+      />
       {/* ช่องค้นหาอยู่แถวเดียวกับหัวเรื่องแบบหน้า Dashboard (เจ้าของสั่ง 10 ส.ค. 2569)
           เดิมอยู่ในกล่องตัวกรองใต้แผง funnel ซึ่งต้องเลื่อนลงไปหา */}
       {embedded || locked ? null : (
@@ -3542,6 +3612,18 @@ const MatchingPage: React.FC<{ embedded?: boolean; lockedJob?: JobRequest | null
                 </p>
               ) : null}
               {/* ปุ่มกางสถิติ "AI โทร" ถอดจากโฉมใหม่ (เจ้าของ 26 พ.ย. 2569 "ปุ่ม AI โทรอะไรไม่รู้เยอะแยะ … แบบหน้าผู้สมัคร") */}
+              <Button
+                type="button"
+                size="sm"
+                className="ml-auto"
+                data-testid="emergency-request-new"
+                onClick={() => {
+                  setEmgEditJob(null);
+                  setEmgOpen(true);
+                }}
+              >
+                <Plus aria-hidden /> ใบฉุกเฉิน
+              </Button>
             </div>
           </div>
         )}

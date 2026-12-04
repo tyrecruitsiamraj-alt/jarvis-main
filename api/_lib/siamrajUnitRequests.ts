@@ -18,6 +18,7 @@ import {
 } from './siamrajSqlServerThroughput.js';
 import { listSiamrajSqlServerClosedRequests } from './siamrajSqlServerClosed.js';
 import { getSiamrajSqlServerPrequestById, isPrequestId, listSiamrajSqlServerPrequests } from './siamrajSqlServerPrequests.js';
+import { getEmergencyJob, isEmergencyId, listOpenEmergencyJobs } from './emergencyRequests.js';
 import { inferJobTypeFromDescription, primaryJobRoleLabel } from './siamrajJobMapping.js';
 import { toBangkokYmd } from './businessDate.js';
 import { listSiamrajSqlServerUnits } from './siamrajSqlServerUnits.js';
@@ -258,6 +259,11 @@ export async function listSiamrajUnitRequests(options: {
   departmentScope?: DepartmentScope;
   /** ข้ามสำเนา ไปถามระบบงานหลักสด ๆ */
   fresh?: boolean;
+  /**
+   * ใส่ใบลาออกฉุกเฉินที่ทีมคีย์เอง (`emergencyRequests.ts`) ต่อท้ายด้วย — **ค่าเริ่ม = ไม่ใส่**
+   * เจ้าของ 4 ธ.ค. 2569 "ไม่นับไปก่อน" ⇒ ตัวนับหน้าภาพรวมไม่ต้องทำอะไร · ผู้เรียกที่ต้องเห็น (หน้าจับคู่ · ตัวส่ง AI) ขอเอง
+   */
+  withEmergency?: boolean;
 }) {
   const keyOf = (scope: DepartmentScope | null) =>
     `unit-requests:${JSON.stringify({ limit: options.limit ?? null, mode: options.mode ?? null, scope })}`;
@@ -270,7 +276,11 @@ export async function listSiamrajUnitRequests(options: {
    * ชุดเดียวกัน — ไม่ต้องไปไล่แนบทีละ handler แล้วลืมไปสักตัว
    */
   await attachLeadRules(outcome.value as unknown[]);
-  return dropClosedFromCache(outcome);
+  if (!options.withEmergency) return dropClosedFromCache(outcome);
+  const list = await dropClosedFromCache(outcome);
+  // อ่านสดนอกสำเนา (คีย์แล้วขึ้นทันที) · ล้ม = ไม่ลากใบ ERP ล้มตาม
+  const emergency = await listOpenEmergencyJobs(options.departmentScope).catch(() => []);
+  return emergency.length ? ([...emergency, ...(list as unknown[])] as typeof list) : list;
 }
 
 /**
@@ -379,6 +389,14 @@ export async function getSiamrajUnitRequestById(
     includeClosed?: boolean;
   },
 ) {
+  // ใบลาออกฉุกเฉินที่ทีมคีย์เอง (`siamraj-pre:EMG-0001`) อยู่ฐานฝั่งเรา ไม่ใช่ ERP
+  if (isEmergencyId(id)) {
+    const emg = await getEmergencyJob(id, { includeClosed: options?.includeClosed }).catch(() => null);
+    if (!emg) return null;
+    if (departmentScope && !jobAllowedByDepartmentScope(emg, departmentScope)) return null;
+    return emg as never;
+  }
+
   const source = getSiamrajDbSource();
   if (!source) return null;
 
@@ -486,6 +504,7 @@ export async function loadScopedRequestNoSet(user: ScopeUser): Promise<Set<strin
   const items = (await listSiamrajUnitRequests({
     limit: SIAMRAJ_UNIT_REQUESTS_MAX_LIMIT,
     departmentScope: scope,
+    withEmergency: true, // สิทธิ์เห็นใบ ไม่ใช่ตัวนับ — ใบฉุกเฉินของ BU ตัวเองต้องเห็นผู้สมัคร/การเสนอ
   })) as Array<{ request_no?: string | null }>;
   const set = new Set<string>();
   for (const it of items) {
@@ -506,6 +525,7 @@ export async function loadScopedJobIdSet(user: ScopeUser): Promise<Set<string> |
   const items = (await listSiamrajUnitRequests({
     limit: SIAMRAJ_UNIT_REQUESTS_MAX_LIMIT,
     departmentScope: scope,
+    withEmergency: true, // สิทธิ์เห็นใบ ไม่ใช่ตัวนับ — ใบฉุกเฉินของ BU ตัวเองต้องเห็นผู้สมัคร/การเสนอ
   })) as Array<{ id?: string | null; request_no?: string | null }>;
   const set = new Set<string>();
   for (const it of items) {

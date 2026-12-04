@@ -338,7 +338,7 @@ export const retryKeyFor = (channel: LumosPushChannel, id: string, attempt: numb
  */
 async function loadOpenJobIds(): Promise<Set<string> | null> {
   try {
-    const rows = (await listSiamrajUnitRequests({ limit: 500, departmentScope: { mode: 'all' } })) as Array<{
+    const rows = (await listSiamrajUnitRequests({ limit: 500, departmentScope: { mode: 'all' }, withEmergency: true })) as Array<{
       id?: unknown;
       status?: unknown;
     }>;
