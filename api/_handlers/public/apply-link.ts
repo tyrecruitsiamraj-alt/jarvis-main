@@ -8,6 +8,13 @@ import { isRequestClosedForApply } from '../../_lib/requestClosedForApply.js';
 import { applyFieldsOfPosting } from '../../_lib/applyForms.js';
 import { boxFormOfPosting } from '../../_lib/recruitPostingKinds.js';
 import { boxFileQuestion } from '../../../src/lib/boxForm.js';
+import { getApplyLineTargets } from '../../_lib/buLineIds.js';
+import { lineApplyUrl } from '../../../src/lib/buLineIds.js';
+import { integrationKeyStatus } from '../../_lib/integrationKeyAuth.js';
+import { referralSourceOfChannel } from '../../../src/lib/referralChannel.js';
+import { dbQuery } from '../../_lib/postgres.js';
+import { tableInAppSchema } from '../../_lib/schema.js';
+import { linkOwnerSql } from '../../_lib/recruitPostings.js';
 
 function getQuery(req: ApiReq, key: string): string {
   const v = (req as { query?: Record<string, unknown> }).query?.[key];
@@ -21,17 +28,26 @@ function getQuery(req: ApiReq, key: string): string {
  *
  * คืนเฉพาะข้อมูลที่ผู้สมัครควรเห็น — ไม่ส่ง BU / ผู้สร้าง / ยอดใบสมัคร ออกไปหน้าสาธารณะ
  * `job` = ใบงานรูปเดียวกับการ์ดหน้า /apply (`getLinkedPublicJob`) · null = ใช้การ์ดประกาศ
+ *
+ * ═══ LINE OA (เจ้าของ 4 ธ.ค. 2569 "แค่เปลี่ยนจากไปหน้ากรอก เป็นไปหน้า แอดไลน์") ═══
+ * - `lineOaUrl` = BU ของประกาศเปิดสวิตช์ไว้ (ตั้งค่า › แอดไลน์ประจำ BU) และยังรับสมัคร ⇒ หน้าลิงก์พาไปแชต OA แทนฟอร์ม
+ * - บอท LINE เปิดรหัสด้วย `nohit=1` (ไม่นับคลิกซ้ำ) + `Authorization: Bearer <key line-bot>` ⇒ ได้ช่องเพิ่ม
+ *   `channel` · `groupName` · `accountName` · `createdBy` (เฉพาะบอทที่มี key — หน้าสาธารณะไม่เห็นชื่อคน)
  */
 export default async function handler(req: ApiReq, res: ApiRes) {
   const method = (req.method || 'GET').toUpperCase();
   if (method !== 'GET') return sendError(res, 405, 'Method not allowed');
-  if (!rateLimitOrReject(req, res, 'public-apply-link', 60, 10 * 60 * 1000)) return;
+  // บอท LINE ที่มี key ไม่ติดเพดานต่อ IP (ทุกคำขอมาจากเครื่องบอทเครื่องเดียว — เหมือนเส้นส่งใบสมัคร)
+  const botKey = await integrationKeyStatus(req, 'line-bot');
+  if (botKey === 'invalid') return sendError(res, 401, 'Unauthorized', 'key ไม่ถูกต้อง');
+  if (botKey !== 'valid' && !rateLimitOrReject(req, res, 'public-apply-link', 60, 10 * 60 * 1000)) return;
 
   try {
     const code = getQuery(req, 'code');
     if (!code) return sendError(res, 400, 'Bad request', 'ต้องระบุ code');
 
-    const found = await getPostingByLinkCode(code, { countHit: !isSignedInViewer(req) });
+    const noHit = getQuery(req, 'nohit') === '1';
+    const found = await getPostingByLinkCode(code, { countHit: !isSignedInViewer(req) && !noHit });
     if (!found) return sendError(res, 404, 'Not found', 'ลิงก์นี้ใช้ไม่ได้แล้ว');
 
     const { posting, link } = found;
@@ -58,7 +74,13 @@ export default async function handler(req: ApiReq, res: ApiRes) {
     const box = await boxFormOfPosting(posting.id).catch(() => null);
     const boxQuestions = box?.questions ?? [];
     const fileQ = boxFileQuestion(boxQuestions);
+    // BU ของประกาศเปิดสวิตช์ LINE ไว้ = พาไปแชต OA (ปิดรับแล้วไม่พา — หน้าเดิมบอกว่าปิดรับ) · อ่านไม่ได้ = ฟอร์มเดิม
+    const lineTargets = status !== 'closed' && posting.departmentCode ? await getApplyLineTargets() : {};
+    const lineId = posting.departmentCode ? lineTargets[posting.departmentCode.trim().toUpperCase()] : undefined;
+    const botFields = botKey === 'valid' ? await botLinkFields(link.id, posting.id, link.channelLabel) : {};
     return res.status(200).json({
+      ...botFields,
+      lineOaUrl: lineId ? lineApplyUrl(lineId, link.code) : null,
       job,
       postingId: posting.id,
       linkId: link.id,
@@ -81,4 +103,26 @@ export default async function handler(req: ApiReq, res: ApiRes) {
   } catch (e) {
     return handleApiError(res, e, 'public-apply-link');
   }
+}
+
+/**
+ * ช่องที่ทีมบอทขอ (4 ธ.ค. 2569) — ส่งเฉพาะคำขอที่มี key line-bot
+ * channelLabel ของลิงก์กลุ่ม = "Facebook · Facebook Group · <ชื่อกลุ่ม>" ⇒ ท่อนสุดท้ายคือชื่อกลุ่ม
+ * คนสร้าง = คนกด Gen link (`linkOwnerSql` ตัวเดียวกับคนนำเข้า)
+ */
+async function botLinkFields(linkId: string, postingId: string, channelLabel: string | null) {
+  const parts = (channelLabel ?? '').split('·').map((s) => s.trim()).filter(Boolean);
+  const { rows } = await dbQuery<{ user_id: string | null; name: string | null; fb_group_id: string | null }>(
+    `select lk.created_by_user_id::text as user_id, ${linkOwnerSql('lk.id', 'lk.posting_id')} as name, lk.fb_group_id
+       from ${tableInAppSchema('recruit_posting_links')} lk where lk.id = $1`,
+    [linkId],
+  ).catch(() => ({ rows: [] as Array<{ user_id: string | null; name: string | null; fb_group_id: string | null }> }));
+  const r = rows[0];
+  return {
+    channel: referralSourceOfChannel(channelLabel) ?? null,
+    groupName: r?.fb_group_id && parts.length >= 3 ? parts[parts.length - 1] : null,
+    accountName: parts.length >= 2 ? parts[1] : null,
+    createdBy: r?.name ? { id: r.user_id ?? null, name: r.name } : null,
+    postingId,
+  };
 }

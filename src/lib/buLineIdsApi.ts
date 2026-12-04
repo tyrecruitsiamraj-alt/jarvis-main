@@ -30,6 +30,19 @@ export async function saveBuLineId(bu: string, lineId: string): Promise<BuLineId
   return ids;
 }
 
+/** BU ที่ลิงก์สมัครพาไปแชต LINE (207 · 4 ธ.ค. 2569) — หน้าตั้งค่าเท่านั้น */
+export async function fetchApplyViaLine(): Promise<Record<string, boolean>> {
+  const r = await apiFetch('/api/bu-line-ids');
+  if (!r.ok) return readError(r);
+  return ((await r.json()) as { applyViaLine?: Record<string, boolean> }).applyViaLine ?? {};
+}
+
+export async function saveApplyViaLine(bu: string, on: boolean): Promise<Record<string, boolean>> {
+  const r = await apiFetch('/api/bu-line-ids', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ bu, applyViaLine: on }) });
+  if (!r.ok) return readError(r);
+  return ((await r.json()) as { applyViaLine?: Record<string, boolean> }).applyViaLine ?? {};
+}
+
 /** ID LINE ของ BU นี้ · ยังโหลดไม่มา/ไม่ได้ตั้ง/อ่านไม่ได้ = null (ไม่มีบรรทัดแอดไลน์) */
 export function useBuLineId(bu: string | null): string | null {
   const [ids, setIds] = React.useState<BuLineIds | null>(null);

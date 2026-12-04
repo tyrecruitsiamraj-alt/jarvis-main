@@ -528,11 +528,12 @@ export const API_CATALOG: ApiCatalogEntry[] = [
    "GET",
    "PUT"
   ],
-  "doc": "═══ GET/PUT /api/bu-line-ids — แอดไลน์ประจำ BU ในข้อความประกาศ (เจ้าของ 13 พ.ย. 2569) ═══\n- GET: ทุก BU ที่ตั้งไว้ `{ ids: { LBD: '@xxx' } }` (คนทำประกาศต้องอ่านได้ — ร่างข้อความใช้)\n- PUT (admin): `{ bu, lineId }` · lineId ว่าง = ลบ · จดบันทึกการใช้งานทุกครั้ง",
+  "doc": "═══ GET/PUT /api/bu-line-ids — แอดไลน์ประจำ BU ในข้อความประกาศ (เจ้าของ 13 พ.ย. 2569) ═══\n- GET: ทุก BU ที่ตั้งไว้ `{ ids: { LBD: '@xxx' } }` (คนทำประกาศต้องอ่านได้ — ร่างข้อความใช้)\n- PUT (admin): `{ bu, lineId }` · lineId ว่าง = ลบ · จดบันทึกการใช้งานทุกครั้ง\n- PUT (admin): `{ bu, applyViaLine }` — ลิงก์สมัครของ BU นี้พาไปแชต LINE แทนหน้ากรอก (207 · 4 ธ.ค. 2569)",
   "query": [],
   "body": [
    "js",
    "bu",
+   "applyViaLine",
    "lineId"
   ],
   "reachesPeople": false
@@ -2046,9 +2047,10 @@ export const API_CATALOG: ApiCatalogEntry[] = [
   "methods": [
    "GET"
   ],
-  "doc": "GET /api/public/apply-link?code=xxxx — เปิดลิงก์สมัครโดยไม่ต้องล็อกอิน\n\nคืนเฉพาะข้อมูลที่ผู้สมัครควรเห็น — ไม่ส่ง BU / ผู้สร้าง / ยอดใบสมัคร ออกไปหน้าสาธารณะ\n`job` = ใบงานรูปเดียวกับการ์ดหน้า /apply (`getLinkedPublicJob`) · null = ใช้การ์ดประกาศ",
+  "doc": "GET /api/public/apply-link?code=xxxx — เปิดลิงก์สมัครโดยไม่ต้องล็อกอิน\n\nคืนเฉพาะข้อมูลที่ผู้สมัครควรเห็น — ไม่ส่ง BU / ผู้สร้าง / ยอดใบสมัคร ออกไปหน้าสาธารณะ\n`job` = ใบงานรูปเดียวกับการ์ดหน้า /apply (`getLinkedPublicJob`) · null = ใช้การ์ดประกาศ\n\n═══ LINE OA (เจ้าของ 4 ธ.ค. 2569 \"แค่เปลี่ยนจากไปหน้ากรอก เป็นไปหน้า แอดไลน์\") ═══\n- `lineOaUrl` = BU ของประกาศเปิดสวิตช์ไว้ (ตั้งค่า › แอดไลน์ประจำ BU) และยังรับสมัคร ⇒ หน้าลิงก์พาไปแชต OA แทนฟอร์ม\n- บอท LINE เปิดรหัสด้วย `nohit=1` (ไม่นับคลิกซ้ำ) + `Authorization: Bearer <key line-bot>` ⇒ ได้ช่องเพิ่ม\n  `channel` · `groupName` · `accountName` · `createdBy` (เฉพาะบอทที่มี key — หน้าสาธารณะไม่เห็นชื่อคน)",
   "query": [
-   "code"
+   "code",
+   "nohit"
   ],
   "body": [],
   "reachesPeople": true

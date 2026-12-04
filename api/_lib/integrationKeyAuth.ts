@@ -69,11 +69,11 @@ export function withIntegrationKey(name: string, handler: IntegrationHandler): I
 
 /**
  * มี x-api-key ของระบบนี้ที่ใช้ได้ไหม — สำหรับเส้นสาธารณะที่ระบบภายนอกใช้ร่วม (เช่น บอท LINE ส่งใบสมัคร · 4 ธ.ค. 2569)
- * ไม่ส่ง header = 'none' · ส่งแต่ไม่ถูก/ยังไม่ออก key = 'invalid' · ถูก = 'valid'
+ * ไม่ส่ง key = 'none' · ส่งแต่ไม่ถูก/ยังไม่ออก key = 'invalid' · ถูก = 'valid'
  */
 export async function integrationKeyStatus(req: ApiReq, name: string): Promise<'none' | 'invalid' | 'valid'> {
-  const raw = req.headers?.['x-api-key'];
-  const key = (Array.isArray(raw) ? raw[0] : raw)?.trim() ?? '';
+  // x-api-key หรือ Authorization: Bearer (ทีมบอท LINE ใช้ Bearer · 4 ธ.ค. 2569) — หน้าเว็บเราใช้คุกกี้ ไม่ส่ง Authorization
+  const key = integrationKeyOf(req);
   if (!key) return 'none';
   try {
     const hashes = await activeHashes(name);

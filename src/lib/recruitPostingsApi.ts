@@ -260,6 +260,8 @@ export type PublicPostingInfo = {
   boxQuestions?: import('./boxForm').BoxQuestion[];
   /** ใบงานรูปเดียวกับการ์ดหน้า /apply (6 ต.ค. 2569) · null = ใบไม่ผ่านด่าน/ไม่มีใบ ⇒ ใช้การ์ดประกาศ */
   job?: JobRequest | null;
+  /** BU ของประกาศเปิด "ลิงก์สมัครพาไปแชต LINE" (207 · 4 ธ.ค. 2569) ⇒ หน้าลิงก์เปิดแชต OA แทนฟอร์ม · null = ฟอร์มเดิม */
+  lineOaUrl?: string | null;
 };
 
 /** เปิดลิงก์สาธารณะ — ไม่ต้องล็อกอิน */

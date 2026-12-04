@@ -26,6 +26,8 @@ const PublicPostingApplyPage: React.FC = () => {
   const [failed, setFailed] = useState(false);
   const [rev, setRev] = useState(0);
   const [applyOpen, setApplyOpen] = useState(false);
+  /** ลิงก์ของ BU ที่เปิดให้ไปแชต LINE (4 ธ.ค. 2569 "แค่เปลี่ยนจากไปหน้ากรอก เป็นไปหน้า แอดไลน์") — นับคลิกแล้วที่ server */
+  const [lineUrl, setLineUrl] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -36,7 +38,10 @@ const PublicPostingApplyPage: React.FC = () => {
       .then((data) => {
         if (cancelled) return;
         if (!data) setNotFound(true);
-        else {
+        else if (data.lineOaUrl && data.status !== 'closed') {
+          setLineUrl(data.lineOaUrl);
+          window.location.replace(data.lineOaUrl);
+        } else {
           setInfo(data);
           /**
            * กดลิงก์ = ขึ้นฟอร์มทันที ข้ามหน้ารายละเอียด (เจ้าของ 16 พ.ย. 2569 — ลิงก์โพสต์คลิก 222 กรอก 0 ·
@@ -57,6 +62,17 @@ const PublicPostingApplyPage: React.FC = () => {
       cancelled = true;
     };
   }, [code, rev]);
+
+  if (lineUrl) {
+    return (
+      <div className="flex min-h-[60dvh] flex-col items-center justify-center gap-3 px-6 text-center" data-testid="apply-line-redirect">
+        <p className="text-base font-medium text-foreground">กำลังเปิด LINE…</p>
+        <Button asChild>
+          <a href={lineUrl}>เปิด LINE</a>
+        </Button>
+      </div>
+    );
+  }
 
   if (loading) {
     return (

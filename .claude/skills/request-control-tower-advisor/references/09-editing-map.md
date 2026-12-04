@@ -15052,3 +15052,16 @@ Choice: ข้อ 5 "เหลือแค่ที่ยังไม่จบ" 
 | `api/_lib/homeLumosSummarySql.ts` | `followSlips` — สายทีมส่งคนแทนรวมตามใบ iRecruit (`replaceSlipKey` จาก `source_ref`) · ผลของใบ = `followPersonBucket` (กติกาผลรายคน) |
 | `src/pages/HomeOverviewPage.tsx` | การ์ดบนสุด "ติดตามก่อนเริ่มงาน" เหลือทีมติดตาม · การ์ดใหม่ "ส่งคนแทน" (ใบ · คน · สาย · ไป N ใบ) กดไป `/follow?view=replace` · แผงข้างล่างยังรวมสองทีม |
 | `tests/api/homeReplaceSlips2569-12-07.test.ts` | เทสต์ |
+## 4 ธ.ค. 2569 — ลิงก์สมัครพาไปแชต LINE OA (migration 207 · ⏸ พักไว้ branch line-oa-apply-hold ห้าม push จนเจ้าของสั่ง)
+
+| ไฟล์ | ทำอะไร |
+|---|---|
+| `api/_lib/buLineIds.ts` · `api/_handlers/bu-line-ids.ts` | `apply_via_line` ต่อ BU · `getApplyLineTargets` · PUT `{ bu, applyViaLine }` (admin · ต้องมี ID LINE ก่อน) |
+| `src/lib/buLineIds.ts` | `lineApplyUrl` = `line.me/R/oaMessage/%40OA/?สมัครงาน #รหัส` (สเปกทีมบอท) |
+| `api/_handlers/public/apply-link.ts` | `lineOaUrl` เมื่อ BU เปิดสวิตช์ · `nohit=1` ไม่นับคลิก · key line-bot ได้ `channel/groupName/accountName/createdBy` |
+| `src/pages/public/PublicPostingApplyPage.tsx` · `src/pages/settings/LineIdsTab.tsx` | หน้าลิงก์เด้งไป LINE (ปุ่มเปิดเองสำรอง) · สวิตช์ "ลิงก์สมัครไป LINE" ต่อ BU |
+| `api/_lib/integrationKeyAuth.ts` | `integrationKeyStatus` รับ Bearer ด้วย (เดิมอ่านแค่ x-api-key) |
+
+กับดัก
+- ลิงก์เดิมที่โพสต์ไปแล้วเปลี่ยนตามสวิตช์ทันที (ไม่ต้อง Gen ใหม่) · ปิดสวิตช์ = กลับไปหน้ากรอก
+- ชื่อคนสร้างลิงก์ส่งเฉพาะคำขอที่มี key line-bot — หน้าสาธารณะห้ามเห็น

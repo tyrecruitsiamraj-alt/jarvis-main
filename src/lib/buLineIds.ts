@@ -21,3 +21,15 @@ export function normalizeLineId(raw: unknown): string | null | 'invalid' {
 export const isLineBu = (bu: string): boolean => (APP_DEPARTMENT_CODES as readonly string[]).includes(bu);
 
 export const lineIdCaptionLine = (id: string): string => `แอดไลน์ : ${id}`;
+
+/** ข้อความที่พิมพ์รอไว้ในแชต — บอทอ่าน `#รหัส` แล้วส่งรหัสกลับมากับใบสมัคร (สเปกที่ทีมบอทตกลง 4 ธ.ค. 2569) */
+export const lineApplyMessage = (code: string): string => `สมัครงาน #${code}`;
+
+/**
+ * ลิงก์เปิดแชต LINE OA พร้อมข้อความ "สมัครงาน #รหัส" (เจ้าของ 4 ธ.ค. 2569 "แค่เปลี่ยนจากไปหน้ากรอก เป็นไปหน้า แอดไลน์")
+ * `@` เขียนเป็น %40 · ข้อความเข้ารหัสทั้งก้อน
+ */
+export function lineApplyUrl(lineId: string, code: string): string {
+  const id = lineId.trim().startsWith('@') ? lineId.trim() : `@${lineId.trim()}`;
+  return `https://line.me/R/oaMessage/${encodeURIComponent(id)}/?${encodeURIComponent(lineApplyMessage(code))}`;
+}

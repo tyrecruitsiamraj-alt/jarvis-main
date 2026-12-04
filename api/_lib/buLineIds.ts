@@ -12,6 +12,25 @@ export async function getBuLineIds(): Promise<BuLineIds> {
   return Object.fromEntries(rows.map((r) => [r.bu, r.line_id]));
 }
 
+/**
+ * BU ที่เปิด "ลิงก์สมัครพาไปแชต LINE" (207 · เจ้าของ 4 ธ.ค. 2569) → ID LINE ของ BU นั้น
+ * ต้องมีทั้ง ID และสวิตช์เปิด · คอลัมน์ยังไม่มี (ยังไม่ migrate) = ไม่มี BU ไหนเปิด
+ */
+export async function getApplyLineTargets(): Promise<Record<string, string>> {
+  try {
+    const { rows } = await dbQuery<{ bu: string; line_id: string }>(`select bu, line_id from ${TABLE} where apply_via_line = true`);
+    return Object.fromEntries(rows.map((r) => [r.bu, r.line_id]));
+  } catch {
+    return {};
+  }
+}
+
+/** สวิตช์ของ BU เดียว — BU ที่ยังไม่มี ID LINE เปิดไม่ได้ (คืน false) */
+export async function setApplyViaLine(bu: string, on: boolean): Promise<boolean> {
+  const { rows } = await dbQuery<{ bu: string }>(`update ${TABLE} set apply_via_line = $2, updated_at = now() where bu = $1 returning bu`, [bu, on]);
+  return rows.length > 0;
+}
+
 /** ตั้ง/ลบของ BU เดียว — null = ลบ */
 export async function setBuLineId(bu: string, lineId: string | null, by: string | null): Promise<void> {
   if (lineId === null) {

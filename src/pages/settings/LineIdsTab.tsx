@@ -2,15 +2,17 @@
  * ═══ ตั้งค่า › แอดไลน์ประจำ BU (เจ้าของ 13 พ.ย. 2569 "ในแคปชั่นต้องใส่ id line ด้วย") ═══
  * Choice "ID LINE กลางของบริษัท แต่แยก Bu" · บรรทัดในข้อความประกาศ "แอดไลน์ : xxx" (Autopost + โพสต์เอง)
  * BU ละช่อง · ว่างแล้วบันทึก = ลบ (ใบของ BU นั้นไม่มีบรรทัดแอดไลน์) · ตัวกรองค่าอยู่ `src/lib/buLineIds.ts`
+ * สวิตช์ "ลิงก์สมัครไป LINE" (207 · เจ้าของ 4 ธ.ค. 2569) — เปิดแล้วลิงก์ Gen ของ BU นั้นเปิดแชต OA พร้อม "สมัครงาน #รหัส" แทนหน้ากรอก
  */
 import React, { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Switch } from '@/components/ui/switch';
 import { APP_DEPARTMENT_CODES } from '@/lib/departmentCodes';
 import { BU_LINE_ID_MAX, lineIdCaptionLine, type BuLineIds } from '@/lib/buLineIds';
-import { fetchBuLineIds, saveBuLineId } from '@/lib/buLineIdsApi';
+import { fetchApplyViaLine, fetchBuLineIds, saveApplyViaLine, saveBuLineId } from '@/lib/buLineIdsApi';
 import { TONE } from '@/lib/designTokens';
 import { cn } from '@/lib/utils';
 
@@ -20,6 +22,7 @@ const LineIdsTab: React.FC = () => {
   const [busy, setBusy] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ bu: string; ok: boolean; text: string } | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [viaLine, setViaLine] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
     fetchBuLineIds(true)
@@ -28,7 +31,23 @@ const LineIdsTab: React.FC = () => {
         setDraft(ids);
       })
       .catch((e: unknown) => setLoadError(e instanceof Error ? e.message : 'อ่านค่าไม่ได้'));
+    fetchApplyViaLine()
+      .then(setViaLine)
+      .catch(() => setViaLine({}));
   }, []);
+
+  const toggleViaLine = async (bu: string, on: boolean) => {
+    setBusy(bu);
+    setNotice(null);
+    try {
+      setViaLine(await saveApplyViaLine(bu, on));
+      setNotice({ bu, ok: true, text: on ? 'ลิงก์สมัครไป LINE แล้ว' : 'ลิงก์สมัครไปหน้ากรอกเหมือนเดิม' });
+    } catch (e) {
+      setNotice({ bu, ok: false, text: e instanceof Error ? e.message : 'บันทึกไม่ได้' });
+    } finally {
+      setBusy(null);
+    }
+  };
 
   const save = async (bu: string) => {
     setBusy(bu);
@@ -73,6 +92,16 @@ const LineIdsTab: React.FC = () => {
               <Button type="button" size="sm" disabled={!changed || busy !== null} onClick={() => void save(bu)}>
                 {busy === bu ? 'กำลังบันทึก…' : 'บันทึก'}
               </Button>
+              <label className="flex shrink-0 items-center gap-2 text-xs text-muted-foreground">
+                ลิงก์สมัครไป LINE
+                <Switch
+                  checked={Boolean(viaLine[bu])}
+                  disabled={!saved?.[bu] || busy !== null}
+                  onCheckedChange={(v) => void toggleViaLine(bu, v)}
+                  aria-label={`ลิงก์สมัครของ ${bu} ไป LINE`}
+                  data-testid={`line-apply-${bu}`}
+                />
+              </label>
               </div>
               <p className={cn('pl-14 text-xs', notice?.bu === bu ? (notice.ok ? TONE.success.value : TONE.danger.value) : 'text-muted-foreground')}>
                 {notice?.bu === bu ? notice.text : saved?.[bu] ? lineIdCaptionLine(saved[bu]) : 'ยังไม่ได้ตั้ง'}
