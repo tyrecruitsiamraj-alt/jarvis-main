@@ -67,6 +67,8 @@ export async function fetchSoPostGroups(q: SoPostGroupsQuery, fetchImpl: typeof 
  */
 const ALL_TTL_MS = 3 * 60_000;
 const SO_MAX_PAGE_SIZE = 200;
+/** ดึงพร้อมกันไม่เกินกี่หน้า — ฐานใช้ร่วมกับ So Scraping/ระบบอื่น */
+const SO_PAGE_PARALLEL = 2;
 const allCache = new Map<string, { at: number; p: Promise<{ statuses: SoPostGroupStatus[]; reasonGroups: SoPostGroupStatus[]; rows: SoPostGroupRow[] }> }>();
 
 export async function fetchAllSoPostGroupRows(
@@ -80,10 +82,19 @@ export async function fetchAllSoPostGroupRows(
     const k = await loadSoKey();
     if (!k) throw new SoPostGroupsError('ยังไม่ได้ใส่ key ของ So Scraping — ตั้งค่า › เชื่อมระบบภายนอก', 503);
     const first = await callSoPostGroups(k.baseUrl, k.key, { ...q, page: 1, pageSize: SO_MAX_PAGE_SIZE }, fetchImpl);
-    // หน้าที่เหลือดึงพร้อมกัน (ทีละหน้ารอ ~15 วิ ตอนตรวจ 12 พ.ย. 2569)
-    const rest = await Promise.all(
-      Array.from({ length: Math.min(first.pages, 50) - 1 }, (_, i) => callSoPostGroups(k.baseUrl, k.key, { ...q, page: i + 2, pageSize: SO_MAX_PAGE_SIZE }, fetchImpl)),
-    );
+    /**
+     * หน้าที่เหลือดึงทีละ 2 หน้า (4 ธ.ค. 2569) — เดิมยิงพร้อมกันทุกหน้า So Scraping คำนวณใหม่ทั้งช่วงทุกหน้า
+     * ⇒ วัดในฐานจริง: คำสั่งหนักชุดเดียวกัน 24 ตัวพร้อมกันเป็นระลอก ตัวละ 8–9 วิ หน้าผู้สมัคร/การติดต่อของ Jarvis
+     * (ฐานเดียวกัน) โหลดรายชื่อ 15 วิ · ฐานใช้ร่วมหลายระบบ ห้ามยิงพร้อมกันจนช่องต่อฐานเต็ม (24 พ.ย. 2569)
+     */
+    const pages = Array.from({ length: Math.min(first.pages, 50) - 1 }, (_, i) => i + 2);
+    const rest: Awaited<ReturnType<typeof callSoPostGroups>>[] = [];
+    for (let i = 0; i < pages.length; i += SO_PAGE_PARALLEL) {
+      const batch = await Promise.all(
+        pages.slice(i, i + SO_PAGE_PARALLEL).map((page) => callSoPostGroups(k.baseUrl, k.key, { ...q, page, pageSize: SO_MAX_PAGE_SIZE }, fetchImpl)),
+      );
+      rest.push(...batch);
+    }
     return { statuses: first.statuses, reasonGroups: first.reasonGroups, rows: [...first.rows, ...rest.flatMap((r) => r.rows)] };
   })();
   allCache.set(key, { at: Date.now(), p });
