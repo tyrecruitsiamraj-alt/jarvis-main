@@ -14,6 +14,7 @@ import { getSiamrajSqlServerConfig } from '../_lib/siamrajSqlServer.js';
 import { loadErpBoardDays, loadErpBoardMeta, loadErpBoardRawCard, loadErpBoardRawDetail, listErpBoardRawCards } from '../_lib/erpBoardSql.js';
 import { boardActorName, insertErpBoardEvents, listErpBoardEvents } from '../_lib/erpBoardEvents.js';
 import { checkErpBoardAction, mergeErpBoardCard, mergeErpBoardDetail, parseErpBoardAction } from '../_lib/erpBoardMerge.js';
+import { maskBoardCard, maskBoardDetail, maskBoardMeta, resolveStaffToken } from '../_lib/erpBoardStaffMask.js';
 
 function getQuery(req: AuthedReq, key: string): string {
   const v = req.query?.[key];
@@ -27,7 +28,8 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
 async function cardDetail(cardId: number, me: string | null) {
   const [found, meta, events] = await Promise.all([loadErpBoardRawDetail(cardId), loadErpBoardMeta(), listErpBoardEvents([cardId])]);
-  return found ? mergeErpBoardDetail(found.raw, found.detail, events, meta, me) : null;
+  // รหัสผู้ดูแล = เลขบัตร ERP ⇒ ออกหน้าเว็บเป็นรหัสแทนเท่านั้น (`erpBoardStaffMask.ts`)
+  return found ? maskBoardDetail(mergeErpBoardDetail(found.raw, found.detail, events, meta, me)) : null;
 }
 
 async function handler(req: AuthedReq, res: ApiRes) {
@@ -43,11 +45,18 @@ async function handler(req: AuthedReq, res: ApiRes) {
       if (typeof raw !== 'object' || raw === null) return sendError(res, 400, 'Bad request', 'Invalid JSON body');
       const body = raw as Record<string, unknown>;
       const cardId = typeof body.cardId === 'number' && Number.isInteger(body.cardId) && body.cardId > 0 ? body.cardId : null;
-      const action = parseErpBoardAction(body);
-      if (!cardId || !action) return sendError(res, 400, 'Bad request', 'ข้อมูลปุ่มไม่ครบ');
+      const parsed = parseErpBoardAction(body);
+      if (!cardId || !parsed) return sendError(res, 400, 'Bad request', 'ข้อมูลปุ่มไม่ครบ');
       const [rawCard, meta, events] = await Promise.all([loadErpBoardRawCard(cardId), loadErpBoardMeta(), listErpBoardEvents([cardId])]);
       if (!rawCard) return sendError(res, 404, 'Not found', 'ไม่พบการ์ดนี้บนบอร์ด');
       const card = mergeErpBoardCard(rawCard, events, meta);
+      // หน้าเว็บส่งรหัสแทนของผู้ดูแลมา → แปลงกลับจากรายชื่อที่ server รู้จัก (ไม่รู้จัก = ไม่ทำ)
+      let action = parsed;
+      if (parsed.action === 'assign' || parsed.action === 'unassign') {
+        const staffId = resolveStaffToken(parsed.staffId, [...meta.staff.map((x) => x.id), ...card.assigneeIds]);
+        if (!staffId) return sendError(res, 400, 'Bad request', 'ไม่พบผู้ดูแลคนนี้');
+        action = { ...parsed, staffId };
+      }
       const deleted = new Set(events.filter((e) => e.kind === 'comment_delete').map((e) => e.refEventId));
       const own = new Set(events.filter((e) => e.kind === 'comment' && me != null && e.actorUserId === me && !deleted.has(e.id)).map((e) => e.id));
       const check = checkErpBoardAction(action, card, meta, own);
@@ -74,12 +83,12 @@ async function handler(req: AuthedReq, res: ApiRes) {
     }
     if (getQuery(req, 'overview') === '1') {
       const [meta, days] = await Promise.all([loadErpBoardMeta(), loadErpBoardDays()]);
-      return res.status(200).json({ ...meta, days, total: days.reduce((n, d) => n + d.cards, 0) });
+      return res.status(200).json({ ...maskBoardMeta(meta), days, total: days.reduce((n, d) => n + d.cards, 0) });
     }
 
     const rawCards = await listErpBoardRawCards({ itemId: intOf(getQuery(req, 'item')), from: ymdOf(getQuery(req, 'from')), to: ymdOf(getQuery(req, 'to')) });
     const [meta, events] = await Promise.all([loadErpBoardMeta(), listErpBoardEvents(rawCards.map((c) => c.cardId))]);
-    return res.status(200).json({ cards: rawCards.map((c) => mergeErpBoardCard(c, events, meta)) });
+    return res.status(200).json({ cards: rawCards.map((c) => maskBoardCard(mergeErpBoardCard(c, events, meta))) });
   } catch (e) {
     return handleApiError(res, e, 'matching-board');
   }

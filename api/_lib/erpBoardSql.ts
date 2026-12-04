@@ -118,7 +118,8 @@ export function staffOptions(
 ): { id: string; name: string }[] {
   const byPerson = new Map<string, { id: string; nick: string; full: string | null; at: number }>();
   for (const r of rows) {
-    const nick = clean(r.name) ?? r.staff_id;
+    // ชื่อว่างห้ามใช้รหัสแทน (รหัส = เลขบัตร · 4 ธ.ค. 2569)
+    const nick = clean(r.name) ?? 'ไม่ระบุชื่อ';
     const fname = clean(r.fname);
     const full = [fname, clean(r.lname ?? null)].filter(Boolean).join(' ') || null;
     const key = [nick, full].join('|');
@@ -194,7 +195,7 @@ const cardSql = (where: string, top = '') => `
     ev.step_id, ev.step_outcome_id AS outcome_id, ev.recorded_at AS step_at, RTRIM(ev.request_no) AS step_req,
     sc.step_scheduled_at AS sched, sc.recorded_at AS sched_at,
     ${agg(`SELECT '^' + RTRIM(r.request_no) + '|' + ISNULL(${iso126('r.linked_at')}, '') FROM dbo.ir_board_card_request_link r WHERE r.card_id = k.card_id`)} AS links,
-    ${agg(`SELECT '^' + RTRIM(a.staff_id) + '|' + ISNULL(${staffName('hs')}, RTRIM(a.staff_id)) + '|' + ISNULL(${iso126('a.assigned_at')}, '')
+    ${agg(`SELECT '^' + RTRIM(a.staff_id) + '|' + ISNULL(${staffName('hs')}, '') + '|' + ISNULL(${iso126('a.assigned_at')}, '')
              FROM dbo.ir_board_card_assign a LEFT JOIN dbo.hr_staff hs ON hs.staff_id = a.staff_id WHERE a.card_id = k.card_id ORDER BY a.is_primary DESC`)} AS assignees,
     ${agg(`SELECT '^' + CAST(p.item_id AS varchar(12)) + '|' + ISNULL(${iso126('p.checked_at')}, '') FROM dbo.ir_board_checklist_progress p WHERE p.card_id = k.card_id AND p.is_checked = 'Y'`)} AS checks,
     (SELECT COUNT(*) FROM dbo.ir_board_card_comment m WHERE m.card_id = k.card_id AND m.deleted_at IS NULL) AS comments,
@@ -225,7 +226,7 @@ function mapRawCard(r: CardRow): ErpRawCard {
     lastStep: r.step_id ? { stepId: r.step_id, outcomeId: r.outcome_id ?? null, at: erpTime(r.step_at), requestNo: clean(r.step_req) } : null,
     lastSchedule: r.sched ? { scheduledAt: erpTime(r.sched) as string, at: erpTime(r.sched_at) } : null,
     links: rows(r.links).map(([no, at]) => ({ requestNo: no.trim(), at: erpTime(at) })).filter((l) => l.requestNo),
-    assignees: rows(r.assignees).map(([id, name, at]) => ({ staffId: id.trim(), name: (name ?? id).trim(), at: erpTime(at) })).filter((a) => a.staffId),
+    assignees: rows(r.assignees).map(([id, name, at]) => ({ staffId: id.trim(), name: (name ?? '').trim(), at: erpTime(at) })).filter((a) => a.staffId),
     checks: rows(r.checks).map(([id, at]) => ({ itemId: Number(id), at: erpTime(at) })).filter((c) => Number.isInteger(c.itemId)),
     comments: Number(r.comments) || 0,
     lastComment: r.last_comment ? { text: String(r.last_comment).trim(), at: erpTime(r.last_comment_at) } : null,

@@ -192,7 +192,7 @@ export function mergeErpBoardCard(raw: ErpRawCard, events: readonly JarvisBoardE
     comments: raw.comments + myComments.length,
     lastComment,
     calls: raw.calls + ev.filter((e) => e.kind === 'call').length,
-    assignees: assigneeIds.map((id) => names.get(id) ?? id),
+    assignees: assigneeIds.map((id) => names.get(id) || 'ไม่ระบุชื่อ'),
     assigneeIds,
     createdAt: raw.createdAt,
     lastActivityAt: lastEv && ms(lastEv.createdAt) > ms(raw.lastActivityAt) ? lastEv.createdAt : raw.lastActivityAt,
@@ -239,9 +239,9 @@ export function jarvisActivityMessage(e: JarvisBoardEvent, meta: ErpBoardMeta): 
     case 'uncheck':
       return { type: 'card_unchecked', message: item ?? null };
     case 'assign':
-      return { type: 'card_assigned', message: `มอบหมายให้ ${e.staffName ?? e.staffId}` };
+      return { type: 'card_assigned', message: `มอบหมายให้ ${e.staffName || 'ไม่ระบุชื่อ'}` };
     case 'unassign':
-      return { type: 'card_unassigned', message: `เอา ${e.staffName ?? e.staffId} ออกจากผู้ดูแล` };
+      return { type: 'card_unassigned', message: `เอา ${e.staffName || 'ไม่ระบุชื่อ'} ออกจากผู้ดูแล` };
     case 'tag':
       return { type: 'card_tagged', message: tag ?? null };
     case 'untag':
