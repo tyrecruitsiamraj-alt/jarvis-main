@@ -335,23 +335,20 @@ const PublicApplyDialog: React.FC<PublicApplyDialogProps> = ({ open, job, onClos
 
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="flex max-h-[92dvh] w-[calc(100%-1.5rem)] max-w-[34rem] flex-col gap-0 overflow-hidden rounded-3xl border-border/70 p-0">
-        {/* Header */}
-        <DialogHeader className="shrink-0 space-y-0 border-b border-border/50 bg-gradient-to-b from-primary/[0.07] to-transparent px-5 py-4 text-left sm:px-6">
-          {/* โลโก้บริษัท + "ฟอร์มสมัครงาน" (เจ้าของ 4 ธ.ค. 2569 "ทำให้น่าเชื่อถือกว่านี้ได้ไหม เพิ่มโลโก้ แล้วก็บอกว่า ฟอร์มสมัครงาน") */}
-          <div className="flex items-center gap-3">
-            <BrandMark size="md" className="h-12 w-12 shrink-0 rounded-xl" />
+      {/*
+        โครงตามไฟล์ตัวอย่างของเจ้าของ (so-apply-redesign.html · 4 ธ.ค. 2569 "ฉันไม่เห็นว่ามันจะเหมือนหน้า Html เลยนะ")
+        หัวบริษัท → การ์ดตำแหน่งงาน → ฟอร์มในการ์ด → ป้ายความมั่นใจ → คำเตือนไม่เก็บเงิน → ชื่อบริษัท+เว็บ
+        Choice: ช่องครบเท่าเดิม · ฟอนต์ Kanit + สีของระบบ (ไม่ใช้ฟอนต์/สีของไฟล์ตัวอย่าง)
+      */}
+      <DialogContent className="flex max-h-[96dvh] w-[calc(100%-1rem)] max-w-[40rem] flex-col gap-0 overflow-hidden rounded-3xl border-border/70 bg-muted p-0">
+        <DialogHeader className="shrink-0 space-y-0 border-b border-border bg-background px-5 py-3 text-left">
+          <div className="flex items-center gap-3 pr-8">
+            <BrandMark size="md" className="h-11 w-11 shrink-0 rounded-xl" />
             <div className="min-w-0 flex-1">
-              <p className="text-xs font-medium text-muted-foreground">{COMPANY_NAME_TH}</p>
-              <DialogTitle className="text-base font-medium leading-tight sm:text-lg">
-                {submitted ? 'ส่งใบสมัครแล้ว' : 'ฟอร์มสมัครงาน'}
-              </DialogTitle>
-              <DialogDescription className="mt-0.5 line-clamp-2 text-xs leading-snug sm:text-[13px]">
-                {submitted
-                  ? 'ทีมสรรหาจะติดต่อกลับตามเบอร์ที่ให้ไว้'
-                  : job
-                    ? `สมัคร: ${jobBoardCardTitle(job)}`
-                    : 'กรอกข้อมูลติดต่อ แล้วทีมสรรหาจะติดต่อกลับ'}
+              <p className="text-base font-medium leading-tight text-foreground">{COMPANY_NAME_TH}</p>
+              <DialogTitle className="text-xs font-normal text-muted-foreground">{submitted ? 'ส่งใบสมัครแล้ว' : 'ฟอร์มสมัครงาน'}</DialogTitle>
+              <DialogDescription className="sr-only">
+                {submitted ? 'ทีมสรรหาจะติดต่อกลับตามเบอร์ที่ให้ไว้' : 'กรอกข้อมูลติดต่อ แล้วทีมสรรหาจะติดต่อกลับ'}
               </DialogDescription>
             </div>
           </div>
@@ -390,7 +387,21 @@ const PublicApplyDialog: React.FC<PublicApplyDialogProps> = ({ open, job, onClos
           </div>
         ) : (
           <form onSubmit={handleSubmit} className="flex min-h-0 flex-col">
-            <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-5 py-4 sm:px-6 sm:py-5">
+            <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-3 py-3 sm:px-4 sm:py-4">
+              {/* การ์ดตำแหน่งงาน — ชื่อตำแหน่งเด่นสุด + หน่วยงาน (แบบหัวการ์ดของไฟล์ตัวอย่าง) */}
+              {job ? (
+                <div className="rounded-2xl bg-primary px-5 py-4 text-primary-foreground">
+                  <p className="text-xl font-medium leading-tight sm:text-2xl">{jobBoardCardTitle(job)}</p>
+                  {job.unit_name ? <p className="mt-1 text-sm opacity-90">{job.unit_name}</p> : null}
+                </div>
+              ) : null}
+              <div className="flex flex-col gap-5 rounded-2xl border border-border bg-background px-4 py-4 sm:px-5 sm:py-5">
+              <div>
+                <p className="text-lg font-medium text-foreground">ฟอร์มสมัครงาน</p>
+                <p className="text-xs text-muted-foreground">
+                  ช่องที่มี <span className={TONE.danger.value}>*</span> ต้องกรอก ใช้เวลาประมาณ 1 นาที
+                </p>
+              </div>
               {/* ── ข้อมูลผู้สมัคร ── */}
               <section className="space-y-3">
                 <SectionLabel icon={<UserRound className="h-3.5 w-3.5" />}>ข้อมูลผู้สมัคร</SectionLabel>
@@ -595,18 +606,12 @@ const PublicApplyDialog: React.FC<PublicApplyDialogProps> = ({ open, job, onClos
                   </Field>
                 </div>
 
+                {/* มาจากลิงก์ (รู้ช่องทางแล้ว) = ไม่ถาม · เข้าหน้าตรง = ถามและบังคับ (เจ้าของ 4 ธ.ค. 2569 Choice) — ค่าที่ส่งยังเป็นช่องทางของลิงก์เหมือนเดิม */}
+                {lockedChannel ? (
+                  <input type="hidden" value={lockedChannel} data-testid="apply-channel-locked" readOnly />
+                ) : (
                 <Field label="เห็นประกาศจากช่องทางไหน" required={channelRequired}>
-                  {lockedChannel ? (
-                    // ลิงก์ที่ Gen มีช่องทางอยู่แล้ว — ล็อก เลือกเองไม่ได้ (ช่องทางเต็มของลิงก์ ไม่ใช่แค่ตัวเลือก 5 ค่า)
-                    <p
-                      className="jarvis-soft-field flex items-center gap-2 text-muted-foreground"
-                      aria-label={`ช่องทาง ${lockedChannel}`}
-                      data-testid="apply-channel-locked"
-                    >
-                      <Lock className="h-4 w-4 shrink-0" aria-hidden />
-                      <span className="min-w-0 truncate text-foreground">{lockedChannel}</span>
-                    </p>
-                  ) : (
+                  {(
                     <select
                       value={referralSource}
                       onChange={(e) => setReferralSource(e.target.value)}
@@ -626,6 +631,7 @@ const PublicApplyDialog: React.FC<PublicApplyDialogProps> = ({ open, job, onClos
                     </select>
                   )}
                 </Field>
+                )}
 
                 {/* ช่องเสริมของฟอร์ม (27 พ.ย. 2569 · ตั้งค่า › แบบฟอร์มใบสมัคร) — ไม่บังคับกรอก · ลิงก์ฟอร์มมาตรฐานไม่มีส่วนนี้ */}
                 {APPLY_FORM_FIELDS.filter((f) => extraFields.has(f.key) && isTextApplyField(f.key)).map((f) =>
@@ -793,24 +799,44 @@ const PublicApplyDialog: React.FC<PublicApplyDialogProps> = ({ open, job, onClos
                   {error}
                 </p>
               ) : null}
-            </div>
+              </div>
 
-            {/* Footer */}
-            <div className="shrink-0 border-t border-border/50 bg-background/80 px-5 py-3 sm:px-6 sm:py-4">
-              <Button size="sm"
-                type="submit"
-                disabled={submitting}
-                className="w-full py-3 text-sm font-medium"
-              >
-                {submitting ? <Loader2 className="animate-spin" /> : <Send aria-hidden />}
-                ส่งใบสมัคร
-              </Button>
-              <p className="mt-2 text-center text-xs text-muted-foreground">
-                {COMPANY_NAME_TH} ·{' '}
+              {/* ป้ายความมั่นใจ (แบบไฟล์ตัวอย่าง) — พูดเท่าที่ระบบทำจริง */}
+              <div className="grid grid-cols-3 gap-2">
+                {[
+                  { icon: <CheckCircle2 className={cn('h-5 w-5', TONE.success.value)} aria-hidden />, title: 'สมัครฟรี', sub: 'ไม่มีค่าใช้จ่าย' },
+                  { icon: <PhoneCall className={cn('h-5 w-5', TONE.success.value)} aria-hidden />, title: 'โทรกลับ', sub: 'ตามช่วงที่สะดวก' },
+                  { icon: <Lock className={cn('h-5 w-5', TONE.success.value)} aria-hidden />, title: 'ข้อมูลปลอดภัย', sub: 'คุ้มครองตาม PDPA' },
+                ].map((b) => (
+                  <div key={b.title} className="flex flex-col items-center gap-1 rounded-2xl border border-border bg-background px-2 py-3 text-center">
+                    {b.icon}
+                    <p className="text-sm font-medium text-foreground">{b.title}</p>
+                    <p className="text-xs text-muted-foreground">{b.sub}</p>
+                  </div>
+                ))}
+              </div>
+              <p className="rounded-xl border border-dashed border-border bg-background px-3 py-2 text-center text-xs text-muted-foreground">
+                สยามราชธานี<span className="font-medium text-foreground">ไม่เรียกเก็บเงิน</span>จากผู้สมัครทุกกรณี
+              </p>
+              <p className="pb-1 text-center text-xs text-muted-foreground">
+                <span className="font-medium text-foreground">{COMPANY_NAME_TH}</span>
+                <br />
                 <a href={COMPANY_WEBSITE_URL} target="_blank" rel="noopener noreferrer" className="text-primary underline-offset-2 hover:underline">
                   {COMPANY_WEBSITE_LABEL}
                 </a>
               </p>
+            </div>
+
+            {/* Footer */}
+            <div className="shrink-0 border-t border-border bg-background px-4 py-3 sm:px-5">
+              <Button
+                type="submit"
+                disabled={submitting}
+                className="h-12 w-full text-base font-medium"
+              >
+                {submitting ? <Loader2 className="animate-spin" /> : <Send aria-hidden />}
+                ส่งใบสมัคร
+              </Button>
             </div>
           </form>
         )}
