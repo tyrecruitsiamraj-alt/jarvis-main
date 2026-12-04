@@ -504,7 +504,21 @@ async function followSync(req: AuthedReq, res: ApiRes) {
     params.push(dates);
     inner += ` and ((f.scheduled_at is not null and to_char(f.scheduled_at at time zone 'Asia/Bangkok', 'YYYY-MM-DD') = any($2::text[]))${days.includes('none') ? ' or f.scheduled_at is null' : ''})`;
   }
-  const { rows } = await dbQuery<FollowRow>(followSelectSql(inner), params);
+  /**
+   * ดึงทีละ 2,000 แถวตามลำดับเดิม (ตัดก่อน join) — วัดบนเว็บจริง 4 ธ.ค. 2569: คิวรีเดียวทั้ง 26,000 แถว ฐานเลือกวิธี join ทั้งตารางคิว
+   * ใช้ 9–23 วิ · ทีละหน้าใช้หน้าละ ~0.15 วิ (ตัวเดียวกับรายการปกติ)
+   */
+  const rows: FollowRow[] = [];
+  const PAGE = 2000;
+  for (let offset = 0; ; offset += PAGE) {
+    const n = params.length;
+    const { rows: page } = await dbQuery<FollowRow>(
+      followSelectSql(`${inner} order by f.created_at desc, f.id desc limit $${n + 1} offset $${n + 2}`),
+      [...params, PAGE, offset],
+    );
+    rows.push(...page);
+    if (page.length < PAGE || offset > 200_000) break;
+  }
   st.mark('rows');
   const items = await withEmergencyNames(rows.map(toResponse));
   st.mark('names');
