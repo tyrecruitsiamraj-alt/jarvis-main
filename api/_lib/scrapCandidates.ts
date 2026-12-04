@@ -9,6 +9,7 @@ import type { QueryResultRow } from 'pg';
 import { dbQuery, dbTransaction } from './postgres.js';
 import { tableInAppSchema } from './schema.js';
 import { lockAndFindRepeat } from './applicationRepeatGuard.js';
+import { repeatWindowSql } from '../../src/lib/applicationRepeat.js';
 import { parseStaffApplication, STAFF_INSERT_COLUMNS, STAFF_INSERT_VALUES, staffInsertParams } from '../../src/lib/staffApplicationInput.js';
 import { SO_SCRAPING_CREATED_BY } from '../../src/lib/soScrapingLeads.js';
 import { CALLED_SQL } from './applicantOverviewSql.js';
@@ -114,6 +115,24 @@ async function inJarvisByPhone(jobIds: string[], phones: string[]): Promise<Map<
   return out;
 }
 
+/**
+ * เบอร์ที่มีใบภายใน 14 วัน (กติกาเดียวกับ `lockAndFindRepeat` · `repeatWindowSql`) → ใบล่าสุด
+ * ใช้บอกล่วงหน้าว่าคนจาก Scrap คนไหนกดส่งแล้วจะโดนข้าม "สมัครงานอื่นมาแล้วภายใน 14 วัน" (เจ้าของ 4 ธ.ค. 2569)
+ */
+async function recentAppByPhone(phones: string[]): Promise<Map<string, { job_id: string | null; title: string | null; at: string }>> {
+  const out = new Map<string, { job_id: string | null; title: string | null; at: string }>();
+  if (phones.length === 0) return out;
+  const { rows } = await dbQuery<{ phone_e164: string; job_id: string | null; job_title: string | null; created_at: Date | string }>(
+    `select distinct on (phone_e164) phone_e164, job_id, job_title, created_at
+       from ${APPS}
+      where phone_e164 = any($1::text[]) and ${repeatWindowSql('created_at')}
+      order by phone_e164, created_at desc`,
+    [phones.map((p) => `+66${p.slice(1)}`)],
+  );
+  for (const r of rows) out.set(r.phone_e164, { job_id: r.job_id, title: r.job_title?.trim() || null, at: new Date(r.created_at).toISOString() });
+  return out;
+}
+
 /** ใบขอจริงใน ERP — รายชื่อ Scrap ผูกด้วยเลขใบขอ ⇒ job id ฝั่งใบสมัครคือ `siamraj-sql:<เลข>` */
 export const scrapJobIdOf = (requestNo: string) => `siamraj-sql:${requestNo.toUpperCase()}`;
 
@@ -152,10 +171,18 @@ export async function listScrapCandidates(
   const phones = [...new Set(raw.map((r) => scrapPhone10(r.phone)).filter((p): p is string => Boolean(p)))];
   const jobIds = [...new Set(raw.map((r) => scrapJobIdOf(r.request_no)))];
   const reqs = [...new Set(raw.map((r) => r.request_no))];
-  const [inJarvis, ordersByReq, staffName] = await Promise.all([inJarvisByPhone(jobIds, phones), loadScrapOrdersMap(reqs), loadStaffDisplay()]);
+  const [inJarvis, ordersByReq, staffName, recent] = await Promise.all([
+    inJarvisByPhone(jobIds, phones),
+    loadScrapOrdersMap(reqs),
+    loadStaffDisplay(),
+    recentAppByPhone(phones),
+  ]);
   const nameOf = (who: string | null) => (who ? (staffName(who.trim().toLowerCase()) ?? who.trim()) : null);
   const rows = raw.map((r) => {
     const row = toRow(r, inJarvis);
+    // ไม่มีใบในใบขอนี้ แต่สมัครงานอื่นใน 14 วัน = กดแล้วโดนข้าม ⇒ บอกไว้ให้หน้าเว็บแยกกล่อง
+    const hit = row.phone && !row.in_jarvis ? recent.get(`+66${row.phone.slice(1)}`) : undefined;
+    row.other_job = hit && hit.job_id !== scrapJobIdOf(r.request_no) ? { title: hit.title, at: hit.at } : null;
     // คนนำเข้า = คนสั่ง Scrap (เจ้าของ 26 พ.ย. 2569) — ตัวเลือกเดียวกับตอนสร้างใบ (`scrapBringerOf`)
     row.ordered_by = nameOf(scrapBringerOf(ordersByReq.get(r.request_no) ?? [], row.found_at));
     return row;

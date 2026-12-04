@@ -177,6 +177,11 @@ export type ScrapCandidateRow = {
   in_jarvis: ScrapInJarvis;
   /** คนสั่ง Scrap ที่พาคนนี้เข้ามา (ชื่อเล่น · `scrapBringerOf` · 26 พ.ย. 2569) = "คนนำเข้า" · ไม่มีคำสั่ง = null */
   ordered_by?: string | null;
+  /**
+   * เบอร์นี้สมัครงานอื่นมาแล้วภายใน 14 วัน (ไม่มีใบในใบขอนี้) — กดส่ง AI/เก็บไปโทรแล้วระบบข้ามทุกครั้ง (`lockAndFindRepeat`)
+   * ⇒ อยู่กล่อง "สมัครงานอื่นใน 14 วัน" ไม่ใช่กล่องพร้อมส่ง (เจ้าของ 4 ธ.ค. 2569) · null = ไม่มี
+   */
+  other_job?: { title: string | null; at: string } | null;
 };
 
 /** คำสั่ง Scrap หนึ่งครั้งของใบขอ — ป๊อปรายละเอียดคนจาก Scrap (ใคร · เมื่อไหร่ · ผล) */

@@ -69,6 +69,7 @@ export const SCRAP_LIST_VIEWS = [
   'employed',
   'declined',
   'scrap_applicant',
+  'scrap_other_job',
   'scrap_no_phone',
 ] as const;
 export type ScrapListView = (typeof SCRAP_LIST_VIEWS)[number];
@@ -90,7 +91,20 @@ export const SCRAP_LIST_VIEW_LABEL: Record<ScrapListView, string> = {
   scrap_contact: 'อยู่ในการติดต่อ',
   // เบอร์นี้สมัครใบขอเดียวกันมาเองแล้ว — นับอยู่แท็บผู้สมัคร
   scrap_applicant: 'อยู่ในผู้สมัคร',
+  // สมัครงานอื่นมาแล้วภายใน 14 วัน — ส่ง AI/เก็บไปโทรจาก Scrap ไม่ได้ (เจ้าของ 4 ธ.ค. 2569 "กล่องที่ส่ง Ai ได้ต้องพร้อมส่งทั้งหมด")
+  scrap_other_job: 'สมัครงานอื่นใน 14 วัน',
   scrap_no_phone: 'ไม่มีเบอร์',
+};
+
+/**
+ * กล่องของ Scrap ที่กดส่ง AI ไม่ได้ + เหตุ (ปุ่มรวมขึ้นเหตุ · ติ๊กมาแล้วข้ามก่อนส่ง) — กล่องพร้อมส่งต้องส่งได้ทุกคน
+ * ใบจริงในกล่องอื่นใช้กติกาแท็บผู้สมัครเดิม (`aiSendBlockedReasonOf`)
+ */
+export const SCRAP_AI_SEND_BLOCKED: Partial<Record<ScrapListView, string>> = {
+  scrap_other_job: 'สมัครงานอื่นมาแล้วภายใน 14 วัน — ดูที่แท็บผู้สมัคร',
+  scrap_applicant: 'สมัครใบขอนี้มาเองแล้ว — ดูที่แท็บผู้สมัคร',
+  scrap_contact: 'อยู่ในการติดต่อแล้ว',
+  scrap_no_phone: 'ไม่มีเบอร์โทร',
 };
 
 export function isScrapListView(v: string | null | undefined): v is ScrapListView {
@@ -177,9 +191,11 @@ export function buildScrapWorkRows(
         ? inj.is_lead || inj.claimed
           ? 'scrap_contact'
           : 'scrap_applicant'
-        : isOverAge(s.age) // แถว Scrap ไม่รู้ BU = ค่ากลาง (ตั้งค่า › อายุที่ AI ไม่โทร) · ห้ามเดา BU จากเลขใบ
-          ? 'over_age'
-          : 'ready';
+        : s.other_job
+          ? 'scrap_other_job'
+          : isOverAge(s.age) // แถว Scrap ไม่รู้ BU = ค่ากลาง (ตั้งค่า › อายุที่ AI ไม่โทร) · ห้ามเดา BU จากเลขใบ
+            ? 'over_age'
+            : 'ready';
     out.push({ app: scrapRowAsApplication(s, jobOf(scrapRequestJobId(s.request_no))), scrap: s, view, virtual: true });
   }
   for (const a of apps) {
@@ -202,6 +218,10 @@ export function scrapVirtualStatus(w: Pick<ScrapWorkRow, 'view' | 'scrap'>): {
     return { title: SCRAP_LIST_VIEW_LABEL.scrap_contact, detail: inj?.lead_by_name ? `ของ ${inj.lead_by_name}` : null, tone: 'info' };
   if (w.view === 'over_age') return { title: SCRAP_LIST_VIEW_LABEL.over_age, detail: overAgeReason(), tone: 'warn' };
   if (w.view === 'scrap_applicant') return { title: SCRAP_LIST_VIEW_LABEL.scrap_applicant, detail: 'สมัครใบขอนี้มาเองแล้ว', tone: 'info' };
+  if (w.view === 'scrap_other_job') {
+    const o = w.scrap?.other_job;
+    return { title: SCRAP_LIST_VIEW_LABEL.scrap_other_job, detail: o?.title ? `สมัคร ${o.title}` : null, tone: 'info' };
+  }
   return { title: SCRAP_LIST_VIEW_LABEL.ready, detail: SCRAP_NOT_SENT_REASON, tone: 'neutral' };
 }
 

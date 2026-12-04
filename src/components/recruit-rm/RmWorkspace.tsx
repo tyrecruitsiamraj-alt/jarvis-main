@@ -6,7 +6,7 @@ import { createPortal } from 'react-dom';
 import { Button } from '@/components/ui/button';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { useSearchParams } from 'react-router-dom';
-import { CalendarDays, ChevronDown, ChevronRight, Download, FileSpreadsheet, RotateCcw, X } from 'lucide-react';
+import { CalendarDays, ChevronDown, ChevronRight, Download, FileSpreadsheet, RotateCcw, Settings2, X } from 'lucide-react';
 import FilterChips from '@/components/shared/FilterChips';
 import RmKpiStrip from '@/components/recruit-rm/RmKpiStrip';
 import FilterChipsDropdown from '@/components/shared/FilterChipsDropdown';
@@ -22,6 +22,7 @@ import { MyCallsSection } from '@/pages/matching/MyCallsPage';
 import AddApplicantDialog from '@/components/recruit-rm/AddApplicantDialog';
 import ImportApplicantsDialog from '@/components/recruit-rm/ImportApplicantsDialog';
 import ApplicantContactDialog from '@/components/recruit-rm/ApplicantContactDialog';
+import NoCallBoxManagerDialog from '@/components/recruit-rm/NoCallBoxManagerDialog';
 import ScrapCandidateDialog from '@/components/recruit-rm/ScrapCandidateDialog';
 import SendDocumentsSection from '@/components/documents/SendDocumentsSection';
 import { fetchDocumentSettingsBrief } from '@/lib/documents/documentsStaffApi';
@@ -121,6 +122,7 @@ import {
 import {
   SCRAP_LIST_VIEWS,
   SCRAP_LIST_VIEW_LABEL,
+  SCRAP_AI_SEND_BLOCKED,
   buildScrapWorkRows,
   countScrapViews,
   isScrapListView,
@@ -972,6 +974,8 @@ const RmWorkspace: React.FC<{
    * กล่องของเหตุผลที่ "ไปกล่องตัวเอง" ต่อท้ายกลุ่มติดเรื่อง (ก่อนไม่สนใจ) · เลิกใช้แล้วยังขึ้นถ้ายังมีคนในกล่อง
    */
   const [noCallReasons, setNoCallReasons] = useState<NoCallReason[]>([]);
+  /** ป๊อปจัดการกล่องไม่โทร — Admin เท่านั้น (4 ธ.ค. 2569) */
+  const [boxManagerOpen, setBoxManagerOpen] = useState(false);
   const loadNoCallReasons = useCallback(() => {
     void fetchNoCallReasons()
       .then(setNoCallReasons)
@@ -1191,7 +1195,10 @@ const RmWorkspace: React.FC<{
     const ok: string[] = [];
     for (const id of ids) {
       const row = rowOf(id);
-      const why = row ? aiSendBlockedReasonOf(row) : null;
+      // แท็บ Scrap: คนที่ยังไม่มีใบในกล่องที่ส่งไม่ได้ (สมัครงานอื่นใน 14 วัน ฯลฯ) ข้ามก่อนส่ง — ไม่ไปให้ server ข้ามทีหลัง
+      const scrapView = scrapMode ? scrapById.get(id)?.view : undefined;
+      const scrapWhy = scrapView && isScrapListView(scrapView) ? (SCRAP_AI_SEND_BLOCKED[scrapView] ?? null) : null;
+      const why = scrapWhy ?? (row ? aiSendBlockedReasonOf(row) : null);
       if (row && why) pre.push({ name: row.full_name, reason: why });
       else ok.push(id);
     }
@@ -1461,6 +1468,15 @@ const RmWorkspace: React.FC<{
         : [...new Set([...prev, ...pageRows.map((r) => r.id)])],
     );
 
+  /** ปุ่ม "จัดการกล่อง" ข้างตัวเลือกกล่อง — Admin เท่านั้น (เจ้าของ 4 ธ.ค. 2569 "เพิ่มผ่าน Ui นะแต่คนที่เพิ่มได้มีแค่ Admin") */
+  const boxManagerButton =
+    user?.role === 'admin' ? (
+      <Button type="button" variant="outline" size="xs" onClick={() => setBoxManagerOpen(true)} data-testid="nocall-box-manage">
+        <Settings2 aria-hidden />
+        จัดการกล่อง
+      </Button>
+    ) : null;
+
   return (
     <div>
       {/* แถบแท็บย่อย — โผล่เฉพาะโหมดไม่ถูกคุมจากข้างนอก (ตอนนี้บอร์ดคุมด้วย ?view= แล้ว
@@ -1503,6 +1519,7 @@ const RmWorkspace: React.FC<{
       {/* ตัวเลขรายวัน พับได้ (เจ้าของสั่ง 15 ต.ค. 2569 · Choice "พับได้บนแท็บผู้สมัคร") — เหนือแถวชิปมุมมอง */}
       {scrapMode ? (
         <div className="mt-4 flex flex-wrap items-center gap-2" data-testid="scrap-chips">
+          {boxManagerButton}
           <FilterChipsDropdown
             ariaLabel="มุมมอง Scrap"
             value={scrapView}
@@ -1528,7 +1545,8 @@ const RmWorkspace: React.FC<{
           />
         </div>
       ) : !bucket && tab === 'candidates' ? (
-        <div className="mt-4">
+        <div className="mt-4 flex flex-wrap items-center gap-2">
+          {boxManagerButton}
           {/* 19 ต.ค. 2569 เจ้าของ "ทำเป็น Dropdown" — 11 ชิปล้น 2 แถว ⇒ ปุ่มเดียวกางดูครบพร้อมเลข */}
           <FilterChipsDropdown
             ariaLabel="มุมมองผู้สมัคร"
@@ -1757,6 +1775,8 @@ const RmWorkspace: React.FC<{
                   ? null
                   : isNoCallView(scrapMode ? scrapView : listView)
                   ? 'กดไม่โทรไว้ — ยกเลิกไม่โทรก่อนถึงส่ง AI ได้'
+                  : scrapMode && isScrapListView(scrapView) && SCRAP_AI_SEND_BLOCKED[scrapView]
+                  ? SCRAP_AI_SEND_BLOCKED[scrapView]!
                   : ((RM_AI_SEND_BLOCKED as Partial<Record<string, string>>)[scrapMode ? scrapView : listView] ?? null)
                 : null
             }
@@ -2175,6 +2195,10 @@ const RmWorkspace: React.FC<{
           {docsApp ? <SendDocumentsSection applicationId={docsApp.id} autoCreate /> : null}
         </DialogContent>
       </Dialog>
+
+      {user?.role === 'admin' ? (
+        <NoCallBoxManagerDialog open={boxManagerOpen} onClose={() => setBoxManagerOpen(false)} reasons={noCallReasons} onChanged={loadNoCallReasons} />
+      ) : null}
 
       {/* dialog รายละเอียด + ติดต่อสำเร็จ/ไม่สำเร็จ + นัด (ลิสต์ข้อ 7 · 14 ส.ค. 2569) */}
       <ApplicantContactDialog

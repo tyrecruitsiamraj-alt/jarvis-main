@@ -18,6 +18,8 @@ const APPS = tableInAppSchema('public_job_applications');
 const MAX_IDS = 200;
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const canManage = (req: AuthedReq) => req.user.role === 'admin' || req.user.role === 'supervisor';
+/** เพิ่ม/แก้/เลิกใช้กล่องไม่โทร = Admin เท่านั้น (เจ้าของ 4 ธ.ค. 2569 "คนที่เพิ่มได้มีแค่ Admin") · กดไม่โทรให้ใบของคนอื่นยังเป็น Supervisor ขึ้นไป */
+const canEditBoxes = (req: AuthedReq) => req.user.role === 'admin';
 const actorOf = (req: AuthedReq) => ({ id: req.user.sub, name: req.user.email || null });
 
 async function handler(req: AuthedReq, res: ApiRes) {
@@ -54,7 +56,7 @@ async function handler(req: AuthedReq, res: ApiRes) {
       return res.status(200).json({ ...out, skipped: reasonId === null ? ids.length - allowed.length : ids.length - out.done });
     }
 
-    if (!canManage(req)) return sendError(res, 403, 'Forbidden', 'แก้รายการเหตุผลได้เฉพาะ Supervisor ขึ้นไป');
+    if (!canEditBoxes(req)) return sendError(res, 403, 'Forbidden', 'เพิ่มหรือแก้กล่องไม่โทรได้เฉพาะ Admin');
     if (method === 'POST') {
       const item = await createNoCallReason({ label: body.label, box: body.box }, actorOf(req));
       await auditFromAuthed(req, { action: 'applicant_no_call_reason.create', entityType: 'applicant_no_call_reason', entityId: String(item.id), after: item });
