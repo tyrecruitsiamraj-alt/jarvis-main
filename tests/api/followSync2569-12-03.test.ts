@@ -55,6 +55,9 @@ describe('ต่อสายครบ + กติกาที่สัญญา'
   it('ทั้งตาราง = ผ่านที่เก็บ · กรองหัวข้อ/กลุ่ม = เส้นเดิม · ซิงก์ล้ม = โหลดเต็ม', () => {
     const api = read('src/lib/followApi.ts');
     expect(api).toContain('return withFollowDayCalls(await listFollowEntriesSynced());');
+    // 4 ธ.ค. 2569 ปิดไว้ (วัดจริงช้ากว่าโหลดเต็ม) — ปิดอยู่ต้องล้างที่เก็บในเครื่อง
+    expect(api).toContain('const FOLLOW_SYNC_ON = false;');
+    expect(api).toContain('void clearFollowSyncCache();');
     expect(api).toContain('return listFollowEntriesFull(filter);');
   });
   it('เก็บไม่เกินวันเดียว · ออกจากระบบล้างทันที · แยกผู้ดู', () => {

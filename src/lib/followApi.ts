@@ -5,7 +5,7 @@ import type { FollowOutcome } from '@/lib/followOutcome';
 import type { FollowStaffCallOutcome } from '@/lib/followStaffCall';
 import { withFollowDayCalls } from '@/lib/followDayCall';
 import { toYmdBangkok } from '@/lib/dateTh';
-import { chunkFollowDays, diffFollowDays, readFollowDays, sortFollowLikeServer, writeFollowDays, type FollowDayDigest } from '@/lib/followSyncCache';
+import { chunkFollowDays, clearFollowSyncCache, diffFollowDays, readFollowDays, sortFollowLikeServer, writeFollowDays, type FollowDayDigest } from '@/lib/followSyncCache';
 
 export type FollowCallStatus = 'pending' | 'delivered' | 'completed' | 'failed' | 'cancelled';
 
@@ -287,12 +287,16 @@ export function followListShortfall(): { loaded: number; total: number } | null 
 }
 
 export async function listFollowEntries(filter?: FollowListFilter): Promise<FollowEntry[]> {
-  // ทั้งตาราง = ผ่านที่เก็บในเครื่อง (โหลดเฉพาะวันนัดที่เปลี่ยน · 3 ธ.ค. 2569) · ใช้ไม่ได้ = โหลดเต็มแบบเดิม
   if (!filter?.topic && !filter?.groupId) {
-    try {
-      return withFollowDayCalls(await listFollowEntriesSynced());
-    } catch {
-      /* ที่เก็บในเครื่องใช้ไม่ได้/ซิงก์ล้ม — ถอยไปโหลดเต็มชุดจาก server (ข้อมูลชุดเดียวกัน) */
+    if (FOLLOW_SYNC_ON) {
+      try {
+        return withFollowDayCalls(await listFollowEntriesSynced());
+      } catch {
+        /* ที่เก็บในเครื่องใช้ไม่ได้/ซิงก์ล้ม — ถอยไปโหลดเต็มชุดจาก server (ข้อมูลชุดเดียวกัน) */
+      }
+    } else {
+      // ปิดอยู่ = ล้างที่เก็บที่อาจค้างจากช่วงที่เปิด (ชื่อ/เบอร์ไม่ค้างในเครื่อง)
+      void clearFollowSyncCache();
     }
   }
   return listFollowEntriesFull(filter);
@@ -303,6 +307,13 @@ export async function listFollowEntries(filter?: FollowListFilter): Promise<Foll
  * ① ลายนิ้วมือต่อวันนัดจาก server ② เทียบกับที่เก็บ ③ โหลดเฉพาะวันที่เปลี่ยน (ก้อนละ ~2,500 สาย พร้อมกัน)
  * ④ เก็บวันที่โหลดมา + ลบวันที่หายไป ⑤ รวมทุกวัน เรียงแบบเส้นเดิม · ยอดรวมต้องเท่า digest ไม่งั้นโยน (ถอยไปโหลดเต็ม)
  */
+/**
+ * 🔴 ปิดไว้ (4 ธ.ค. 2569) — วัดบนเว็บจริง: สายตรงกับโหลดเต็มครบทุกแถว แต่ลายนิ้วมือต้องให้ server ประกอบสายทั้งตารางทุกครั้ง
+ * (9–17 วิ ตามภาระฐาน) · เครื่องเปล่าเปิดครั้งแรก 54 วิ (โหลดเต็มเดิม 20 วิ) ⇒ ช้ากว่าเดิม ไม่ได้ผลตามที่สัญญา ⇒ กลับไปโหลดเต็ม
+ * เปิดใหม่ได้เมื่อ server ทำลายนิ้วมือได้ถูก (เช่น จำสายที่ประกอบแล้วไว้ที่ server) — เทสต์ของตัวซิงก์ยังคุมตรรกะไว้
+ */
+const FOLLOW_SYNC_ON = false;
+
 async function listFollowEntriesSynced(): Promise<FollowEntry[]> {
   const r = await apiFetch('/api/follow?sync=digest');
   if (!r.ok) throw new Error(await readError(r));
