@@ -274,22 +274,42 @@ export async function loadGreetingHeard(
   const byRef = new Map(apps.filter((a) => /^[0-9a-f-]{36}$/i.test(a.id)).map((a) => [`app-${a.id}`, a]));
   if (byRef.size === 0) return out;
   try {
-    const { rows } = await dbQuery<{ person_ref: string; transcript: unknown }>(
-      `select distinct on (person_ref) person_ref, result->'transcript' as transcript
-         from ${tableInAppSchema('lumos_dispatch_queue')}
-        where channel = 'interview' and job_ref = $1 and person_ref = any($2::text[])
-          and jsonb_typeof(result->'transcript') = 'array'
-        order by person_ref, updated_at desc`,
-      [GREETING_JOB_REF, [...byRef.keys()]],
-    );
-    for (const r of rows) {
-      const app = byRef.get(r.person_ref);
-      if (!app) continue;
-      const heard = parseGreetingAnswers(r.transcript, { province: app.province, positionInterest: app.position_interest });
+    const transcripts = await greetingTranscripts();
+    for (const [ref, app] of byRef) {
+      const t = transcripts.get(ref);
+      if (t === undefined) continue;
+      const heard = parseGreetingAnswers(t, { province: app.province, positionInterest: app.position_interest });
       if (heard.province || heard.age != null || heard.job) out.set(app.id, heard);
     }
   } catch (e) {
     if (!isPgUndefinedTable(e)) throw e;
   }
   return out;
+}
+
+/**
+ * บทสนทนาสายทักทายล่าสุดต่อคน — จำไว้ 30 วิ ใช้ร่วมทุกคำขอ (4 ธ.ค. 2569 เจ้าของ "ทำต่อเรื่องลดเวลาโหลด")
+ * เดิมทุกครั้งที่ใครเปิดหน้าผู้สมัคร/การติดต่อ ดึงบทสนทนา ~1,700 สาย (~4.6 MB) จากฐานมาอ่านใหม่ · ในฐาน 0.2 วิ + ส่ง/อ่าน รวม 0.15–0.56 วิ
+ * ป้าย "บอก AI" ช้าได้สูงสุด 30 วิหลังสายจบ (ผลสายเขียนลงคิวจากหลายเส้น ล้างทุกเส้นเสี่ยงหลุด จึงใช้อายุสั้นแทน)
+ */
+const GREETING_TTL_MS = 30_000;
+let greetingCache: { at: number; p: Promise<Map<string, unknown>> } | null = null;
+function greetingTranscripts(): Promise<Map<string, unknown>> {
+  if (greetingCache && Date.now() - greetingCache.at < GREETING_TTL_MS) return greetingCache.p;
+  const p = (async () => {
+    const { rows } = await dbQuery<{ person_ref: string; transcript: unknown }>(
+      `select distinct on (person_ref) person_ref, result->'transcript' as transcript
+         from ${tableInAppSchema('lumos_dispatch_queue')}
+        where channel = 'interview' and job_ref = $1 and person_ref like 'app-%'
+          and jsonb_typeof(result->'transcript') = 'array'
+        order by person_ref, updated_at desc`,
+      [GREETING_JOB_REF],
+    );
+    return new Map(rows.map((r) => [r.person_ref, r.transcript] as const));
+  })();
+  greetingCache = { at: Date.now(), p };
+  p.catch(() => {
+    if (greetingCache?.p === p) greetingCache = null;
+  });
+  return p;
 }
