@@ -24,7 +24,8 @@ export function isCallTimePreference(v: unknown): v is CallTimePreference {
 export function callTimeLabel(v: unknown): string | null {
   const o = CALL_TIME_OPTIONS.find((x) => x.id === v);
   if (!o) return null;
-  return o.hint ? `${o.label} (${o.hint})` : o.label;
+  // ทุกตัวเลือกมีช่วงเวลาแล้ว (ได้ทุกช่วง = 08:00–20:00 · 4 ธ.ค. 2569)
+  return `${o.label} (${o.hint})`;
 }
 
 const BKK_OFFSET_MS = 7 * 3_600_000;
