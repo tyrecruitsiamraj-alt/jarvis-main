@@ -15,6 +15,13 @@ export const INTEGRATIONS = [
     label: 'iRecruit',
     endpoints: ['/api/integrations/irecruit/skill-results', '/api/integrations/irecruit/applicant-documents'],
   },
+  // บอท LINE So Work สมัครในแชทแล้วส่งใบเข้า /api/public/apply ตรง (เจ้าของ 4 ธ.ค. 2569 Choice "ให้บอทแนบกุญแจ")
+  // บอทส่งแทนทุกคนจากเครื่องเดียว ⇒ ใบที่แนบ x-api-key ถูกต้องไม่ติดเพดาน 5 ใบ/10 นาที/เครื่อง · กติกาสมัครซ้ำ 14 วันยังอยู่
+  {
+    name: 'line-bot',
+    label: 'บอท LINE So Work',
+    endpoints: ['/api/public/apply'],
+  },
 ] as const;
 
 export type IntegrationName = (typeof INTEGRATIONS)[number]['name'];

@@ -57,6 +57,27 @@ export function withIntegrationKey(name: string, handler: IntegrationHandler): I
   };
 }
 
+/**
+ * มี x-api-key ของระบบนี้ที่ใช้ได้ไหม — สำหรับเส้นสาธารณะที่ระบบภายนอกใช้ร่วม (เช่น บอท LINE ส่งใบสมัคร · 4 ธ.ค. 2569)
+ * ไม่ส่ง header = 'none' · ส่งแต่ไม่ถูก/ยังไม่ออก key = 'invalid' · ถูก = 'valid'
+ */
+export async function integrationKeyStatus(req: ApiReq, name: string): Promise<'none' | 'invalid' | 'valid'> {
+  const raw = req.headers?.['x-api-key'];
+  const key = (Array.isArray(raw) ? raw[0] : raw)?.trim() ?? '';
+  if (!key) return 'none';
+  try {
+    const hashes = await activeHashes(name);
+    if (hashes.length > 0 && keyMatches(key, hashes)) {
+      void touchLastUsed(name);
+      return 'valid';
+    }
+  } catch {
+    /* อ่านฐานไม่ได้ = ถือว่าไม่ถูก (ไม่ปล่อยผ่านเพดาน) */
+  }
+  logWarn('integration.auth', { name, message: 'invalid key' });
+  return 'invalid';
+}
+
 /** จดเวลาใช้ล่าสุด (หน้าตั้งค่า) — ไม่เกิน 1 ครั้ง/5 นาที/ชื่อ · ล้มก็เงียบ ห้ามทำคำขอหลักล้ม */
 const touched = new Map<string, number>();
 async function touchLastUsed(name: string): Promise<void> {

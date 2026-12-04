@@ -1,3 +1,4 @@
+import { integrationKeyStatus } from '../../_lib/integrationKeyAuth.js';
 import { dbQuery, dbTransaction } from '../../_lib/postgres.js';
 import { encryptAttachment } from '../../_lib/piiCipher.js';
 import { lineBotChannelOf, referralSourceOfChannel } from '../../../src/lib/referralChannel.js';
@@ -54,7 +55,13 @@ export default async function handler(req: ApiReq, res: ApiRes) {
   const method = (req.method || 'GET').toUpperCase();
   if (method !== 'POST') return sendError(res, 405, 'Method not allowed');
 
-  if (!rateLimitOrReject(req, res, 'public-apply', 5, 10 * 60 * 1000)) return;
+  /**
+   * บอท LINE ส่งใบแทนผู้สมัครทุกคนจากเครื่องเดียว (เจ้าของ 4 ธ.ค. 2569 Choice "ให้บอทแนบกุญแจ")
+   * แนบ x-api-key ของ 'line-bot' ถูก = ไม่ติดเพดานต่อเครื่อง · ส่ง key ผิด = ปฏิเสธเลย (ทีมบอทจะได้รู้ ไม่เงียบไปติดเพดาน)
+   */
+  const botKey = await integrationKeyStatus(req, 'line-bot');
+  if (botKey === 'invalid') return sendError(res, 401, 'Unauthorized', 'x-api-key ไม่ถูกต้อง');
+  if (botKey !== 'valid' && !rateLimitOrReject(req, res, 'public-apply', 5, 10 * 60 * 1000)) return;
 
   try {
     const raw = await readJsonBody(req);
