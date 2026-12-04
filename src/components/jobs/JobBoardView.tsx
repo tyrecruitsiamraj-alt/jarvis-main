@@ -247,6 +247,8 @@ export type JobBoardViewProps = {
  * ลิงก์เก่า `?view=closed` / `?view=cancelled` ถูกแปลงเป็นกล่องที่ `StaffJobBoardPage`
  */
 export type BoardViewId = 'board' | 'match' | 'list' | 'scrap' | 'contact' | 'appointments' | 'dashboard' | 'precheck';
+/** แท็บที่ไม่ใช้ของบนการ์ดกล่องงาน (ประกาศ · ป้าย So Scraping · ทำอะไรไปแล้ว · ยอดคลิก) — ยังไม่โหลดจนกว่าจะไปแท็บที่ใช้ */
+const BOARD_DATA_SKIP_VIEWS: ReadonlySet<BoardViewId> = new Set<BoardViewId>(['dashboard', 'list', 'scrap', 'contact', 'appointments']);
 
 /**
  * แท็บแรก "โพสต์ประกาศ ▾" เลือกได้สองงาน (เจ้าของ 11 พ.ย. 2569 "จับคู่งานย้ายไปไว้กับ โพสต์ประกาศ แบบกดแล้วมีลูกศรให้เลือก"
@@ -571,9 +573,11 @@ const JobBoardView: React.FC<JobBoardViewProps> = ({
    * แท็บภาพรวมไม่ใช้ของบนการ์ดกล่องงาน (ประกาศ · ป้าย So Scraping · ยอดโพสต์ต่อใบ · ทำอะไรไปแล้ว) — ยังไม่โหลดจนกว่าจะไปแท็บอื่น
    * (เจ้าของ 16 พ.ย. 2569 "แก้ข้อ 3" หน้าภาพรวมเปิดช้า · วัดบนเว็บจริง: ภาพรวมเดี่ยว ๆ 2 วิ แต่ยิงพร้อมของกล่องงาน 6.4–6.8 วิ) · โหลดแล้วไม่ทิ้ง
    */
-  const [postingsWanted, setPostingsWanted] = useState(view !== 'dashboard');
+  // 4 ธ.ค. 2569 เจ้าของ "หน้า ผู้สมัคร กับ หน้าติดต่อ ยังโหลดข้อมูลนานมาก" — วัดบนเว็บจริง: รายชื่อหน้าแรกรอ 16.6 วิ
+  // เพราะยิงพร้อมของการ์ดกล่องงาน (ประกาศ 10 วิ · So Scraping 6.5 วิ) ⇒ แท็บรายชื่อ (ผู้สมัคร/Scrap/การติดต่อ/นัดหมาย) ไม่โหลดของการ์ด
+  const [postingsWanted, setPostingsWanted] = useState(!BOARD_DATA_SKIP_VIEWS.has(view));
   useEffect(() => {
-    if (view !== 'dashboard') setPostingsWanted(true);
+    if (!BOARD_DATA_SKIP_VIEWS.has(view)) setPostingsWanted(true);
   }, [view]);
   /**
    * คำขอล่าสุดไป So Scraping ต่อใบ (เจ้าของ 20 ต.ค. 2569: *"สั่งแล้วดูไม่ได้จะตามงานยังไง"*) — ป้ายบนการ์ด + หัวข้อกรอง
@@ -1158,7 +1162,7 @@ const JobBoardView: React.FC<JobBoardViewProps> = ({
   );
 
   useEffect(() => {
-    if (!isStaff) return;
+    if (!isStaff || !postingsWanted) return;
     let alive = true;
     void apiFetch('/api/public-click-stats?days=30')
       .then((r) => (r.ok ? r.json() : null))
@@ -1178,7 +1182,7 @@ const JobBoardView: React.FC<JobBoardViewProps> = ({
     return () => {
       alive = false;
     };
-  }, [isStaff]);
+  }, [isStaff, postingsWanted]);
 
   const [applyOpen, setApplyOpen] = useState(false);
   const [applyJob, setApplyJob] = useState<JobRequest | null>(null);

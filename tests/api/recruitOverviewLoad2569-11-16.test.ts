@@ -13,9 +13,11 @@ describe('หน้าภาพรวม 8 เรื่อง: หัวกา�
 
   it('แท็บภาพรวม = ยังไม่ยิงประกาศทั้งก้อน · ไปแท็บอื่นแล้วโหลด', () => {
     const board = readFileSync('src/components/jobs/JobBoardView.tsx', 'utf8');
-    expect(board).toContain("useState(view !== 'dashboard')");
-        // ประกาศ · ป้าย So Scraping · ทำอะไรไปแล้ว · ยอดโพสต์ต่อใบ = 4 เส้นรอทั้งหมด
-    expect(board.match(/if \(!isStaff \|\| !postingsWanted\) return;/g)).toHaveLength(4);
+    // 4 ธ.ค. 2569: แท็บรายชื่อ (ผู้สมัคร/Scrap/การติดต่อ/นัดหมาย) ก็ไม่โหลดของการ์ดเหมือนแท็บภาพรวม
+    expect(board).toContain('useState(!BOARD_DATA_SKIP_VIEWS.has(view))');
+    expect(board).toContain("new Set<BoardViewId>(['dashboard', 'list', 'scrap', 'contact', 'appointments'])");
+    // ประกาศ · ป้าย So Scraping · ทำอะไรไปแล้ว · ยอดโพสต์ต่อใบ · ยอดคลิก = 5 เส้นรอทั้งหมด
+    expect(board.match(/if \(!isStaff \|\| !postingsWanted\) return;/g)).toHaveLength(5);
     expect(board.match(/\[isStaff, postingsRev, postingsWanted\]/g)).toHaveLength(4);
     expect(board).not.toContain('[isStaff, postingsRev]);');
   });

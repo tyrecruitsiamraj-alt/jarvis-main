@@ -469,7 +469,20 @@ export type JobApplicantBreakdown = {
   standaloneCounts: Record<string, number> | null;
 };
 
-export async function fetchJobApplicantBreakdown(): Promise<JobApplicantBreakdown> {
+/**
+ * หน้าเดียวกันขอยอดนี้ 2 ที่พร้อมกัน (หน้ารายการใบขอ + กล่องงาน) ⇒ ใช้คำขอเดียวกัน (4 ธ.ค. 2569 · วัดบนเว็บจริงยิงซ้ำ 2 รอบ 3 วิ + 7 วิ)
+ * จำไว้แค่ระหว่างคำขอยังไม่เสร็จ — เสร็จแล้วขอใหม่ได้ทันที (ยอดไม่ค้าง)
+ */
+let breakdownInflight: Promise<JobApplicantBreakdown> | null = null;
+export function fetchJobApplicantBreakdown(): Promise<JobApplicantBreakdown> {
+  if (!breakdownInflight) {
+    breakdownInflight = fetchJobApplicantBreakdownOnce().finally(() => {
+      breakdownInflight = null;
+    });
+  }
+  return breakdownInflight;
+}
+async function fetchJobApplicantBreakdownOnce(): Promise<JobApplicantBreakdown> {
   const r = await apiFetch('/api/job-applications?counts=1');
   // 🔴 โหลดไม่ได้ต้องโยน (QA 5 ต.ค. 2569) — เดิมคืนก้อนว่าง ⇒ กล่องงานขึ้น "ยังไม่มีผู้สมัคร" ทุกใบตอน server ตอบ 500
   if (!r.ok) throw new Error('โหลดยอดผู้สมัครไม่สำเร็จ');

@@ -50,7 +50,7 @@ describe('ฝั่ง client ต้องรับ aiCounts และมี def
     expect(CLIENT).toContain('aiCounts: body.aiCounts ?? {}');
     // 🔴 QA 5 ต.ค. 2569: !r.ok ต้องโยน — ก้อนว่างทำให้กล่องงานขึ้น "ยังไม่มีผู้สมัคร" ทุกใบตอน server พัง
     // (การ์ดขึ้น "โหลดยอดผู้สมัครไม่ได้" แทน · ดู tests/api/qaLoadingErrorStates2569-10-05.test.ts)
-    const fn = CLIENT.slice(CLIENT.indexOf('export async function fetchJobApplicantBreakdown'));
+    const fn = CLIENT.slice(CLIENT.indexOf('async function fetchJobApplicantBreakdownOnce'));
     expect(fn.slice(0, 400)).toMatch(/if \(!r\.ok\) throw new Error/);
     expect(fn.slice(0, 400)).not.toContain('if (!r.ok) return {');
   });

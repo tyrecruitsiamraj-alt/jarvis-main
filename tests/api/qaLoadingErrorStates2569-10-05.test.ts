@@ -26,7 +26,7 @@ describe('ข้อ 3 การ์ดใบขอบนกล่องงาน'
   });
   it('🔴 ตัวดึงยอดโยน error เมื่อ server ตอบไม่ ok — ไม่คืนก้อนว่างให้กลายเป็น "ไม่มีผู้สมัคร"', () => {
     const api = src('src/lib/publicApplicationsApi.ts');
-    const fn = api.slice(api.indexOf('export async function fetchJobApplicantBreakdown'));
+    const fn = api.slice(api.indexOf('async function fetchJobApplicantBreakdownOnce'));
     expect(fn.slice(0, 400)).toMatch(/if \(!r\.ok\) throw new Error/);
   });
 });
