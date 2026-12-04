@@ -51,7 +51,6 @@ import {
 import { repeatStaffMessage } from '../../src/lib/applicationRepeat.js';
 import { loadApplyCounts } from '../_lib/applicationApplyCount.js';
 import { lockAndFindRepeat } from '../_lib/applicationRepeatGuard.js';
-import { concurrencyLimit } from '../_lib/concurrencyLimit.js';
 import { serverTimer } from '../_lib/serverTiming.js';
 import { RM_PAGE_ROWS_TTL_MS, closedDaysOf, loadBoardJobs, pageSizeOf, parseRmListState, shortCache } from '../_lib/rmListPage.js';
 import { attachAssignments, readUnitRequestListThroughCache } from './siamraj-unit-requests.js';
@@ -1762,59 +1761,11 @@ async function loadListItems(
       }
     }
 
-    /**
-     * ข้อมูลแนบต่อใบ 15 ก้อน — เริ่มยิงพร้อมกันทีละ 3 (4 ธ.ค. 2569 เจ้าของ "กดลงผลก็ชอบค้าง" · วัดบนเว็บจริง:
-     * เดิมยิงทีละก้อน 1.6 วิตอน server ว่าง 3–6 วิตอนมีคนใช้ · ทุกครั้งที่ลงผลหน้าจอโหลดชุดนี้ใหม่)
-     * ⚠️ ไม่เกิน 3 พร้อมกัน — ช่องต่อฐานมี 10 (PG_MAX) ห้ามกินหมดจนคนอื่นรอ (ล็อกอินไม่ได้ 24 พ.ย. 2569)
-     * แนบผลตามลำดับเดิมด้านล่าง (นัดหมายก่อนผลมา/ไม่มา) · ก้อนไหนล้มยังล้มที่จุด await เดิม
-     */
-    const ids = items.map((i) => i.id);
-    const phones = items.map((i) => i.phone);
-    const gate = concurrencyLimit(3);
-    const pre = {
-      outcome: gate(() => loadLatestCallOutcomeByPhone(phones)),
-      callState: gate(() => loadLatestCallStateByPhone(phones)),
-      answers: gate(() => loadLatestAiAnswerByApplication(ids)),
-      irStatus: gate(() => loadIrecruitImportStatus(items.filter((i) => i.created_by_name === 'iRecruit').map((i) => i.id))),
-      applyCounts: gate(() => loadApplyCounts(ids)),
-      heard: gate(() => loadGreetingHeard(items)),
-      apptByPhone: gate(() => loadAppointmentByPhone(phones)),
-      apptByApp: gate(() => loadContactAppointments(ids)),
-      progress: gate(() => loadProgressByJobs(items.filter((it) => it.job_id).map((it) => ({ jobId: String(it.job_id), phone: it.phone })))),
-      contact: gate(() => loadLatestContactResults(ids)),
-      blocks: gate(() =>
-        dbQuery<{ id: string; ai_block_reason: string; ai_block_at: Date | string | null }>(
-          `select id::text, ai_block_reason, ai_block_at from ${tbl} where id = any($1::uuid[]) and ai_block_reason is not null`,
-          [ids],
-        ),
-      ),
-      noCall: gate(() => loadNoCallByApplication(ids.map(String))),
-      extras: gate(() =>
-        dbQuery<{ id: string; extra_answers: unknown }>(
-          `select id::text as id, extra_answers from ${tableInAppSchema('public_job_applications')}
-            where id = any($1::uuid[]) and extra_answers is not null`,
-          [ids.map(String)],
-        ),
-      ),
-      attendance: gate(() => loadLatestAttendanceByApplication(ids)),
-      recruiter: gate(() =>
-        dbQuery<{ id: string; recruiter_name: string }>(
-          `select id::text as id, recruiter_name from ${tbl}
-            where id = any($1::uuid[]) and coalesce(btrim(recruiter_name), '') <> ''`,
-          [ids],
-        ),
-      ),
-      screening: gate(() => loadLatestScreeningByApplication(ids)),
-      board: gate(() => loadBoardPhoneSet()),
-    };
-    // ก้อนที่ล้มก่อนถึงจุด await (หรือไม่ถึงเพราะก้อนก่อนหน้าล้ม) ห้ามกลายเป็น unhandled rejection
-    for (const p of Object.values(pre)) (p as Promise<unknown>).catch(() => undefined);
-
     // แนบผลโทรล่าสุดต่อคน — แท็บ "รายชื่อที่สนใจ" ของกล่องงานใช้ตัวนี้กรอง
     // (เจ้าของเคาะ 13 ส.ค. 2569: สนใจ = ตอบสนใจ **ตอนโทร** ไม่ใช่สถานะใบสมัคร)
     // ⚠️ คิวรีเดียวสำหรับทั้งลิสต์ · ล้มก็ไม่ทำให้รายชื่อหาย แค่ไม่มีผลโทรให้กรอง
     try {
-      const byPhone = await pre.outcome;
+      const byPhone = await loadLatestCallOutcomeByPhone(items.map((i) => i.phone));
       st.mark('outcome');
       if (byPhone.size > 0) {
         for (const item of items) {
@@ -1831,7 +1782,7 @@ async function loadListItems(
        * ผลโทรมีเฉพาะสายที่จบแล้ว · อันนี้บอกได้ตั้งแต่ "รออยู่ในคิว / AI รับไปโทรแล้ว"
        * ซึ่งเป็นสิ่งที่เจ้าของสั่งให้แท็บ "รายชื่อ" ของกล่องงานรายงานแบบหน้าติดตาม
        */
-      const stateByPhone = await pre.callState;
+      const stateByPhone = await loadLatestCallStateByPhone(items.map((i) => i.phone));
       st.mark('callstate');
       if (stateByPhone.size > 0) {
         for (const item of items) {
@@ -1852,28 +1803,28 @@ async function loadListItems(
         }
       }
       // คำตอบที่ผู้สมัครตอบ AI (ถังผล + เวลา · 30 ก.ย. 2569) — คอลัมน์ "คำตอบกับ AI" ของแท็บผู้สมัคร
-      const answers = await pre.answers;
+      const answers = await loadLatestAiAnswerByApplication(items.map((i) => i.id));
       st.mark('answers');
       for (const item of items) {
         const hit = answers.get(item.id);
         if (hit) (item as Record<string, unknown>).ai_answer = hit;
       }
       // สถานะใน iRecruit ของรายชื่อที่ดึงมา (158 · 21 ต.ค. 2569) — ทีมโทรใน iRecruit ⇒ บอกว่าค้างหรือทำแล้ว
-      const irStatus = await pre.irStatus;
+      const irStatus = await loadIrecruitImportStatus(items.filter((i) => i.created_by_name === 'iRecruit').map((i) => i.id));
       st.mark('irstatus');
       for (const item of items) {
         const st = irStatus.get(item.id);
         if (st) (item as Record<string, unknown>).irecruit_status = st;
       }
       // เคยสมัครมากี่ครั้ง (เบอร์เดียวกัน · 21 ต.ค. 2569 เจ้าของ "บอกเลยคนนี้เคยสมัครมากี่ครั้ง") — ป้ายบนแถว
-      const applyCounts = await pre.applyCounts;
+      const applyCounts = await loadApplyCounts(items.map((i) => i.id));
       st.mark('applycount');
       for (const item of items) {
         const n = applyCounts.get(item.id);
         if (n) (item as Record<string, unknown>).apply_count = n;
       }
       // "บอก AI" จากสายทักทายทั่วไป (15 ต.ค. 2569) — ป้ายบนแถว ไม่เขียนทับใบ
-      const heard = await pre.heard;
+      const heard = await loadGreetingHeard(items);
       st.mark('heard');
       for (const item of items) {
         const hit = heard.get(item.id);
@@ -1883,7 +1834,10 @@ async function loadListItems(
       // 1) ตกลงตอนโทร (call hold · migration 085 · คีย์เบอร์)
       // 2) บันทึกผลติดต่อ "สำเร็จ+นัดได้" (contact log · migration 086 · คีย์ใบ)
       // ⚠️ contact log ชนะ — เป็นการบันทึกที่เจาะจงใบนี้ตรง ๆ (มีสถานที่+ใบขอด้วย)
-      const [apptByPhone, apptByApp] = await Promise.all([pre.apptByPhone, pre.apptByApp]);
+      const [apptByPhone, apptByApp] = await Promise.all([
+        loadAppointmentByPhone(items.map((i) => i.phone)),
+        loadContactAppointments(items.map((i) => i.id)),
+      ]);
       st.mark('appt');
       for (const item of items) {
         const fromLog = apptByApp.get(item.id);
@@ -1902,7 +1856,7 @@ async function loadListItems(
        * = Map ว่าง → ค่าบนใบสมัครยังทำงานเหมือนเดิม (ถอยกลับได้)
        * คีย์คือ (job_id, phone) — คิวรีเดียวทั้งลิสต์ (10 พ.ย. 2569 · เดิมยิงทีละใบขอ ~200 รอบ ≈ 2.6 วิ)
        */
-      const progress = await pre.progress;
+      const progress = await loadProgressByJobs(items.filter((it) => it.job_id).map((it) => ({ jobId: String(it.job_id), phone: it.phone })));
       st.mark('progress');
       if (progress.size > 0) {
         for (const it of items) {
@@ -1918,7 +1872,7 @@ async function loadListItems(
       }
       // ผลติดต่อล่าสุดที่เจ้าหน้าที่บันทึก (086) — Phase 5.11: `ok=false` = "ไม่สนใจ"
       // ⚠️ ส่งเวลามาด้วย เพราะฝั่งหน้าเว็บเทียบกับเวลาผลโทรว่าอันไหนใหม่กว่า
-      const contactResults = await pre.contact;
+      const contactResults = await loadLatestContactResults(items.map((i) => i.id));
       st.mark('contact');
       for (const item of items) {
         const hit = contactResults.get(item.id);
@@ -1931,7 +1885,10 @@ async function loadListItems(
       }
       // เหตุที่ตัวส่งอัตโนมัติยังไม่ส่ง AI (169 · 28 ต.ค. 2569 "ทำไมไม่โทร") — อ่านไม่ได้ = ไม่มีเหตุ (จอใช้คำเดิม)
       try {
-        const { rows: blocks } = await pre.blocks;
+        const { rows: blocks } = await dbQuery<{ id: string; ai_block_reason: string; ai_block_at: Date | string | null }>(
+          `select id::text, ai_block_reason, ai_block_at from ${tbl} where id = any($1::uuid[]) and ai_block_reason is not null`,
+          [items.map((i) => i.id)],
+        );
         st.mark('block');
         const byId = new Map(blocks.map((b) => [b.id, b]));
         for (const item of items) {
@@ -1946,7 +1903,7 @@ async function loadListItems(
       }
       // ปุ่ม "ไม่โทร" (200 · 26 พ.ย. 2569) — จอย้ายใบไปกล่องของเหตุผล · ยังไม่รัน 200 = ไม่มีช่อง
       try {
-        const noCall = await pre.noCall;
+        const noCall = await loadNoCallByApplication(items.map((i) => String(i.id)));
         st.mark('nocall');
         for (const item of items) {
           const hit = noCall.get(String(item.id));
@@ -1962,7 +1919,11 @@ async function loadListItems(
       }
       // คำตอบช่องเสริมของฟอร์ม (201 · 27 พ.ย. 2569 · `applyForms.ts`) — ป๊อปผู้สมัครโชว์ · ยังไม่รัน 201 = ไม่มีช่อง
       try {
-        const { rows: extras } = await pre.extras;
+        const { rows: extras } = await dbQuery<{ id: string; extra_answers: unknown }>(
+          `select id::text as id, extra_answers from ${tableInAppSchema('public_job_applications')}
+            where id = any($1::uuid[]) and extra_answers is not null`,
+          [items.map((i) => String(i.id))],
+        );
         st.mark('extras');
         const byId = new Map(extras.map((x) => [x.id, x.extra_answers]));
         for (const item of items) {
@@ -1973,7 +1934,7 @@ async function loadListItems(
         if (!isUndefinedColumn(e)) logError('job-applications: extra_answers', e);
       }
       // ผลติดตามนัดล่าสุด (มา/ไม่มา/เลื่อน — migration 089) — แท็บนัดหมายโชว์ชิป/ปุ่ม
-      const attendance = await pre.attendance;
+      const attendance = await loadLatestAttendanceByApplication(items.map((i) => i.id));
       st.mark('attendance');
       for (const item of items) {
         const hit = attendance.get(item.id);
@@ -1991,7 +1952,11 @@ async function loadListItems(
       // ผู้สรรหาของผู้สมัครรายคน (154 · 19 ต.ค. 2569 "ข้อมูลผู้สรรหา ทำให้แก้ไขได้") — ว่าง = ใช้ของใบขอ
       // แนบแยกจากชุดคอลัมน์หลัก (มีชั้นสำรองหลายรุ่นฐาน) · ยังไม่รัน 154 = ไม่แนบ ไม่ล้ม
       try {
-        const { rows: rec } = await pre.recruiter;
+        const { rows: rec } = await dbQuery<{ id: string; recruiter_name: string }>(
+          `select id::text as id, recruiter_name from ${tbl}
+            where id = any($1::uuid[]) and coalesce(btrim(recruiter_name), '') <> ''`,
+          [items.map((i) => i.id)],
+        );
         st.mark('recruiter');
         const recOf = new Map(rec.map((r) => [r.id, r.recruiter_name.trim()]));
         for (const item of items) {
@@ -2002,7 +1967,7 @@ async function loadListItems(
         if (!isUndefinedColumn(e)) throw e;
       }
       // ผ่าน/ไม่ผ่าน หลังมาตามนัด (151 · 18 ต.ค. 2569) — แท็บนัดหมายโชว์ปุ่ม/ชิป
-      const screening = await pre.screening;
+      const screening = await loadLatestScreeningByApplication(items.map((i) => i.id));
       st.mark('screening');
       for (const item of items) {
         const hit = screening.get(item.id);
@@ -2010,7 +1975,7 @@ async function loadListItems(
       }
       // "ได้ใบสมัครแล้ว" = ชื่อขึ้นบอร์ด ERP (16 ส.ค. · เส้นแบ่งสรรหา→คัดสรร)
       // จับคู่ด้วยเบอร์ E.164 · ERP อ่านไม่ได้ = null → ไม่แนบ flag (หน้าถือว่า "ยังไม่รู้")
-      const boardPhones = await pre.board;
+      const boardPhones = await loadBoardPhoneSet();
       st.mark('board');
       if (boardPhones) {
         for (const item of items) {
