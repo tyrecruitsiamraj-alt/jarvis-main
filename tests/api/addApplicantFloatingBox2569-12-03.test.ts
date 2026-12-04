@@ -57,7 +57,9 @@ describe('ต่อสายครบทั้งฟอร์มและ API', 
 
   it('ช่องตำแหน่งมีกล่องลอยที่เปิดอยู่ทุกประเภท · กล่องที่ AI ไม่โทรเลือกส่ง AI ไม่ได้', () => {
     expect(form).toContain('activeKinds.map((k) => ({');
-    expect(form).toContain('label: `กล่องลอย · ${k.label}`');
+    // 4 ธ.ค. 2569 เจ้าของ 'เอาคำว่า กล่องลอยออก' — ชื่อกล่องอย่างเดียว ค้นด้วยคำว่ากล่องลอยยังเจอ
+    expect(form).toContain('label: k.label,');
+    expect(form).toContain("keywords: 'กล่องลอย',");
     expect(form).toContain('standalone_kind: pickedKind?.code ?? null');
     expect(form).toContain('disabled={kindNoAi}');
   });

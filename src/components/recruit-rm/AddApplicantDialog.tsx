@@ -297,7 +297,9 @@ const AddApplicantDialog: React.FC<{
                     { value: NO_JOB, label: 'ยังไม่ระบุ — หาล่วงหน้า' },
                     ...activeKinds.map((k) => ({
                       value: `${KIND_PREFIX}${k.code}`,
-                      label: `กล่องลอย · ${k.label}`,
+                      // ชื่อกล่องอย่างเดียว (เจ้าของ 4 ธ.ค. 2569 "เอาคำว่า กล่องลอยออก") · พิมพ์คำว่ากล่องลอยยังค้นเจอ
+                      label: k.label,
+                      keywords: 'กล่องลอย',
                     })),
                     // เปิดจากป๊อปของใบที่ไม่อยู่ในลิสต์ใบเปิด — ยังเลือกใบนั้นได้
                     ...(job && !openJobs.some((j) => j.id === job.id)
