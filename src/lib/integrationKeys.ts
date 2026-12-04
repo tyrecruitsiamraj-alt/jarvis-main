@@ -17,6 +17,12 @@ export const INTEGRATIONS = [
   },
   // บอท LINE So Work สมัครในแชทแล้วส่งใบเข้า /api/public/apply ตรง (เจ้าของ 4 ธ.ค. 2569 Choice "ให้บอทแนบกุญแจ")
   // บอทส่งแทนทุกคนจากเครื่องเดียว ⇒ ใบที่แนบ x-api-key ถูกต้องไม่ติดเพดาน 5 ใบ/10 นาที/เครื่อง · กติกาสมัครซ้ำ 14 วันยังอยู่
+  // phone-box แจ้งสถานะโพสต์กลับ (เจ้าของ 4 ธ.ค. 2569) — api/_handlers/phone-box-webhook.ts · จับคู่ด้วย request_id เดิม
+  {
+    name: 'phone-box-webhook',
+    label: 'phone-box (แจ้งสถานะกลับ)',
+    endpoints: ['/api/integrations/phone-box/status'],
+  },
   {
     name: 'line-bot',
     label: 'บอท LINE So Work',

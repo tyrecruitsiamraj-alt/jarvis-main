@@ -124,27 +124,43 @@ export async function runPhoneBoxTrackingOnce(fetchImpl: typeof fetch = fetch, n
   if (!key) return { ...out, skipped: 'ยังไม่ได้ใส่กุญแจ phone-box' };
   const baseUrl = (await getPhoneBoxKeyView()).base_url;
   const nowIso = new Date(now).toISOString();
-  for (const order of await loadOrders(PHONE_BOX_TRACK_DAYS)) {
-    if (out.read >= MAX_READS_PER_TICK) break;
-    const posts = Array.isArray(order.posts) ? order.posts : [];
-    if (!posts.some((p) => isDueForCheck(p, now))) continue;
+  const orders = await loadOrders(PHONE_BOX_TRACK_DAYS);
+  const picked = pickDueReads(orders.map((o) => (Array.isArray(o.posts) ? o.posts : [])), now, MAX_READS_PER_TICK);
+  for (const [oi, postIdx] of picked) {
+    const order = orders[oi];
+    const posts = order.posts as PhoneBoxTrackedPost[];
     out.orders += 1;
-    const next: PhoneBoxTrackedPost[] = [];
-    let changed = false;
-    for (const p of posts) {
-      if (out.read >= MAX_READS_PER_TICK || !isDueForCheck(p, now)) {
-        next.push(p);
-        continue;
-      }
+    const next = [...posts];
+    for (const pi of postIdx) {
+      const p = posts[pi];
       out.read += 1;
       const r = await refreshTrackedPost(baseUrl, key, p, nowIso, fetchImpl);
       if (!r.ok) out.failed += 1;
       if (r.post.status !== p.status || r.post.reason !== p.reason || r.post.post_url !== p.post_url) out.changed += 1;
-      changed = true;
-      next.push(r.post);
+      next[pi] = r.post;
     }
-    if (changed) await savePosts(order.id, next);
+    await savePosts(order.id, next);
   }
+  return out;
+}
+
+/**
+ * เลือกโพสต์ที่ถึงเวลาอ่าน — **รอนานสุดก่อน** ข้ามทุกใบ ไม่เกิน `max` (4 ธ.ค. 2569)
+ * เดิมไล่จากใบใหม่สุดแล้วตัดที่ 150 ⇒ วันที่มี 17 ใบ (~300 โพสต์) ใบใหม่กินโควตาทุกรอบ ใบเช้าของ Jannie ไม่ถูกอ่าน ~10 นาที
+ * คืน Map<ลำดับใบ, ลำดับโพสต์ที่จะอ่าน[]> (ตรรกะล้วน · เทสต์ได้)
+ */
+export function pickDueReads(ordersPosts: ReadonlyArray<readonly PhoneBoxTrackedPost[]>, now: number, max: number): Map<number, number[]> {
+  const due: Array<{ oi: number; pi: number; last: number }> = [];
+  ordersPosts.forEach((posts, oi) =>
+    posts.forEach((p, pi) => {
+      if (!isDueForCheck(p, now)) return;
+      const t = p.checked_at ? new Date(p.checked_at).getTime() : 0;
+      due.push({ oi, pi, last: Number.isFinite(t) ? t : 0 });
+    }),
+  );
+  due.sort((a, b) => a.last - b.last || a.oi - b.oi || a.pi - b.pi);
+  const out = new Map<number, number[]>();
+  for (const d of due.slice(0, Math.max(0, max))) out.set(d.oi, [...(out.get(d.oi) ?? []), d.pi]);
   return out;
 }
 

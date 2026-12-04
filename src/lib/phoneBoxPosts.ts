@@ -59,10 +59,24 @@ export type PhoneBoxStatusTone = 'success' | 'warn' | 'danger' | 'neutral';
  * คำบนจอของสถานะที่ phone-box (สเปกเจ้าของ 2 ธ.ค. 2569 — แทนชุด 17 พ.ย.)
  * submitted ไม่มีลิงก์ = "โพสต์สำเร็จ · ยังไม่มีลิงก์" · ไม่รู้จัก = คำเดิมของ phone-box (ไม่เดา)
  */
-export function phoneBoxStatusText(v: { status?: string | null; post_url?: string | null; published?: boolean | null }): { text: string; tone: PhoneBoxStatusTone } {
+export function phoneBoxStatusText(v: {
+  status?: string | null;
+  post_url?: string | null;
+  published?: boolean | null;
+  check_error?: string | null;
+}): { text: string; tone: PhoneBoxStatusTone } {
+  const base = phoneBoxStatusBase(v);
+  // อ่านรอบล่าสุดไม่ได้ = บอกตรง ๆ แต่คงสถานะล่าสุดที่รู้ไว้ (เจ้าของ 4 ธ.ค. 2569 "ติดต่อ phone-box ไม่ได้ ให้แสดง ตรวจสถานะไม่ได้ชั่วคราว และเก็บสถานะล่าสุดไว้")
+  if (v.check_error && v.status) return { text: `ตรวจสถานะไม่ได้ชั่วคราว · ล่าสุด ${base.text}`, tone: 'warn' };
+  if (v.check_error) return { text: 'ตรวจสถานะไม่ได้ชั่วคราว', tone: 'warn' };
+  return base;
+}
+
+function phoneBoxStatusBase(v: { status?: string | null; post_url?: string | null }): { text: string; tone: PhoneBoxStatusTone } {
   switch (v.status ?? '') {
     case 'awaiting_executor':
-      return { text: 'รอคิว', tone: 'warn' };
+      // phone-box รับงานแล้ว ยังไม่ถึงคิวเครื่อง (เจ้าของ 4 ธ.ค. 2569 "ถ้าได้ awaiting_executor ให้แสดง รับงานแล้ว รอคิว")
+      return { text: 'รับงานแล้ว รอคิว', tone: 'warn' };
     case 'preparing':
       return { text: 'กำลังเตรียมโพสต์', tone: 'warn' };
     case 'submitting':

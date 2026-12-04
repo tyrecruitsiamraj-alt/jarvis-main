@@ -727,7 +727,8 @@ export const API_CATALOG: ApiCatalogEntry[] = [
   "doc": "/api/document-settings — ตั้งค่า › ส่งเอกสารผ่าน LINE (เจ้าของ 22 พ.ย. 2569)\n\nGET                                              → ทุกคน: เปิดใช้ไหม · พร้อมไหม · มีงานเอกสารในสิทธิ์ไหม / admin: + LINE · ต้นฉบับ 5 ประเภท · คิวแจ้งเตือนที่ค้าง\nGET  ?template=<เอกสาร>&page=                    → admin: ดูต้นฉบับรุ่นที่ใช้อยู่\nPUT  { enabled?, lineChannelId?, liffId?, ocrModel? } → admin: เปิด/ปิด · ตั้ง LINE Login Channel ID กับ LIFF ID (ไม่ใช่ความลับ ไม่มี token)\n                                                 · ocrModel = โมเดลอ่านบัตรบน Ollama ของบริษัท ('' = อ่านในมือถือ) ต้องอยู่ในรายชื่อจริง ห้าม :cloud\nPOST { action:'template', docType, pages:[base64…] } → admin: อัปโหลดต้นฉบับรุ่นใหม่ของเอกสาร 1 ประเภท (ทุกหน้าเรียงตามลำดับ · PNG/JPG)\n\nเปิดใช้ได้เมื่อครบ: LINE · ต้นฉบับ 5 ประเภท · ฐานข้อมูลอัปเดตแล้ว · ปิด = หยุดสร้างลิงก์ใหม่/ผู้สมัครเปิดลิงก์ไม่ได้ ของที่ส่งแล้วยังดูได้",
   "query": [
    "template",
-   "page"
+   "page",
+   "brief"
   ],
   "body": [
    "js",
@@ -807,8 +808,12 @@ export const API_CATALOG: ApiCatalogEntry[] = [
   ],
   "doc": "Follow — รายชื่อคนที่ต้องติดตาม (คนกรอกเอง) → ส่งเข้าเส้น reminder ให้ Lumos โทร\n\nGET    /api/follow            → รายการ + สถานะการโทรจาก Lumos\nPOST   /api/follow            → เพิ่มรายชื่อ (enqueue ให้ Lumos ทันที)\nDELETE /api/follow?id=<uuid>  → ยกเลิก (soft cancel + ยกเลิกในคิวถ้ายังไม่ถูกดึง)\nDELETE /api/follow?id=<uuid>&purge=1 → **ลบทิ้งจริง** (admin เท่านั้น · ล้างข้อมูลทดสอบ)",
   "query": [
+   "sync",
    "limit",
    "offset",
+   "topic",
+   "group_id",
+   "days",
    "id",
    "scope",
    "purge"
@@ -1085,6 +1090,20 @@ export const API_CATALOG: ApiCatalogEntry[] = [
   "reachesPeople": false
  },
  {
+  "path": "/api/integrations/phone-box/status",
+  "file": "api/_handlers/phone-box-webhook.ts",
+  "methods": [
+   "GET",
+   "POST"
+  ],
+  "doc": "═══ POST /api/integrations/phone-box/status — phone-box แจ้งสถานะโพสต์กลับมาที่ Jarvis (เจ้าของ 4 ธ.ค. 2569) ═══\n> \"เพิ่ม webhook ให้ Jarvis รับสถานะงานจาก phone-box โดยใช้ request_id เดิมจับคู่กับงาน รองรับ status, reason และ post_url\n>  ถ้าได้รับข้อมูลซ้ำ ให้อัปเดตงานเดิม\"\n\nยืนยันตัว: header `x-api-key` (key ชื่อ `phone-box-webhook` · ออก/ยกเลิกได้ที่ ตั้งค่า › เชื่อมระบบภายนอก)\nbody: `{ request_id, status, reason?, post_url?, id? }` — หรือส่งเป็นรายการ `{ posts: [...] }` (ไม่เกิน 100)\n- จับคู่ด้วย request_id เดิม (`jarvis-<เลขใบสั่ง>-<ลำดับ>`) เท่านั้น · ไม่ใช่ของเรา/ไม่พบ = ตอบว่าไม่พบ ไม่สร้างงานใหม่\n- ส่งซ้ำ = อัปเดตแถวเดิม (ตัวเทียบ `mergeBackfill` ตัวเดียวกับตัวไล่งานเก่า) · ไม่มีอะไรเปลี่ยน = ไม่เขียนฐาน\n- ตัวอ่านสถานะทุก 60 วิ (`phoneBoxTracking.ts`) ยังทำงานคู่กัน เป็นทางสำรองเมื่อ webhook ไม่มา",
+  "query": [],
+  "body": [
+   "js"
+  ],
+  "reachesPeople": false
+ },
+ {
   "path": "/api/integrations/so-scraping/ai-call",
   "file": "api/_handlers/so-scraping-integration.ts",
   "methods": [
@@ -1172,14 +1191,15 @@ export const API_CATALOG: ApiCatalogEntry[] = [
   ],
   "doc": "ผู้รับผิดชอบของลิงก์ที่สมัครเข้ามา (ทีม Online · `POSTING_OWNER_SQL`) · schema เก่า = undefined",
   "query": [
-   "detail_of",
-   "counts",
    "job_id",
    "bucket",
    "bu",
    "lead",
    "first",
-   "cancelled"
+   "cancelled",
+   "detail_of",
+   "counts",
+   "paged"
   ],
   "body": [
    "js"
@@ -2298,7 +2318,8 @@ export const API_CATALOG: ApiCatalogEntry[] = [
    "group_stats",
    "id",
    "jobId",
-   "standalone"
+   "standalone",
+   "slim"
   ],
   "body": [
    "js",
