@@ -140,8 +140,12 @@ export default function ApplicantContactDialog({
 }: {
   application: PublicApplication | null;
   onClose: () => void;
-  /** บันทึกสำเร็จ — ให้หน้าแม่ reload ลิสต์ (สถานะใบเปลี่ยน แถวอาจย้ายแท็บ) */
-  onSaved: () => void;
+  /**
+   * บันทึกสำเร็จ — ให้หน้าแม่ reload ลิสต์ (สถานะใบเปลี่ยน แถวอาจย้ายแท็บ)
+   * `patch` = ค่าผลติดต่อที่เพิ่งบันทึก ให้หน้าแม่แก้แถวบนจอทันที ไม่ต้องรอโหลดใหม่ทั้งชุด
+   * (เจ้าของ 4 ธ.ค. 2569 "กดลงผลก็ชอบค้าง" · วัดกับผู้สมัครทดสอบ: บันทึก 0.09 วิ แต่แถวเปลี่ยนหลังโหลดรายชื่อใหม่ 6 วิ)
+   */
+  onSaved: (patch?: Partial<PublicApplication>) => void;
   /** true = คืนเนื้อเปล่า ๆ ไม่ห่อ Dialog (ฝังในป๊อปดูรายชื่อของกล่องงาน) · 🔴 ห้ามซ้อน Dialog ใน Dialog */
   embedded?: boolean;
   /**
@@ -461,25 +465,34 @@ export default function ApplicantContactDialog({
         await updateApplicationProfile(a.id, profile.patch);
         saved.push('ข้อมูลผู้สมัคร');
       }
+      let patch: Partial<PublicApplication> | undefined;
       if (contactPicked !== null || apptPick !== null) {
         // นัดหมายโดยไม่ได้กดขั้น 1 = ผลล่าสุดติดต่อสำเร็จอยู่แล้ว (ปุ่มขั้น 2 ขึ้นเฉพาะตอนนั้น)
         const ok = contactPicked ? contactPicked === 'ok' : true;
         const booked = ok && apptPick === 'ok';
         const apptFailed = ok && apptPick === 'fail';
         const reason = ok ? (apptFailed ? selectedApptReason : null) : selectedReason;
+        const apptAt = booked ? appointmentAtWithTime(apptDate, apptTime) : null;
         await saveContactLog({
           applicationId: a.id,
           ok,
           appointmentFailed: apptFailed,
           reasonId: reason?.id ?? null,
           reasonLabel: reason?.name ?? null,
-          appointmentAt: booked ? appointmentAtWithTime(apptDate, apptTime) : null,
+          appointmentAt: apptAt,
           appointmentPlace: booked ? placeValue : null,
           jobId: booked && apptJob !== ADVANCE ? apptJob : null,
           jobLabel: booked ? (selectedJob ? appointmentUnitLabel(selectedJob) : 'หาล่วงหน้า') : null,
           note: null,
         });
         saved.push(booked ? 'นัดหมาย' : apptFailed ? 'ผลนัดหมาย' : 'ผลการติดต่อ');
+        patch = {
+          last_contact_ok: ok,
+          last_contact_at: new Date().toISOString(),
+          last_appointment_failed: apptFailed,
+          last_contact_reason: reason?.name ?? null,
+          ...(booked ? { appointment_at: apptAt, appointment_place: placeValue } : {}),
+        };
       }
       if (screenPicked && followNow !== 'showed') {
         throw new Error('ลงผ่าน/ไม่ผ่านได้เมื่อเลือก "มา" แล้ว');
@@ -517,7 +530,7 @@ export default function ApplicantContactDialog({
         });
         saved.push('ผ่าน/ไม่ผ่าน');
       }
-      onSaved();
+      onSaved(patch);
       onClose();
     } catch (e) {
       const msg = e instanceof Error ? e.message : 'บันทึกไม่สำเร็จ';

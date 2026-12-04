@@ -2208,8 +2208,11 @@ const RmWorkspace: React.FC<{
         /* แท็บติดตามนัดหมาย = ป๊อปติดตามนัด · แท็บการติดต่อ = ติดต่อ→นัดหมาย (4 ต.ค. 2569) */
         mode={tab === 'appointments' ? 'appointment' : 'contact'}
         onClose={() => setContactApp(null)}
-        onSaved={() => {
+        onSaved={(patch) => {
           say('บันทึกผลติดต่อแล้ว');
+          // แถวบนจอเปลี่ยนทันที (4 ธ.ค. 2569 "กดลงผลก็ชอบค้าง") — เลขกล่อง/ย้ายแท็บตามมาเมื่อโหลดใหม่เสร็จ
+          const id = contactApp?.id;
+          if (patch && id) setRows((prev) => prev.map((x) => (x.id === id ? { ...x, ...patch } : x)));
           load(); // สถานะใบเปลี่ยน (นัดได้ = converted) แถวอาจย้ายแท็บ — โหลดใหม่ให้เห็นทันที
         }}
       />
