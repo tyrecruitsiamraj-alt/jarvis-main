@@ -5,13 +5,13 @@
  * - อยู่ในช่วงที่เลือกตอนกรอก = โทรตามปกติ (ทันที)
  * - ยังไม่ถึงช่วง = นัดโทรต้นช่วงของวันนี้ · เลยช่วงแล้ว = ต้นช่วงของวันพรุ่งนี้
  * - ได้ทุกช่วง / ไม่เลือก = โทรตามปกติ
- * ทุกช่วงอยู่ใน 09:00–19:00 (ช่วงที่ AI โทรผู้สมัครได้) เวลากรุงเทพ
+ * ทุกช่วงอยู่ใน 08:00–20:00 (เจ้าของ 4 ธ.ค. 2569 "เวลาคือ 08.00-20.00น." · ตรงกับช่วงห้ามโทรผู้สมัคร 20–08) เวลากรุงเทพ
  */
 export const CALL_TIME_OPTIONS = [
-  { id: 'morning', label: 'เช้า', hint: '09:00–12:00', start: 9, end: 12 },
-  { id: 'afternoon', label: 'บ่าย', hint: '13:00–16:00', start: 13, end: 16 },
-  { id: 'evening', label: 'เย็น', hint: '16:00–19:00', start: 16, end: 19 },
-  { id: 'any', label: 'ได้ทุกช่วง', hint: '', start: null, end: null },
+  { id: 'morning', label: 'เช้า', hint: '08:00–12:00', start: 8, end: 12 },
+  { id: 'afternoon', label: 'บ่าย', hint: '12:00–16:00', start: 12, end: 16 },
+  { id: 'evening', label: 'เย็น', hint: '16:00–20:00', start: 16, end: 20 },
+  { id: 'any', label: 'ได้ทุกช่วง', hint: '08:00–20:00', start: null, end: null },
 ] as const;
 
 export type CallTimePreference = (typeof CALL_TIME_OPTIONS)[number]['id'];
@@ -20,7 +20,7 @@ export function isCallTimePreference(v: unknown): v is CallTimePreference {
   return typeof v === 'string' && CALL_TIME_OPTIONS.some((o) => o.id === v);
 }
 
-/** คำบนจอ เช่น "เช้า (09:00–12:00)" */
+/** คำบนจอ เช่น "เช้า (08:00–12:00)" */
 export function callTimeLabel(v: unknown): string | null {
   const o = CALL_TIME_OPTIONS.find((x) => x.id === v);
   if (!o) return null;

@@ -12,7 +12,7 @@ describe('โครงฟอร์มสมัครงาน', () => {
   it('หัวบริษัท → การ์ดตำแหน่ง → ฟอร์ม → ป้ายความมั่นใจ → ไม่เก็บเงิน → ชื่อบริษัท+เว็บ', () => {
     const order = [
       '{COMPANY_NAME_TH}</p>',
-      '{jobBoardCardTitle(job)}</p>',
+      '{publicJobTitle(job)}</p>',
       'ใช้เวลาประมาณ 1 นาที',
       "title: 'สมัครฟรี'",
       'ไม่เรียกเก็บเงิน',
@@ -20,6 +20,9 @@ describe('โครงฟอร์มสมัครงาน', () => {
     ].map((s) => src.indexOf(s));
     expect(order.every((i) => i >= 0)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
+  });
+  it('การ์ดตำแหน่งอยู่ในหัว ไม่เลื่อนตามฟอร์ม ("ห้ามเลื่อนตามให้คงไว้")', () => {
+    expect(src.indexOf('{publicJobTitle(job)}</p>')).toBeLessThan(src.indexOf('</DialogHeader>'));
   });
   it('มาจากลิงก์ = ไม่แสดงช่องช่องทาง · เข้าตรง = ยังถาม', () => {
     expect(src).toContain('<input type="hidden" value={lockedChannel} data-testid="apply-channel-locked" readOnly />');

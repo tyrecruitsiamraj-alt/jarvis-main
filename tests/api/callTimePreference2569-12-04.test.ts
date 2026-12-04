@@ -17,11 +17,14 @@ describe('เวลาเริ่มโทรตามช่วงที่เ�
     expect(callAtForPreference('evening', bkk('2026-12-04T18:59:00'))).toBeNull();
   });
   it('ยังไม่ถึงช่วง = ต้นช่วงของวันนี้', () => {
-    expect(callAtForPreference('afternoon', bkk('2026-12-04T08:00:00'))!.toISOString()).toBe(bkk('2026-12-04T13:00:00').toISOString());
+    expect(callAtForPreference('afternoon', bkk('2026-12-04T08:00:00'))!.toISOString()).toBe(bkk('2026-12-04T12:00:00').toISOString());
+    // 08:00–20:00 (เจ้าของ 4 ธ.ค. 2569): เย็นถึง 20:00 · เช้าเริ่ม 08:00
+    expect(callAtForPreference('evening', bkk('2026-12-04T19:30:00'))).toBeNull();
+    expect(callAtForPreference('morning', bkk('2026-12-04T07:00:00'))!.toISOString()).toBe(bkk('2026-12-04T08:00:00').toISOString());
     expect(callAtForPreference('evening', bkk('2026-12-04T12:00:00'))!.toISOString()).toBe(bkk('2026-12-04T16:00:00').toISOString());
   });
   it('เลยช่วงแล้ว (รวมกรอกตอนดึก) = ต้นช่วงของวันพรุ่งนี้', () => {
-    expect(callAtForPreference('morning', bkk('2026-12-04T15:00:00'))!.toISOString()).toBe(bkk('2026-12-05T09:00:00').toISOString());
+    expect(callAtForPreference('morning', bkk('2026-12-04T15:00:00'))!.toISOString()).toBe(bkk('2026-12-05T08:00:00').toISOString());
     expect(callAtForPreference('evening', bkk('2026-12-04T22:30:00'))!.toISOString()).toBe(bkk('2026-12-05T16:00:00').toISOString());
   });
   it('ได้ทุกช่วง / ไม่เลือก / ค่าแปลก = โทรตามปกติ', () => {
@@ -31,8 +34,8 @@ describe('เวลาเริ่มโทรตามช่วงที่เ�
     expect(isCallTimePreference('midnight')).toBe(false);
   });
   it('ป๊อปผู้สมัครโชว์ "สะดวกให้โทร"', () => {
-    expect(callTimeLabel('morning')).toBe('เช้า (09:00–12:00)');
-    expect(applyExtraLines({ callTime: 'evening' })).toEqual([{ label: 'สะดวกให้โทร', value: 'เย็น (16:00–19:00)' }]);
+    expect(callTimeLabel('morning')).toBe('เช้า (08:00–12:00)');
+    expect(applyExtraLines({ callTime: 'evening' })).toEqual([{ label: 'สะดวกให้โทร', value: 'เย็น (16:00–20:00)' }]);
   });
 });
 

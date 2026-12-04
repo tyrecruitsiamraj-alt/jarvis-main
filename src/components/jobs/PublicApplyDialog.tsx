@@ -7,6 +7,7 @@ import { cn } from '@/lib/utils';
 import { TONE } from '@/lib/designTokens';
 import type { JobRequest } from '@/types';
 import { jobBoardCardTitle, publicJobPositionLabel } from '@/lib/unitRequestDisplay';
+import { publicJobTitle } from '@/lib/publicJobTitle';
 import { apiFetch } from '@/lib/apiFetch';
 import { TITLE_PREFIX_OPTIONS } from '@/lib/titlePrefixOptions';
 import {
@@ -352,6 +353,14 @@ const PublicApplyDialog: React.FC<PublicApplyDialogProps> = ({ open, job, onClos
               </DialogDescription>
             </div>
           </div>
+          {/* การ์ดตำแหน่งงานอยู่กับหัว ไม่เลื่อนตามฟอร์ม (เจ้าของ 4 ธ.ค. 2569 "ห้ามเลื่อนตามให้คงไว้")
+              ตำแหน่งเด่นสุด (ตัวเดียวกับบรรทัดตำแหน่งบนการ์ดประกาศ) · จุดทำงานใต้ลงมา */}
+          {job ? (
+            <div className="mt-3 rounded-2xl bg-primary px-5 py-3 text-primary-foreground">
+              <p className="text-lg font-medium leading-tight sm:text-xl">{publicJobTitle(job)}</p>
+              <p className="mt-0.5 line-clamp-1 text-sm opacity-90">{jobBoardCardTitle(job)}</p>
+            </div>
+          ) : null}
         </DialogHeader>
 
         {submitted ? (
@@ -388,13 +397,6 @@ const PublicApplyDialog: React.FC<PublicApplyDialogProps> = ({ open, job, onClos
         ) : (
           <form onSubmit={handleSubmit} className="flex min-h-0 flex-col">
             <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-3 py-3 sm:px-4 sm:py-4">
-              {/* การ์ดตำแหน่งงาน — ชื่อตำแหน่งเด่นสุด + หน่วยงาน (แบบหัวการ์ดของไฟล์ตัวอย่าง) */}
-              {job ? (
-                <div className="rounded-2xl bg-primary px-5 py-4 text-primary-foreground">
-                  <p className="text-xl font-medium leading-tight sm:text-2xl">{jobBoardCardTitle(job)}</p>
-                  {job.unit_name ? <p className="mt-1 text-sm opacity-90">{job.unit_name}</p> : null}
-                </div>
-              ) : null}
               <div className="flex flex-col gap-5 rounded-2xl border border-border bg-background px-4 py-4 sm:px-5 sm:py-5">
               <div>
                 <p className="text-lg font-medium text-foreground">ฟอร์มสมัครงาน</p>
@@ -775,7 +777,7 @@ const PublicApplyDialog: React.FC<PublicApplyDialogProps> = ({ open, job, onClos
                         className="flex h-14 w-full flex-col items-center justify-center gap-0 rounded-xl px-2"
                       >
                         <span className="text-sm">{o.label}</span>
-                        <span className="text-xs font-normal opacity-70">{o.hint || '09:00–19:00'}</span>
+                        <span className="text-xs font-normal opacity-70">{o.hint}</span>
                       </ToggleGroupItem>
                     ))}
                   </ToggleGroup>
