@@ -6,7 +6,8 @@
  * DELETE /api/follow?id=<uuid>  → ยกเลิก (soft cancel + ยกเลิกในคิวถ้ายังไม่ถูกดึง)
  * DELETE /api/follow?id=<uuid>&purge=1 → **ลบทิ้งจริง** (admin เท่านั้น · ล้างข้อมูลทดสอบ)
  */
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
+import { toYmdBangkok } from '../../src/lib/dateTh.js';
 import { dbQuery } from '../_lib/postgres.js';
 import { FOLLOW_TEAM_REPLACEMENT } from '../../src/lib/followReplacement.js';
 import { planReplaceCallsFull, replaceSlotNote, replaceSlotRoundOfRef } from '../../src/lib/irecruitReplaceSync.js';
@@ -296,7 +297,62 @@ export function parseFollowBand(q: Record<string, unknown> | undefined): { from:
   return { from: new Date(from).toISOString(), to: new Date(to).toISOString(), since: new Date(since).toISOString() };
 }
 
+/**
+ * SELECT ของรายการติดตามตัวเดียว (รายการปกติ + ตัวซิงก์ของหน้าติดตาม · 3 ธ.ค. 2569) — `inner` = ชุดแถว follow ที่ต้องการ (ตัดก่อน join)
+ * ห้ามแยกสองชุด: ลายนิ้วมือของตัวซิงก์ต้องคิดจากแถวรูปเดียวกับที่หน้าเว็บได้จริง
+ */
+function followSelectSql(inner: string): string {
+  return `with um as (
+       select id::text as id, lower(btrim(email)) as email,
+              coalesce(nullif(btrim(nickname), ''), nullif(btrim(full_name), '')) as name
+         from ${usersTable})
+     select f.*,
+            q.status                                       as call_status,
+            coalesce(q.last_outcome, q.result->>'outcome') as call_outcome,
+            q.attempt_count                                as call_attempt,
+            q.result->>'summary'                           as call_summary,
+            (select string_agg(x.t->>'text', ' · ' order by x.ord)
+               from jsonb_array_elements(
+                      case when jsonb_typeof(q.result->'transcript') = 'array'
+                           then q.result->'transcript' else '[]'::jsonb end
+                    ) with ordinality as x(t, ord)
+              where x.t->>'role' = 'candidate'
+                and coalesce(btrim(x.t->>'text'), '') <> '')  as call_reply,
+            q.result->'next_action'                        as call_next_action,
+            q.updated_at                                   as called_at,
+            q.followup_state                               as followup_state,
+            (q.status = 'pending' and exists (
+               select 1 from ${queueTable} ql
+                where ql.channel = 'reminder' and ql.job_ref = 'follow'
+                  and ql.person_ref = coalesce(q.plan_ref, q.person_ref)
+                  and ql.push_event_id is null and ql.lumos_client_id is null)) as lumos_unsent,
+            q.payload->>'admin_phone'                      as emergency_phone,
+            -- ชื่อที่โชว์ของคน (QA รอบ 2 ข้อ 40 · เจ้าของ Choice "เพิ่มโดย" + ชื่อเล่นหน้าผู้ใช้งาน → ชื่อจริง · ห้ามอีเมล)
+            coalesce(umci.name, umce.name) as created_by_display,
+            coalesce(umui.name, umue.name) as updated_by_display,
+            coalesce(umdi.name, umde.name) as completed_by_display,
+            coalesce(umsi.name, umse.name) as staff_called_by_display
+       -- 🔴 ตัดหน้าก่อนแล้วค่อย join (เจ้าของ 10 พ.ย. 2569 "หน้าติดตามเปิดครั้งแรกให้เร็วกว่านี้อีก") — เดิม join + เรียงทั้ง 16,000 แถว
+       -- (เรียงลงดิสก์) แล้วคิดคอลัมน์หนักให้แถวก่อน offset ทุกหน้า ⇒ หน้าหลัง ๆ ช้าขึ้นเรื่อย ๆ · id = ตัวตัดสินลำดับ แถวไม่ซ้ำ/ไม่หล่นข้ามหน้า
+       from (${inner}) f
+       left join ${queueTable} q
+              on q.channel = 'reminder'
+             and q.job_ref = 'follow'
+             and q.person_ref = 'follow-' || f.id::text
+       -- id ก่อน · ไม่มี id (แถวเก่า/สร้างจากเส้นอื่น) ถอยไปจับอีเมลที่เก็บไว้ · hash join กับตารางผู้ใช้ ~60 แถว (lateral เดิมช้า +850ms/หน้า)
+       left join um umci on umci.id = f.created_by::text
+       left join um umce on umce.email = lower(btrim(f.created_by_name))
+       left join um umui on umui.id = f.updated_by::text
+       left join um umue on umue.email = lower(btrim(f.updated_by_name))
+       left join um umdi on umdi.id = f.completed_by::text
+       left join um umde on umde.email = lower(btrim(f.completed_by_name))
+       left join um umsi on umsi.id = f.staff_called_by::text
+       left join um umse on umse.email = lower(btrim(f.staff_called_by_name))
+      order by f.created_at desc, f.id desc`;
+}
+
 async function listFollow(req: AuthedReq, res: ApiRes) {
+  if (req.query?.sync === 'digest' || req.query?.sync === 'days') return await followSync(req, res);
   // เวลาแต่ละขั้น → หัว Server-Timing (3 ธ.ค. 2569 หน้าติดตามช้า 20 วิ · ฐานส่วนหลัก <0.1 วิ)
   const st = serverTimer();
   const rawLimit = typeof req.query?.limit === 'string' ? Number(req.query.limit) : NaN;
@@ -353,55 +409,11 @@ async function listFollow(req: AuthedReq, res: ApiRes) {
      * ⚠️ **ไม่ส่ง transcript ทั้งก้อน** — บางสาย 24 ตา ถ้าส่งดิบทุกแถว payload บวม
      * และไม่มีจอไหนใช้ · ต่อคำด้วย ' · ' ให้อ่านรวดเดียว ฝั่งจอตัดความยาวเอง
      */
-    `with um as (
-       select id::text as id, lower(btrim(email)) as email,
-              coalesce(nullif(btrim(nickname), ''), nullif(btrim(full_name), '')) as name
-         from ${usersTable})
-     select f.*,
-            q.status                                       as call_status,
-            coalesce(q.last_outcome, q.result->>'outcome') as call_outcome,
-            q.attempt_count                                as call_attempt,
-            q.result->>'summary'                           as call_summary,
-            (select string_agg(x.t->>'text', ' · ' order by x.ord)
-               from jsonb_array_elements(
-                      case when jsonb_typeof(q.result->'transcript') = 'array'
-                           then q.result->'transcript' else '[]'::jsonb end
-                    ) with ordinality as x(t, ord)
-              where x.t->>'role' = 'candidate'
-                and coalesce(btrim(x.t->>'text'), '') <> '')  as call_reply,
-            q.result->'next_action'                        as call_next_action,
-            q.updated_at                                   as called_at,
-            q.followup_state                               as followup_state,
-            (q.status = 'pending' and exists (
-               select 1 from ${queueTable} ql
-                where ql.channel = 'reminder' and ql.job_ref = 'follow'
-                  and ql.person_ref = coalesce(q.plan_ref, q.person_ref)
-                  and ql.push_event_id is null and ql.lumos_client_id is null)) as lumos_unsent,
-            q.payload->>'admin_phone'                      as emergency_phone,
-            -- ชื่อที่โชว์ของคน (QA รอบ 2 ข้อ 40 · เจ้าของ Choice "เพิ่มโดย" + ชื่อเล่นหน้าผู้ใช้งาน → ชื่อจริง · ห้ามอีเมล)
-            coalesce(umci.name, umce.name) as created_by_display,
-            coalesce(umui.name, umue.name) as updated_by_display,
-            coalesce(umdi.name, umde.name) as completed_by_display,
-            coalesce(umsi.name, umse.name) as staff_called_by_display
-       -- 🔴 ตัดหน้าก่อนแล้วค่อย join (เจ้าของ 10 พ.ย. 2569 "หน้าติดตามเปิดครั้งแรกให้เร็วกว่านี้อีก") — เดิม join + เรียงทั้ง 16,000 แถว
-       -- (เรียงลงดิสก์) แล้วคิดคอลัมน์หนักให้แถวก่อน offset ทุกหน้า ⇒ หน้าหลัง ๆ ช้าขึ้นเรื่อย ๆ · id = ตัวตัดสินลำดับ แถวไม่ซ้ำ/ไม่หล่นข้ามหน้า
-       from (select f.* from ${followTable} f ${followBuJoin('f')} ${listWhere}
-              order by f.created_at desc, f.id desc
-              limit $1 offset $2) f
-       left join ${queueTable} q
-              on q.channel = 'reminder'
-             and q.job_ref = 'follow'
-             and q.person_ref = 'follow-' || f.id::text
-       -- id ก่อน · ไม่มี id (แถวเก่า/สร้างจากเส้นอื่น) ถอยไปจับอีเมลที่เก็บไว้ · hash join กับตารางผู้ใช้ ~60 แถว (lateral เดิมช้า +850ms/หน้า)
-       left join um umci on umci.id = f.created_by::text
-       left join um umce on umce.email = lower(btrim(f.created_by_name))
-       left join um umui on umui.id = f.updated_by::text
-       left join um umue on umue.email = lower(btrim(f.updated_by_name))
-       left join um umdi on umdi.id = f.completed_by::text
-       left join um umde on umde.email = lower(btrim(f.completed_by_name))
-       left join um umsi on umsi.id = f.staff_called_by::text
-       left join um umse on umse.email = lower(btrim(f.staff_called_by_name))
-      order by f.created_at desc, f.id desc`,
+    followSelectSql(
+      `select f.* from ${followTable} f ${followBuJoin('f')} ${listWhere}
+         order by f.created_at desc, f.id desc
+         limit $1 offset $2`,
+    ),
     [limit, offset, ...bandParams, buSet, ...extraParams],
   );
   st.mark('rows');
@@ -421,13 +433,8 @@ async function listFollow(req: AuthedReq, res: ApiRes) {
   st.mark('count');
   const total = Number(countRows[0]?.n ?? rows.length);
   // ชื่อเจ้าของเบอร์ฉุกเฉิน (เจ้าของ 29 ต.ค. 2569 "เติมชื่อเจ้าของเบอร์") — หาไม่เจอ = ขึ้นแค่เบอร์
-  const items = rows.map(toResponse);
-  const emgNames = await staffNamesOfPhones(items.map((it) => it.emergency_phone));
+  const items = await withEmergencyNames(rows.map(toResponse));
   st.mark('names');
-  for (const it of items) {
-    const k = (it.emergency_phone ?? '').replace(/\D/g, '').slice(-9);
-    if (k && emgNames.has(k)) (it as Record<string, unknown>).emergency_name = emgNames.get(k);
-  }
   res.setHeader?.('Server-Timing', st.header());
   return res.status(200).json({
     items,
@@ -437,6 +444,78 @@ async function listFollow(req: AuthedReq, res: ApiRes) {
     offset,
     has_more: offset + rows.length < total,
   });
+}
+
+/** ชื่อเจ้าของเบอร์ฉุกเฉิน (เจ้าของ 29 ต.ค. 2569) — ตัวเดียวกับรายการปกติ */
+async function withEmergencyNames<T extends { emergency_phone?: string | null }>(items: T[]): Promise<T[]> {
+  const emgNames = await staffNamesOfPhones(items.map((it) => it.emergency_phone ?? null));
+  for (const it of items) {
+    const k = (it.emergency_phone ?? '').replace(/\D/g, '').slice(-9);
+    if (k && emgNames.has(k)) (it as Record<string, unknown>).emergency_name = emgNames.get(k);
+  }
+  return items;
+}
+
+/**
+ * ═══ ตัวซิงก์ของหน้าติดตาม (3 ธ.ค. 2569 เจ้าของ "แก้หน้าติดตามต่อ" · ทาง ก "จำสายไว้ในเครื่อง") ═══
+ * หน้าเว็บจำสายไว้ในเครื่อง แล้วเปิดครั้งต่อไปโหลดเฉพาะ "วันนัด" ที่เปลี่ยน — ตัวคิดทุกตัวบนหน้ายังได้สายครบชุดเหมือนเดิม
+ * - `?sync=digest` = ลายนิ้วมือต่อวันนัด (วันที่ไทยของ scheduled_at · ไม่มีวันนัด = 'none') คิดจากแถวรูปเดียวกับที่ส่งจริง
+ * - `?sync=days&days=a,b` = สายของวันนัดเหล่านั้น + ลายนิ้วมือของชุดที่ส่งไปจริง (กันสายเปลี่ยนระหว่างสองคำขอ)
+ * 🔴 ไม่พึ่งเวลาแก้ไข (updated_at) — มีกว่า 30 จุดที่เขียนสาย/คิวโดยไม่การันตีว่าจดเวลา ⇒ เทียบเนื้อแถวทั้งแถวแทน
+ */
+const SYNC_DAY_RE = /^(\d{4}-\d{2}-\d{2}|none)$/;
+const syncDayOf = (scheduledAt: string | null | undefined): string => {
+  if (!scheduledAt) return 'none';
+  const d = new Date(scheduledAt);
+  return Number.isNaN(d.getTime()) ? 'none' : toYmdBangkok(d);
+};
+export function followDayDigest(items: ReadonlyArray<{ id: string; scheduled_at?: string | null }>): Record<string, { n: number; h: string }> {
+  const byDay = new Map<string, Array<{ id: string; json: string }>>();
+  for (const it of items) {
+    const k = syncDayOf(it.scheduled_at);
+    const list = byDay.get(k) ?? [];
+    list.push({ id: String(it.id), json: JSON.stringify(it) });
+    byDay.set(k, list);
+  }
+  const out: Record<string, { n: number; h: string }> = {};
+  for (const [k, list] of byDay) {
+    list.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+    const h = createHash('sha1');
+    for (const x of list) h.update(x.json).update('\n');
+    out[k] = { n: list.length, h: h.digest('hex').slice(0, 20) };
+  }
+  return out;
+}
+
+async function followSync(req: AuthedReq, res: ApiRes) {
+  const st = serverTimer();
+  const buSet = await viewerBuSet(req.user);
+  const visible = buVisibleSql(followBuSql('f'), '$1');
+  let inner = `select f.* from ${followTable} f ${followBuJoin('f')} where ${visible}`;
+  const params: unknown[] = [buSet];
+  if (req.query?.sync === 'days') {
+    const days = String(req.query?.days ?? '')
+      .split(',')
+      .map((x) => x.trim())
+      .filter((x) => SYNC_DAY_RE.test(x))
+      .slice(0, 500);
+    if (days.length === 0) return sendError(res, 400, 'Bad request', 'ต้องระบุวันนัดที่ต้องการ');
+    const dates = days.filter((d) => d !== 'none');
+    params.push(dates);
+    inner += ` and ((f.scheduled_at is not null and to_char(f.scheduled_at at time zone 'Asia/Bangkok', 'YYYY-MM-DD') = any($2::text[]))${days.includes('none') ? ' or f.scheduled_at is null' : ''})`;
+  }
+  const { rows } = await dbQuery<FollowRow>(followSelectSql(inner), params);
+  st.mark('rows');
+  const items = await withEmergencyNames(rows.map(toResponse));
+  st.mark('names');
+  const days = followDayDigest(items as Array<{ id: string; scheduled_at?: string | null }>);
+  st.mark('digest');
+  res.setHeader?.('Server-Timing', st.header());
+  res.setHeader?.('Cache-Control', 'no-store');
+  // ผู้ดู + สิทธิ์ BU = ที่เก็บของเครื่อง (สลับบัญชี/สิทธิ์เปลี่ยน = คนละชุด ไม่ปนกัน)
+  const viewer = createHash('sha1').update(`${req.user.sub}|${JSON.stringify(buSet)}`).digest('hex').slice(0, 16);
+  if (req.query?.sync === 'digest') return res.status(200).json({ viewer, total: items.length, days });
+  return res.status(200).json({ viewer, items, days });
 }
 
 export type ParsedFollowInput = {

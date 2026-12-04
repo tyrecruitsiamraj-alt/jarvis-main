@@ -13,7 +13,9 @@ describe('ชื่อเจ้าของเบอร์ฉุกเฉิน'
     expect(lib).toContain('export async function staffNamesOfPhones(');
     expect(lib).toContain('if (r.names.length === 1 && r.names[0]) out.set(r.k, r.names[0]);');
     const h = read('api/_handlers/follow.ts');
-    expect(h).toContain('const emgNames = await staffNamesOfPhones(items.map((it) => it.emergency_phone));');
+    // 3 ธ.ค. 2569 ตัวเติมชื่อแยกเป็นฟังก์ชัน ใช้ทั้งรายการปกติและตัวซิงก์ของหน้าติดตาม
+    expect(h).toContain('const emgNames = await staffNamesOfPhones(items.map((it) => it.emergency_phone ?? null));');
+    expect(h).toContain('const items = await withEmergencyNames(rows.map(toResponse));');
   });
   it('จอ: "เบอร์ · ชื่อ" บนแถว และในป๊อปรอบ · หาไม่เจอ = ขึ้นแค่เบอร์', () => {
     const cal = read('src/components/follow/FollowPlanningCalendar.tsx');

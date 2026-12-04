@@ -1,3 +1,4 @@
+import { clearFollowSyncCache } from '@/lib/followSyncCache';
 import React, { createContext, useContext, useState, useCallback, useEffect, useMemo } from 'react';
 import { User, UserRole } from '@/types';
 import { apiFetch } from '@/lib/apiFetch';
@@ -385,6 +386,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
     clearJobStaffApiCache();
     clearJobUnitPageSession();
+    // สายติดตามที่จำไว้ในเครื่อง (ชื่อ/เบอร์) — ออกจากระบบ = ล้างทันที (3 ธ.ค. 2569 · กติกา PDPA ที่สัญญากับเจ้าของ)
+    await clearFollowSyncCache();
     setUser(null);
   }, []);
 

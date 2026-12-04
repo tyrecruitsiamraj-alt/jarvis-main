@@ -58,7 +58,9 @@ describe('เปิดหน้าติดตามครั้งแรก (10
   it('ตัดหน้าจากตารางติดตามก่อนแล้วค่อย join · ลำดับมีตัวตัดสิน (id) แถวไม่ซ้ำ/ไม่หล่นข้ามหน้า', () => {
     const h = readFileSync('api/_handlers/follow.ts', 'utf8');
     // 10 พ.ย. 2569 กรอง BU ในซับคิวรีเดียวกัน (followBuJoin · listWhere) — ยังตัดหน้าก่อน join
-    expect(h).toMatch(/from \(select f\.\* from \$\{followTable\} f \$\{followBuJoin\('f'\)\} \$\{listWhere\}\s+order by f\.created_at desc, f\.id desc\s+limit \$1 offset \$2\) f/);
+    // 3 ธ.ค. 2569 SELECT ตัวเดียว (`followSelectSql`) รับชุดแถวที่ตัดแล้วเข้าไป join
+    expect(h).toContain('       from (${inner}) f');
+    expect(h).toMatch(/followSelectSql\(\s*`select f\.\* from \$\{followTable\} f \$\{followBuJoin\('f'\)\} \$\{listWhere\}\s+order by f\.created_at desc, f\.id desc\s+limit \$1 offset \$2`/);
     expect(h).not.toMatch(/\$\{listWhere\}\s+order by f\.created_at desc\s+limit \$1 offset \$2/);
   });
 });

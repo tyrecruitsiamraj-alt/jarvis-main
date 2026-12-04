@@ -18,7 +18,8 @@ import { describe, expect, it, vi, beforeEach } from 'vitest';
 const apiFetch = vi.fn();
 vi.mock('@/lib/apiFetch', () => ({ apiFetch: (...a: unknown[]) => apiFetch(...a) }));
 
-const { listFollowEntries } = await import('../../src/lib/followApi.js');
+// 3 ธ.ค. 2569 ทั้งตารางผ่านที่เก็บในเครื่องก่อน (`followSync2569-12-03.test.ts`) — ไฟล์นี้คุมตัวโหลดเต็มทีละหน้า (ทางถอย)
+const { listFollowEntriesFull: listFollowEntries } = await import('../../src/lib/followApi.js');
 
 const page = (n: number, total: number, hasMore: boolean) => ({
   ok: true,

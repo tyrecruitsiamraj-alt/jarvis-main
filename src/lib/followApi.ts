@@ -4,6 +4,8 @@ import type { LumosNextAction } from '@/lib/lumosDispatchApi';
 import type { FollowOutcome } from '@/lib/followOutcome';
 import type { FollowStaffCallOutcome } from '@/lib/followStaffCall';
 import { withFollowDayCalls } from '@/lib/followDayCall';
+import { toYmdBangkok } from '@/lib/dateTh';
+import { chunkFollowDays, diffFollowDays, readFollowDays, sortFollowLikeServer, writeFollowDays, type FollowDayDigest } from '@/lib/followSyncCache';
 
 export type FollowCallStatus = 'pending' | 'delivered' | 'completed' | 'failed' | 'cancelled';
 
@@ -285,6 +287,76 @@ export function followListShortfall(): { loaded: number; total: number } | null 
 }
 
 export async function listFollowEntries(filter?: FollowListFilter): Promise<FollowEntry[]> {
+  // ทั้งตาราง = ผ่านที่เก็บในเครื่อง (โหลดเฉพาะวันนัดที่เปลี่ยน · 3 ธ.ค. 2569) · ใช้ไม่ได้ = โหลดเต็มแบบเดิม
+  if (!filter?.topic && !filter?.groupId) {
+    try {
+      return withFollowDayCalls(await listFollowEntriesSynced());
+    } catch {
+      /* ที่เก็บในเครื่องใช้ไม่ได้/ซิงก์ล้ม — ถอยไปโหลดเต็มชุดจาก server (ข้อมูลชุดเดียวกัน) */
+    }
+  }
+  return listFollowEntriesFull(filter);
+}
+
+/**
+ * ═══ ซิงก์กับที่เก็บในเครื่อง (`followSyncCache.ts`) ═══
+ * ① ลายนิ้วมือต่อวันนัดจาก server ② เทียบกับที่เก็บ ③ โหลดเฉพาะวันที่เปลี่ยน (ก้อนละ ~2,500 สาย พร้อมกัน)
+ * ④ เก็บวันที่โหลดมา + ลบวันที่หายไป ⑤ รวมทุกวัน เรียงแบบเส้นเดิม · ยอดรวมต้องเท่า digest ไม่งั้นโยน (ถอยไปโหลดเต็ม)
+ */
+async function listFollowEntriesSynced(): Promise<FollowEntry[]> {
+  const r = await apiFetch('/api/follow?sync=digest');
+  if (!r.ok) throw new Error(await readError(r));
+  const digest = (await r.json()) as { viewer: string; total: number; days: FollowDayDigest };
+  const today = toYmdBangkok(new Date());
+  let cached: Map<string, { h: string; rows: FollowEntry[] }>;
+  try {
+    cached = await readFollowDays(digest.viewer, today);
+  } catch {
+    cached = new Map();
+  }
+  const { fetch: need, remove } = diffFollowDays(digest.days, cached);
+  const fresh: Array<{ day: string; h: string; rows: FollowEntry[] }> = [];
+  const chunks = chunkFollowDays(need, digest.days);
+  for (let i = 0; i < chunks.length; i += FOLLOW_PAGE_CONCURRENCY) {
+    const got = await Promise.all(
+      chunks.slice(i, i + FOLLOW_PAGE_CONCURRENCY).map(async (days) => {
+        const res = await apiFetch(`/api/follow?sync=days&days=${encodeURIComponent(days.join(','))}`);
+        if (!res.ok) throw new Error(await readError(res));
+        return (await res.json()) as { items: FollowEntry[]; days: FollowDayDigest };
+      }),
+    );
+    for (const g of got) {
+      const byDay = new Map<string, FollowEntry[]>();
+      for (const it of g.items) {
+        const k = followSyncDayOf(it.scheduled_at);
+        byDay.set(k, [...(byDay.get(k) ?? []), it]);
+      }
+      for (const [day, info] of Object.entries(g.days)) fresh.push({ day, h: info.h, rows: byDay.get(day) ?? [] });
+    }
+  }
+  for (const f of fresh) cached.set(f.day, { h: f.h, rows: f.rows });
+  // วันที่ขอแต่ไม่มีสายแล้ว (ระหว่างสองคำขอ) = ลบ
+  const gotDays = new Set(fresh.map((f) => f.day));
+  const gone = [...remove, ...need.filter((d) => !gotDays.has(d))];
+  for (const d of gone) cached.delete(d);
+  const all = sortFollowLikeServer([...cached.values()].flatMap((v) => v.rows));
+  // ยอดต้องเท่ากับที่ server นับตอนทำลายนิ้วมือ (สายเพิ่ม/ลบระหว่างทางยอมให้ต่างได้เฉพาะวันที่เพิ่งโหลด) — ต่างมาก = ไม่ใช้ของในเครื่อง
+  const drift = Math.abs(all.length - digest.total);
+  if (drift > fresh.reduce((s, f) => s + f.rows.length, 0) + 50) throw new Error('follow sync total mismatch');
+  void writeFollowDays(digest.viewer, today, fresh, gone).catch(() => undefined);
+  lastFollowListShortfall = null;
+  return all;
+}
+
+/** วันนัด (วันที่ไทย) ของสาย — ตัวเดียวกับ server (`syncDayOf` ใน api/_handlers/follow.ts) */
+function followSyncDayOf(scheduledAt: string | null | undefined): string {
+  if (!scheduledAt) return 'none';
+  const d = new Date(scheduledAt);
+  return Number.isNaN(d.getTime()) ? 'none' : toYmdBangkok(d);
+}
+
+/** โหลดเต็มชุดจาก server ทีละหน้า (เส้นเดิม) — ใช้ตอนกรองหัวข้อ/กลุ่ม และตอนที่เก็บในเครื่องใช้ไม่ได้ */
+export async function listFollowEntriesFull(filter?: FollowListFilter): Promise<FollowEntry[]> {
   const first = await fetchFollowPage(0, undefined, filter);
   lastFollowListShortfall = null;
   const all: FollowEntry[] = [...first.items];
