@@ -19,6 +19,7 @@ import { chatCompletion, OpenAiError, type ChatMessage } from '../_lib/aiAssista
 import { AI_TOOLS, apiIndex, clip, maskPersonal, resolveCall, runRead, searchApi } from '../_lib/aiAssistant/tools.js';
 import { inventedValue, maskUserMessages, restorePersonal } from '../_lib/aiAssistant/guards.js';
 import { recordUnanswered } from '../_lib/aiAssistant/unanswered.js';
+import { aiGateFor } from '../_lib/aiAssistant/functionGate.js';
 import { bkkDay } from '../../src/lib/recruitAudience.js';
 
 const ToolCall = z.object({
@@ -108,7 +109,12 @@ async function handler(req: AuthedReq, res: ApiRes) {
   const messages: ChatMessage[] = masked.map((m) => (m.role === 'tool' ? { ...m, content: clip(maskPersonal(m.content)) } : m));
   const added: ChatMessage[] = [];
   const nickname = await nicknameOf(req.user.sub, req.user.email);
-  const system: ChatMessage = { role: 'system', content: systemPrompt(nickname, req.user.role) };
+  // ตอบได้แค่ตามสิทธิ์ฟังก์ชันของคนถาม (เจ้าของ 4 ธ.ค. 2569) — บอก AI ล่วงหน้า + ด่านโค้ดกันทุกคำสั่งอีกชั้น (`functionGate.ts`)
+  const { gate, denied } = await aiGateFor(req.user.role);
+  const deniedNote = denied.length
+    ? `\n- 🔴 บัญชีนี้ไม่มีสิทธิ์เรื่อง: ${denied.join(' · ')} — ถูกถามเรื่องพวกนี้ให้ตอบว่าดูไม่ได้เพราะไม่มีสิทธิ์ ให้ขอสิทธิ์จากผู้ดูแลระบบ ห้ามเรียกคำสั่ง ห้ามเดา ห้ามตอบจากเรื่องอื่นที่ใกล้เคียง`
+    : '';
+  const system: ChatMessage = { role: 'system', content: systemPrompt(nickname, req.user.role) + deniedNote };
   const lastQuestion = [...parsed.data.messages].reverse().find((m) => m.role === 'user')?.content ?? '';
   const deadline = AbortSignal.timeout(DEADLINE_MS);
 
@@ -149,6 +155,12 @@ async function handler(req: AuthedReq, res: ApiRes) {
         const resolved = resolveCall(method, String(args.path ?? ''));
         if (!resolved.ok) {
           answer(resolved.message);
+          continue;
+        }
+        // สิทธิ์ฟังก์ชันของคนถาม — ไม่มีสิทธิ์ = ไม่เรียก (ทั้งอ่านและเสนอการ์ด)
+        const allowed = gate(resolved.pathname, method);
+        if (!allowed.ok) {
+          answer(allowed.message);
           continue;
         }
         if (method === 'GET') {
