@@ -27,7 +27,7 @@ const apiPost = (over: Record<string, unknown> = {}) => ({
 describe('คำบนจอตามสเปก', () => {
   it('8 สถานะ + สำเร็จไม่มีลิงก์', () => {
     const t = (status: string, post_url: string | null = null) => phoneBoxStatusText({ status, post_url }).text;
-    expect(t('awaiting_executor')).toBe('รับงานแล้ว รอคิว');
+    expect(t('awaiting_executor')).toBe('รับงานแล้ว รอเครื่องโพสต์');
     expect(t('preparing')).toBe('กำลังเตรียมโพสต์');
     expect(t('submitting')).toBe('กำลังส่ง');
     expect(t('submitted', 'https://www.facebook.com/groups/1/posts/2')).toBe('โพสต์สำเร็จ');

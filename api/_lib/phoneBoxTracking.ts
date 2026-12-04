@@ -251,6 +251,67 @@ export async function runPhoneBoxBackfill(fetchImpl: typeof fetch = fetch, now =
   return out;
 }
 
+export type PhoneBoxReconcile = {
+  since: string;
+  jarvis: { orders: number; posts: number };
+  phoneBox: { orders: number; posts: number };
+  /** มีใน Jarvis แต่ phone-box ไม่มี request_id นี้ */
+  missingInPhoneBox: Array<{ request_id: string; request_no: string | null; group_name: string | null; status: string | null }>;
+  /** phone-box มี request_id ของ Jarvis แต่ Jarvis ไม่มีงานนี้ */
+  missingInJarvis: Array<{ request_id: string; group_name: string | null; status: string | null }>;
+  /** มีทั้งสองฝั่งแต่สถานะไม่ตรง (ผลตอนเทียบ — Jarvis อาจยังไม่ได้อ่านรอบล่าสุด) */
+  statusDiff: Array<{ request_id: string; jarvis: string | null; phoneBox: string | null }>;
+  skipped?: string;
+};
+
+/**
+ * เทียบงานของ Jarvis กับรายการของ phone-box ราย request_id (เจ้าของ 4 ธ.ค. 2569 — ทีม phone-box ขอ "แจ้งเฉพาะรายการที่ไม่ตรง")
+ * 🔴 อ่านอย่างเดียว ไม่เขียนฐาน ไม่สร้างงาน · เทียบเฉพาะใบที่สั่งตั้งแต่ `since`
+ */
+export async function reconcilePhoneBox(sinceIso: string, fetchImpl: typeof fetch = fetch): Promise<PhoneBoxReconcile> {
+  const out: PhoneBoxReconcile = { since: sinceIso, jarvis: { orders: 0, posts: 0 }, phoneBox: { orders: 0, posts: 0 }, missingInPhoneBox: [], missingInJarvis: [], statusDiff: [] };
+  const key = await savedPhoneBoxKey();
+  if (!key) return { ...out, skipped: 'ยังไม่ได้ใส่กุญแจ phone-box' };
+  const baseUrl = (await getPhoneBoxKeyView()).base_url;
+  const { rows } = await dbQuery<{ id: string; request_no: string | null; posts: PhoneBoxTrackedPost[] | null }>(
+    `select id::text as id, request_no, job_snapshot->'phone_box_posts' as posts from ${ORDERS}
+      where job_snapshot->>'sent_via' = 'phone-box' and created_at >= $1::timestamptz`,
+    [sinceIso],
+  );
+  const mine = new Map<string, { request_no: string | null; post: PhoneBoxTrackedPost }>();
+  const myOrders = new Set<string>();
+  for (const r of rows) {
+    myOrders.add(r.id.toLowerCase());
+    for (const p of Array.isArray(r.posts) ? r.posts : []) if (p.request_id) mine.set(p.request_id, { request_no: r.request_no, post: p });
+  }
+  out.jarvis = { orders: rows.length, posts: mine.size };
+  const theirs = new Map<string, Partial<PhoneBoxTrackedPost>>();
+  const theirOrders = new Set<string>();
+  let page = 1;
+  let totalPages = 1;
+  do {
+    const b = (await getPost(baseUrl, key, `/v1/posts?page=${page}&page_size=100`, fetchImpl)) as { posts?: unknown; total_pages?: unknown } | null;
+    totalPages = Math.min(Number(b?.total_pages) || 1, 500);
+    for (const raw of Array.isArray(b?.posts) ? b!.posts : []) {
+      const p = parsePhoneBoxPost(raw);
+      const oid = orderIdOfRequestId(p.request_id);
+      // นับเฉพาะงานของใบที่อยู่ในช่วง (phone-box ไม่ได้กรองวันให้)
+      if (!oid || !p.request_id || !myOrders.has(oid)) continue;
+      theirs.set(p.request_id, p);
+      theirOrders.add(oid);
+    }
+    page += 1;
+  } while (page <= totalPages);
+  out.phoneBox = { orders: theirOrders.size, posts: theirs.size };
+  for (const [rid, m] of mine) {
+    const t = theirs.get(rid);
+    if (!t) out.missingInPhoneBox.push({ request_id: rid, request_no: m.request_no, group_name: m.post.group_name ?? null, status: m.post.status ?? null });
+    else if ((t.status ?? null) !== (m.post.status ?? null)) out.statusDiff.push({ request_id: rid, jarvis: m.post.status ?? null, phoneBox: t.status ?? null });
+  }
+  for (const [rid, t] of theirs) if (!mine.has(rid)) out.missingInJarvis.push({ request_id: rid, group_name: t.group_name ?? null, status: t.status ?? null });
+  return out;
+}
+
 let running = false;
 let stopped = false;
 

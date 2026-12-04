@@ -46,6 +46,8 @@ export type PhoneBoxTrackedPost = {
   checked_at?: string | null;
   /** อ่านรอบล่าสุดไม่ได้เพราะอะไร · null = อ่านได้ */
   check_error?: string | null;
+  /** event_id ล่าสุดที่ webhook ของ phone-box ส่งมา — ตัวเดิมซ้ำ = ข้าม (4 ธ.ค. 2569) */
+  last_event_id?: string | null;
 };
 
 /** รอคิว/กำลังเตรียม/กำลังส่ง — อ่านทุก 60 วิ */
@@ -75,8 +77,8 @@ export function phoneBoxStatusText(v: {
 function phoneBoxStatusBase(v: { status?: string | null; post_url?: string | null }): { text: string; tone: PhoneBoxStatusTone } {
   switch (v.status ?? '') {
     case 'awaiting_executor':
-      // phone-box รับงานแล้ว ยังไม่ถึงคิวเครื่อง (เจ้าของ 4 ธ.ค. 2569 "ถ้าได้ awaiting_executor ให้แสดง รับงานแล้ว รอคิว")
-      return { text: 'รับงานแล้ว รอคิว', tone: 'warn' };
+      // phone-box รับงานแล้ว ยังไม่มีเครื่องหยิบไปโพสต์ (ทีม phone-box 4 ธ.ค. 2569 "ให้แสดงว่า รับงานแล้ว รอเครื่องโพสต์")
+      return { text: 'รับงานแล้ว รอเครื่องโพสต์', tone: 'warn' };
     case 'preparing':
       return { text: 'กำลังเตรียมโพสต์', tone: 'warn' };
     case 'submitting':

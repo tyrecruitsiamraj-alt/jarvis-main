@@ -36,11 +36,21 @@ export function keyMatches(key: string, hashes: readonly string[]): boolean {
   });
 }
 
+/** key จาก `x-api-key` หรือ `Authorization: Bearer <key>` (phone-box ขอแบบ Bearer · 4 ธ.ค. 2569) */
+export function integrationKeyOf(req: ApiReq): string {
+  const raw = req.headers?.['x-api-key'];
+  const x = (Array.isArray(raw) ? raw[0] : raw)?.trim() ?? '';
+  if (x) return x;
+  const a = req.headers?.authorization;
+  const auth = (Array.isArray(a) ? a[0] : a)?.trim() ?? '';
+  const m = /^Bearer\s+(.+)$/i.exec(auth);
+  return m ? m[1].trim() : '';
+}
+
 export function withIntegrationKey(name: string, handler: IntegrationHandler): IntegrationHandler {
   return async (req: ApiReq, res: ApiRes) => {
-    const raw = req.headers?.['x-api-key'];
-    const key = (Array.isArray(raw) ? raw[0] : raw)?.trim() ?? '';
-    if (!key) return sendError(res, 401, 'Unauthorized', 'ต้องส่ง header x-api-key');
+    const key = integrationKeyOf(req);
+    if (!key) return sendError(res, 401, 'Unauthorized', 'ต้องส่ง header x-api-key หรือ Authorization: Bearer');
     let hashes: string[];
     try {
       hashes = await activeHashes(name);

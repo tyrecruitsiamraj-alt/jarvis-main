@@ -32,6 +32,7 @@ import {
 } from '../_lib/soScrapingOptions.js';
 import { getLineBotKeyView, LINE_BOT_KEY_NAME, saveLineBotKey } from '../_lib/lineBotSoWork.js';
 import { getPhoneBoxKeyView, listPhoneBoxRoutes, PHONE_BOX_KEY_NAME, readPhoneBoxStatus, savedPhoneBoxKey, savePhoneBoxKey, setPhoneBoxRoute } from '../_lib/phoneBox.js';
+import { reconcilePhoneBox } from '../_lib/phoneBoxTracking.js';
 
 const KEYS = tableInAppSchema('app_integration_keys');
 const LEADS = tableInAppSchema('so_scraping_comment_leads');
@@ -124,6 +125,11 @@ async function handler(req: AuthedReq, res: ApiRes) {
     }
     if (m === 'POST') {
       const body = (await readJsonBody(req)) as { name?: unknown; outbound?: unknown; test?: unknown; key?: unknown; base_url?: unknown } | null;
+      // เทียบงานกับ phone-box ราย request_id (4 ธ.ค. 2569 · อ่านอย่างเดียว ไม่สร้างงาน) — แอดมินเท่านั้น (ทั้งเส้นนี้)
+      const since = (body as { reconcile_since?: unknown } | null)?.reconcile_since;
+      if (body?.outbound === PHONE_BOX_KEY_NAME && typeof since === 'string' && !Number.isNaN(Date.parse(since))) {
+        return res.status(200).json(await reconcilePhoneBox(new Date(since).toISOString()));
+      }
       if (body?.outbound === PHONE_BOX_KEY_NAME && body.test === true) {
         const baseUrl = normalizeSoBaseUrl(body.base_url);
         if (!baseUrl) return sendError(res, 400, 'Bad request', 'URL ต้องขึ้นต้นด้วย https://');

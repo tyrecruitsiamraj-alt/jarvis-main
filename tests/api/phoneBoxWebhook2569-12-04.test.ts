@@ -36,8 +36,8 @@ describe('webhook phone-box', () => {
 
 describe('คำสถานะบนจอ', () => {
   it('รับงานแล้ว รอคิว · ตรวจไม่ได้ชั่วคราวคงสถานะล่าสุด', () => {
-    expect(phoneBoxStatusText({ status: 'awaiting_executor' }).text).toBe('รับงานแล้ว รอคิว');
-    expect(phoneBoxStatusText({ status: 'awaiting_executor', check_error: 'phone-box ตอบ 502' }).text).toBe('ตรวจสถานะไม่ได้ชั่วคราว · ล่าสุด รับงานแล้ว รอคิว');
+    expect(phoneBoxStatusText({ status: 'awaiting_executor' }).text).toBe('รับงานแล้ว รอเครื่องโพสต์');
+    expect(phoneBoxStatusText({ status: 'awaiting_executor', check_error: 'phone-box ตอบ 502' }).text).toBe('ตรวจสถานะไม่ได้ชั่วคราว · ล่าสุด รับงานแล้ว รอเครื่องโพสต์');
     expect(phoneBoxStatusText({ status: null, check_error: 'timeout' }).text).toBe('ตรวจสถานะไม่ได้ชั่วคราว');
   });
 });
@@ -51,5 +51,21 @@ describe('ตัวอ่านสถานะทุก 60 วิ อ่าน�
     const picked = pickDueReads([[fresh, fresh], [stale]], now, 1);
     expect([...picked]).toEqual([[1, [0]]]);
     expect([...pickDueReads([[fresh, fresh], [stale]], now, 10).values()].flat()).toHaveLength(3);
+  });
+});
+
+import { integrationKeyOf } from '../../api/_lib/integrationKeyAuth';
+describe('Bearer key + event_id', () => {
+  it('รับ key จาก Authorization: Bearer หรือ x-api-key', () => {
+    expect(integrationKeyOf({ headers: { authorization: 'Bearer abc123' } } as never)).toBe('abc123');
+    expect(integrationKeyOf({ headers: { 'x-api-key': 'k1' } } as never)).toBe('k1');
+    expect(integrationKeyOf({ headers: {} } as never)).toBe('');
+  });
+  it('event_id ซ้ำ = ข้าม · เทียบงานกับ phone-box อ่านอย่างเดียว', () => {
+    const h = readFileSync('api/_handlers/phone-box-webhook.ts', 'utf8');
+    expect(h).toContain("lastEvent.get(it.request_id as string) === it.last_event_id");
+    const t = readFileSync('api/_lib/phoneBoxTracking.ts', 'utf8');
+    const fn = t.slice(t.indexOf('export async function reconcilePhoneBox'), t.indexOf('let running = false;'));
+    expect(fn).not.toMatch(/update |insert |savePosts|sendPhoneBoxPost/);
   });
 });
