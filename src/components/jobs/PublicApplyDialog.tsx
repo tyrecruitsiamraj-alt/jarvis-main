@@ -24,6 +24,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { CheckCircle2, ClipboardList, Loader2, Lock, MapPin, Paperclip, PhoneCall, Send, UserRound, X } from 'lucide-react';
+import { BrandMark, BrandTitle } from '@/components/shared/BrandMark';
 import { lineBotChannelOf, referralSourceOfChannel } from '@/lib/referralChannel';
 import PdpaConsentCheck from '@/components/shared/PdpaConsentCheck';
 import { PDPA_CONSENT_REQUIRED_MESSAGE, PDPA_CONSENT_TEXT_APPLICANT } from '@/lib/pdpaConsent';
@@ -330,13 +331,13 @@ const PublicApplyDialog: React.FC<PublicApplyDialogProps> = ({ open, job, onClos
       <DialogContent className="flex max-h-[92dvh] w-[calc(100%-1.5rem)] max-w-[34rem] flex-col gap-0 overflow-hidden rounded-3xl border-border/70 p-0">
         {/* Header */}
         <DialogHeader className="shrink-0 space-y-0 border-b border-border/50 bg-gradient-to-b from-primary/[0.07] to-transparent px-5 py-4 text-left sm:px-6">
-          <div className="flex items-start gap-3">
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-primary/12 text-primary">
-              <UserRound className="h-5 w-5" />
-            </span>
+          {/* โลโก้บริษัท + "ฟอร์มสมัครงาน" (เจ้าของ 4 ธ.ค. 2569 "ทำให้น่าเชื่อถือกว่านี้ได้ไหม เพิ่มโลโก้ แล้วก็บอกว่า ฟอร์มสมัครงาน") */}
+          <div className="flex items-center gap-3">
+            <BrandMark size="md" className="h-12 w-12 shrink-0 rounded-xl" />
             <div className="min-w-0 flex-1">
+              <BrandTitle className="block text-xs font-medium text-muted-foreground" />
               <DialogTitle className="text-base font-medium leading-tight sm:text-lg">
-                {submitted ? 'ส่งใบสมัครแล้ว' : 'กรอกใบสมัครงาน'}
+                {submitted ? 'ส่งใบสมัครแล้ว' : 'ฟอร์มสมัครงาน'}
               </DialogTitle>
               <DialogDescription className="mt-0.5 line-clamp-2 text-xs leading-snug sm:text-[13px]">
                 {submitted
