@@ -71,3 +71,23 @@ export function aftercareRoundsSummary(rounds: AftercareRound[]): string {
   if (overdue > 0) parts.push(`เลยกำหนดแล้ว ${overdue} รอบ`);
   return parts.join(' · ');
 }
+
+/**
+ * ═══ "เลยรอบที่ควรโทร" นิยามเดียว (QA 5 ธ.ค. 2569 ข้อ 38 · เจ้าของ Choice "เตือนคนดูแล ค้างเกิน 2 วันเตือนหัวหน้า BU") ═══
+ * รอบ preset (3/7/30 วันหลังเริ่มงาน) ที่วันที่ผ่านไปแล้ว และยังไม่มีผลการโทรดูแลตั้งแต่วันรอบนั้น
+ * เดิมนับแค่ "วันรอบผ่านไปแล้ว" ⇒ ลงผลแล้วก็ยังเลยรอบตลอดไป · คืนวันที่ของรอบแรกที่ค้าง (`YYYY-MM-DD`) · null = ไม่ค้าง
+ * หน้าดูแล (การ์ด/แถว) กับตัวเตือนใช้ตัวนี้ตัวเดียว
+ */
+export function presetOverdueSince(
+  startDate: string | null | undefined,
+  lastContactAt: string | null | undefined,
+  now: Date = new Date(),
+): string | null {
+  const contactDay = lastContactAt ? new Date(lastContactAt).toLocaleDateString('en-CA', { timeZone: 'Asia/Bangkok' }) : null;
+  for (const r of buildAftercareRounds(startDate, now)) {
+    if (!r.overdue) continue;
+    if (contactDay && contactDay >= r.date) continue; // ลงผลตั้งแต่วันรอบนี้แล้ว
+    return r.date;
+  }
+  return null;
+}

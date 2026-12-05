@@ -15035,3 +15035,12 @@ Choice: ข้อ 5 "เหลือแค่ที่ยังไม่จบ" 
 | `server/local-api.ts` | `startRecruitOverviewPrepareWorker(isProductionRuntime())` |
 
 ⚠️ เครื่องทดสอบไม่จำคำตอบ (ไม่มีตัวเตรียม) — เทสต์เดิมของภาพรวมได้คำตอบสดเสมอ
+
+## ดูแลหลังเริ่มงาน เลยรอบ → เตือน (5 ธ.ค. 2569 · QA ข้อ 38 · เจ้าของ Choice "เตือนคนดูแล ค้างเกิน 2 วันเตือนหัวหน้า BU")
+
+| ไฟล์ | ทำอะไร |
+|---|---|
+| `src/lib/aftercareRounds.ts` | `presetOverdueSince` นิยามเดียวของ "เลยรอบที่ควรโทร" (รอบผ่านแล้ว + ยังไม่ลงผลตั้งแต่วันรอบ) — การ์ด/แถวหน้าดูแลใช้ตัวนี้ |
+| `src/lib/aftercarePlanning.ts` | แผนจริงมี `overdueSince` (เวลานัดสายแรกที่เลย) |
+| `api/_lib/aftercareReminder.ts` | ทุกเช้า 08:00 เตือนคนดูแล · ค้างเกิน 2 วัน/ไม่มีคนดูแล = Supervisor ของ BU (ไม่มีไซต์ใช้ BU คนดูแล) · หาไม่ได้ = Admin · ปิดด้วย `AFTERCARE_REMINDER_ENABLED=false` |
+| `server/local-api.ts` | `startAftercareReminderWorker(isProductionRuntime())` |

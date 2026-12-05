@@ -161,6 +161,8 @@ export type AftercareRealPlan = {
   next: FollowEntry | null;
   /** เลยเวลานัดแล้วยังไม่มีผลและยังไม่ปิด */
   overdue: number;
+  /** เวลานัดของสายแรกที่เลย (ตัวเตือนใช้นับ "ค้างเกิน 2 วัน") · null = ไม่มีสายเลย */
+  overdueSince: string | null;
   /** มีผลโทรหรือปิดงานแล้ว */
   done: number;
 };
@@ -184,6 +186,7 @@ export function buildAftercareRealPlans(
     list.sort((a, b) => String(a.scheduled_at ?? '').localeCompare(String(b.scheduled_at ?? '')));
     let next: FollowEntry | null = null;
     let overdue = 0;
+    let overdueSince: string | null = null;
     let done = 0;
     for (const e of list) {
       /* "มีผลแล้ว" นิยามเดียวกับหน้าติดตาม — ผลที่คนลงเองทับผลคิว */
@@ -192,10 +195,12 @@ export function buildAftercareRealPlans(
         continue;
       }
       const t = e.scheduled_at ? new Date(e.scheduled_at).getTime() : Number.NaN;
-      if (!Number.isNaN(t) && t < now.getTime()) overdue += 1;
-      else if (!next) next = e;
+      if (!Number.isNaN(t) && t < now.getTime()) {
+        overdue += 1;
+        overdueSince ??= e.scheduled_at ?? null;
+      } else if (!next) next = e;
     }
-    out.set(key, { calls: list, next, overdue, done });
+    out.set(key, { calls: list, next, overdue, overdueSince, done });
   }
   return out;
 }

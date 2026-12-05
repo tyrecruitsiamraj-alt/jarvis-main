@@ -51,6 +51,7 @@ import {
   AFTERCARE_TOPIC,
   aftercareRoundsSummary,
   buildAftercareRounds,
+  presetOverdueSince,
 } from '@/lib/aftercareRounds';
 import { LoaderCircle, UserCheck, Users } from 'lucide-react';
 import { erpInformDateOf, fetchErpInformDates } from '@/lib/erpInformDatesApi';
@@ -172,7 +173,7 @@ const AftercarePage: React.FC = () => {
       open.filter((p) => {
         const plan = realPlanOf(p);
         if (plan) return plan.overdue > 0;
-        return buildAftercareRounds(p.start_date, now).some((r) => r.overdue);
+        return presetOverdueSince(p.start_date, p.last_contact?.created_at, now) !== null;
       }).length,
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [open, realPlanOf],
@@ -476,7 +477,7 @@ const AftercarePage: React.FC = () => {
                               : DASH.muted
                             : rounds.length === 0
                               ? TONE.warn.value
-                              : rounds.some((r) => r.overdue)
+                              : presetOverdueSince(p.start_date, p.last_contact?.created_at, now) !== null
                                 ? TONE.danger.value
                                 : DASH.muted,
                         )}

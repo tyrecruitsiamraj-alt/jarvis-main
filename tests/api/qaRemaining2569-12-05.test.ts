@@ -83,3 +83,34 @@ describe('ภาพรวมคิดไว้ล่วงหน้า (เจ�
     expect(readFileSync('server/local-api.ts', 'utf8')).toContain('startRecruitOverviewPrepareWorker(isProductionRuntime());');
   });
 });
+
+describe('ข้อ 38 · ดูแลหลังเริ่มงานเลยรอบ → เตือนคนดูแล · ค้างเกิน 2 วันเตือนหัวหน้า BU (เจ้าของ Choice 5 ธ.ค. 2569)', () => {
+  const now = new Date('2026-12-05T09:00:00+07:00');
+  it('รอบ preset: ลงผลตั้งแต่วันรอบแล้ว = ไม่เลย · ยังไม่ลงผล = เลยตั้งแต่วันรอบแรก', async () => {
+    const { presetOverdueSince } = await import('../../src/lib/aftercareRounds');
+    expect(presetOverdueSince('2026-11-20', null, now)).toBe('2026-11-23');
+    expect(presetOverdueSince('2026-11-20', '2026-11-28T10:00:00+07:00', now)).toBeNull();
+    expect(presetOverdueSince('2026-11-01', '2026-11-05T10:00:00+07:00', now)).toBe('2026-11-08');
+    expect(presetOverdueSince(null, null, now)).toBeNull();
+  });
+  it('แยกคนที่ต้องเตือน: คนดูแลทุกคนที่เลยรอบ · BU เมื่อค้างเกิน 2 วันหรือไม่มีคนดูแล · ไม่มีไซต์ใช้ BU ของคนดูแล', async () => {
+    const { planAftercareReminders } = await import('../../api/_lib/aftercareReminder');
+    const base = { phone_e164: '+66800000000', bu: null, start_date: null, last_contact_at: null, has_plan: true };
+    const out = planAftercareReminders(
+      [
+        { ...base, owner_id: 'u-1', owner_bu: 'LBD', plan_overdue_since: '2026-12-04T15:00:00+07:00' },
+        { ...base, owner_id: 'u-1', owner_bu: 'LBD', plan_overdue_since: '2026-11-30T15:00:00+07:00' },
+        { ...base, owner_id: null, owner_bu: null, bu: 'LM', plan_overdue_since: '2026-12-05T08:00:00+07:00' },
+        { ...base, owner_id: 'u-2', owner_bu: 'LBA', plan_overdue_since: null },
+      ],
+      now,
+    );
+    expect(out.overdue).toBe(3);
+    expect([...out.byOwner]).toEqual([['u-1', 2]]);
+    expect(Object.fromEntries(out.byBu)).toEqual({ LBD: 1, LM: 1 });
+  });
+  it('เปิดเฉพาะเซิร์ฟเวอร์จริง · หน้าดูแลใช้นิยามเดียวกัน', () => {
+    expect(readFileSync('server/local-api.ts', 'utf8')).toContain('startAftercareReminderWorker(isProductionRuntime());');
+    expect(readFileSync('src/pages/aftercare/AftercarePage.tsx', 'utf8')).toContain('presetOverdueSince(p.start_date, p.last_contact?.created_at, now) !== null');
+  });
+});

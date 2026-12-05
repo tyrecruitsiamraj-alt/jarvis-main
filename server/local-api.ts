@@ -32,6 +32,7 @@ import { startDocumentOutboxWorker } from '../api/_lib/documents/outbox.ts';
 import { startEmergencyLinkWorker } from '../api/_lib/emergencyLink.ts';
 import { startAiAnswerSnapshotWorker } from '../api/_lib/applicantCallOutcomes.ts';
 import { startRecruitOverviewPrepareWorker } from '../api/_handlers/recruit-overview.ts';
+import { startAftercareReminderWorker } from '../api/_lib/aftercareReminder.ts';
 import { listSiamrajUnitRequests } from '../api/_lib/siamrajUnitRequests.ts';
 import { loadOpenStuckRequestsAll, loadOpenWorkStatusesAll } from '../api/_handlers/recruit-stuck.ts';
 import { startUnitRequestKeepWarm } from '../api/_lib/unitRequestCache.ts';
@@ -265,6 +266,8 @@ server.listen(port, '127.0.0.1', () => {
   startAiAnswerSnapshotWorker(isProductionRuntime());
   /** ภาพรวมคิดไว้ล่วงหน้า (เจ้าของ 5 ธ.ค. 2569) — ทุก 45 วิ เฉพาะชุดที่มีคนเปิดใน 15 นาที · read only · ปิดด้วย RECRUIT_OVERVIEW_PREPARE_ENABLED=false */
   startRecruitOverviewPrepareWorker(isProductionRuntime());
+  /** ดูแลหลังเริ่มงานเลยรอบ → เตือนคนดูแล · ค้างเกิน 2 วันเตือนหัวหน้า BU (เจ้าของ 5 ธ.ค. 2569) · ปิดด้วย AFTERCARE_REMINDER_ENABLED=false */
+  startAftercareReminderWorker(isProductionRuntime());
   /**
    * จดยอดใบขอเหลือหารายวัน (เจ้าของ 16 พ.ย. 2569 "จดทุกคืน") — ทุกชั่วโมงเขียนทับยอดของวันนี้ · **เปิดโดยดีฟอลต์**
    * ปิดด้วย REQUEST_DAILY_SNAPSHOT_ENABLED=false · อ่าน ERP/ฐาน แล้วเขียนตารางของตัวเองตารางเดียว
