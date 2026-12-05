@@ -547,6 +547,10 @@ export function wantsEveryoneAppointments(
  */
 export const APPLICATIONS_LIST_MAX = 20000;
 
+/** ผลนัดล่าสุดของใบคือ "ไม่มา" (ตัวเดียวกับ `loadLatestAttendanceByApplication`: เรียงวันนัด แล้วเวลาบันทึก) */
+const LATEST_NO_SHOW_SQL = (a: string) => `coalesce((select r.result from ${tableInAppSchema('application_appointment_results')} r
+     where r.application_id = ${a}.id order by r.appointment_at desc, r.created_at desc limit 1) = 'no_show', false)`;
+
 export function buildApplicationsListQuery(input: {
   jobId?: string | null;
   scopedJobIds: Set<string> | null;
@@ -659,7 +663,8 @@ export function buildApplicationsListQuery(input: {
      * จำกัด 500 แถวยังอยู่ แต่นับเฉพาะแถวนัด — ใบสมัครอื่นเบียดนัดหลุดจากลิสต์ไม่ได้
      * 🔴 ห้ามเอาไปใช้กับแท็บอื่น/ลิสต์ปกติ — ใบที่คนอื่นเก็บจะโผล่ในแท็บผู้สมัคร แล้วกด "เก็บไปโทรเอง" ได้ 409
      */
-    conds.push(`status = 'converted'`);
+    // + คนที่ผลนัดล่าสุดคือ "ไม่มา" (กลับแท็บผู้สมัครไปแล้ว) — ชิป "ไม่มา" นับได้และกดดูชื่อได้ (QA 5 ธ.ค. 2569 · เจ้าของ Choice "นับจากผลนัด + กดดูรายชื่อได้")
+    conds.push(`(status = 'converted' or ${LATEST_NO_SHOW_SQL('a')})`);
     return {
       sql: `select {{cols}} from ${tbl} a ${conds.length ? `where ${conds.join(' and ')}` : ''}
         order by created_at desc limit ${listLimit}`,

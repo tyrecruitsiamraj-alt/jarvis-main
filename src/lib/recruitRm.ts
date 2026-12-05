@@ -148,6 +148,8 @@ export function isInRmTab(
   if (isClosedByCallOutcome(r) && !(kept && keptAfterLastCall(r))) return tab === 'candidates';
   if (tab === 'contact') return kept;
   if (tab === 'candidates') return !kept;
+  // ไม่มาตามนัด = กลับแท็บผู้สมัครแล้ว แต่ยังนับในชิป "ไม่มา" ของแท็บนัดหมาย (QA 5 ธ.ค. 2569 · เดิมชิปเป็น 0 ตลอด)
+  if (tab === 'appointments' && r.attendance_result === 'no_show') return true;
   const st = RM_TAB_STATUSES[tab];
   return !st || st.includes(r.status);
 }

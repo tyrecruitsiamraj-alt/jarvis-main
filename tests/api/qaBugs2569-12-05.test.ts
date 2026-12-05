@@ -93,3 +93,13 @@ describe('ข้อ 12 · ใบฉุกเฉิน', () => {
     expect(src).toContain("upper(btrim(department_code)) = any($1::text[])");
   });
 });
+
+describe('ข้อ 16 · ชิป "ไม่มา" ของแท็บนัดหมายนับจากผลนัด (เจ้าของ Choice "นับจากผลนัด + กดดูรายชื่อได้")', () => {
+  it('ไม่มาแล้วกลับแท็บผู้สมัคร ยังอยู่ในแท็บนัดหมาย · server ดึงคนที่ผลนัดล่าสุดคือไม่มาด้วย', async () => {
+    const { isInRmTab } = await import('../../src/lib/recruitRm');
+    const row = { status: 'contacted', attendance_result: 'no_show', claimed_by_me: false } as never;
+    expect(isInRmTab(row, 'appointments')).toBe(true);
+    expect(isInRmTab({ status: 'contacted', attendance_result: null } as never, 'appointments')).toBe(false);
+    expect(read('api/_handlers/job-applications.ts')).toContain("conds.push(`(status = 'converted' or ${LATEST_NO_SHOW_SQL('a')})`);");
+  });
+});
