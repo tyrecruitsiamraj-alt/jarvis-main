@@ -125,3 +125,25 @@ describe('หน้าผู้สมัคร/การติดต่อ เ�
     expect(src).not.toContain('const answers = await loadLatestAiAnswerByApplication(');
   });
 });
+
+describe('คำตอบตอน AI โทร คิดไว้ล่วงหน้า (เจ้าของ 5 ธ.ค. 2569 "เก็บในหน่วยความจำ อ่านอย่างเดียว")', () => {
+  const src = read('api/_lib/applicantCallOutcomes.ts');
+  const refresh = src.slice(src.indexOf('export async function refreshAiAnswerSnapshot'), src.indexOf('export function resetAiAnswerSnapshot'));
+  it('ตัวเตรียมอ่านในธุรกรรม read only + ตัดที่ 20 วิ · ไม่มีคำสั่งเขียน', () => {
+    expect(refresh).toContain("await client.query('set transaction read only');");
+    expect(refresh).toContain("set local statement_timeout = '20s'");
+    expect(refresh).not.toMatch(/\b(insert|update|delete|truncate|alter|drop)\b/i);
+  });
+  it('ชุดเก่ากว่า 90 วิ = ดึงสดแบบเดิม · เตรียมเฉพาะช่วงมีคนเปิดหน้า · เซิร์ฟเวอร์จริงเท่านั้น', () => {
+    expect(src).toContain('export const AI_ANSWER_SNAPSHOT_MAX_AGE_MS = 90_000;');
+    expect(src).toContain('if (snap && Date.now() - snap.at < AI_ANSWER_SNAPSHOT_MAX_AGE_MS) {');
+    expect(src).toContain('await dbQuery<AiAnswerRow>(aiAnswerSql(true), [keys]);');
+    expect(src).toContain('if (Date.now() - aiAnswerDemandAt < AI_SNAPSHOT_IDLE_MS) {');
+    expect(read('server/local-api.ts')).toContain('startAiAnswerSnapshotWorker(isProductionRuntime());');
+  });
+  it('ไม่มีชุดล่วงหน้า + ไม่มีฐาน = ไม่โยน (id ไม่ใช่ uuid ไม่ถามฐาน)', async () => {
+    const { loadLatestAiAnswerByApplication, resetAiAnswerSnapshot } = await import('../../api/_lib/applicantCallOutcomes');
+    resetAiAnswerSnapshot();
+    expect((await loadLatestAiAnswerByApplication(['not-a-uuid'])).size).toBe(0);
+  });
+});

@@ -1,4 +1,4 @@
-import { dbQuery, isPgUndefinedTable } from './postgres.js';
+import { dbQuery, dbTransaction, isPgUndefinedTable } from './postgres.js';
 import { toE164Thai } from './thaiPhone.js';
 import { tableInAppSchema } from './schema.js';
 import { LATEST_AI_RESULT_LATERAL } from './applicantOverviewSql.js';
@@ -231,35 +231,104 @@ function isUndefinedColumn(e: unknown): boolean {
  */
 export type ApplicantAiAnswer = { micro: CallMicroOutcome; at: string | null };
 
+type AiAnswerRow = { id: string; outcome: string | null; summary: string | null; reply: string | null; at: string | Date | null };
+
+const aiAnswerSql = (byIds: boolean) => `select a.id::text as id, air.outcome, air.summary, air.reply, air.at
+     from ${tableInAppSchema('public_job_applications')} a
+     ${LATEST_AI_RESULT_LATERAL}
+    where ${byIds ? 'a.id = any($1::uuid[]) and ' : ''}air.outcome is not null`;
+
+function aiAnswerMapOf(rows: readonly AiAnswerRow[]): Map<string, ApplicantAiAnswer> {
+  const out = new Map<string, ApplicantAiAnswer>();
+  for (const r of rows) {
+    const micro = classifyCallMicro({ outcome: r.outcome, summary: r.summary, reply: r.reply }, INTEREST_VOCAB);
+    if (!micro) continue; // จัดถังไม่ได้ = ไม่ขึ้นคำตอบ (ห้ามเดา) — ตารางถอยไปบอกสถานะคิว
+    const at = r.at ? new Date(r.at) : null;
+    out.set(r.id, { micro, at: at && !Number.isNaN(at.getTime()) ? at.toISOString() : null });
+  }
+  return out;
+}
+
+/**
+ * ═══ คำตอบตอน AI โทร "คิดไว้ล่วงหน้า" (เจ้าของ 5 ธ.ค. 2569 Choice "เก็บในหน่วยความจำ อ่านอย่างเดียว") ═══
+ * วัดบนเว็บจริง: ก้อนนี้ช้าสุดของหน้าผู้สมัคร/การติดต่อ (0.7–1.5 วิ) · คำตอบมาจาก Lumos อย่างเดียว ปุ่มบนจอไม่ทำให้เปลี่ยน
+ * - ตัวเตรียมทำใหม่ทุก 30 วิ เฉพาะช่วงที่มีคนเปิดหน้าภายใน 15 นาที (ไม่มีคนใช้ = ไม่ถามฐาน)
+ * - 🔴 อ่านฐานในธุรกรรม read only (ฐานปฏิเสธคำสั่งเขียนทุกชนิด) + ตัดที่ 20 วิ · ไม่เขียนตารางใด ๆ
+ * - ชุดที่เตรียมเก่ากว่า 90 วิ / ยังไม่มี / เตรียมล้ม = ดึงสดแบบเดิม (ไม่มีทางได้ของค้างเกิน 90 วิ)
+ */
+export const AI_ANSWER_SNAPSHOT_MAX_AGE_MS = 90_000;
+let aiAnswerSnapshot: { at: number; map: Map<string, ApplicantAiAnswer> } | null = null;
+let aiAnswerDemandAt = 0;
+
 export async function loadLatestAiAnswerByApplication(ids: readonly string[]): Promise<Map<string, ApplicantAiAnswer>> {
   const out = new Map<string, ApplicantAiAnswer>();
   const keys = [...new Set(ids.filter((id) => /^[0-9a-f-]{36}$/i.test(id)))];
   if (keys.length === 0) return out;
-  try {
-    const { rows } = await dbQuery<{
-      id: string;
-      outcome: string | null;
-      summary: string | null;
-      reply: string | null;
-      at: string | Date | null;
-    }>(
-      `select a.id::text as id, air.outcome, air.summary, air.reply, air.at
-         from ${tableInAppSchema('public_job_applications')} a
-         ${LATEST_AI_RESULT_LATERAL}
-        where a.id = any($1::uuid[]) and air.outcome is not null`,
-      [keys],
-    );
-    for (const r of rows) {
-      const micro = classifyCallMicro({ outcome: r.outcome, summary: r.summary, reply: r.reply }, INTEREST_VOCAB);
-      if (!micro) continue; // จัดถังไม่ได้ = ไม่ขึ้นคำตอบ (ห้ามเดา) — ตารางถอยไปบอกสถานะคิว
-      const at = r.at ? new Date(r.at) : null;
-      out.set(r.id, { micro, at: at && !Number.isNaN(at.getTime()) ? at.toISOString() : null });
+  aiAnswerDemandAt = Date.now();
+  const snap = aiAnswerSnapshot;
+  if (snap && Date.now() - snap.at < AI_ANSWER_SNAPSHOT_MAX_AGE_MS) {
+    for (const k of keys) {
+      const hit = snap.map.get(k);
+      if (hit) out.set(k, hit);
     }
+    return out;
+  }
+  try {
+    const { rows } = await dbQuery<AiAnswerRow>(aiAnswerSql(true), [keys]);
+    return aiAnswerMapOf(rows);
   } catch (e) {
     // ตารางคิวยังไม่ migrate = ไม่มีคำตอบให้แสดง ไม่ใช่เหตุให้ทั้งลิสต์พัง
     if (!isPgUndefinedTable(e)) throw e;
   }
   return out;
+}
+
+/** เตรียมชุดคำตอบของทุกใบ — ธุรกรรม read only ที่ตัวฐาน (เขียนไม่ได้แน่นอน) · คืนจำนวนใบที่มีคำตอบ */
+export async function refreshAiAnswerSnapshot(): Promise<number> {
+  const startedAt = Date.now();
+  const rows = await dbTransaction(async (client) => {
+    await client.query('set transaction read only');
+    await client.query(`set local statement_timeout = '20s'`);
+    return (await client.query<AiAnswerRow>(aiAnswerSql(false))).rows;
+  });
+  const map = aiAnswerMapOf(rows);
+  // เวลาของชุด = ตอนเริ่มอ่าน (ผลที่เข้ามาระหว่างอ่านถือว่ายังไม่อยู่ในชุด)
+  aiAnswerSnapshot = { at: startedAt, map };
+  return map.size;
+}
+
+/** ล้างชุดที่เตรียมไว้ (เทสต์) */
+export function resetAiAnswerSnapshot(): void {
+  aiAnswerSnapshot = null;
+  aiAnswerDemandAt = 0;
+}
+
+const AI_SNAPSHOT_EVERY_MS = 30_000;
+const AI_SNAPSHOT_IDLE_MS = 15 * 60_000;
+let aiSnapshotRunning = false;
+
+/** เซิร์ฟเวอร์จริงเท่านั้น · ปิดด้วย AI_ANSWER_SNAPSHOT_ENABLED=false */
+export function startAiAnswerSnapshotWorker(production: boolean): boolean {
+  if ((process.env.AI_ANSWER_SNAPSHOT_ENABLED || '').trim().toLowerCase() === 'false' || !production) return false;
+  if (aiSnapshotRunning) return true;
+  aiSnapshotRunning = true;
+  void (async () => {
+    for (;;) {
+      if (Date.now() - aiAnswerDemandAt < AI_SNAPSHOT_IDLE_MS) {
+        try {
+          await refreshAiAnswerSnapshot();
+        } catch (e) {
+          // เตรียมล้ม = คำขอถัดไปดึงสดเอง (ชุดเก่าหมดอายุใน 90 วิ)
+          console.warn('[ai-answer-snapshot] refresh failed', e instanceof Error ? e.message : e);
+        }
+      }
+      await new Promise<void>((resolve) => {
+        const t = setTimeout(resolve, AI_SNAPSHOT_EVERY_MS);
+        t.unref?.();
+      });
+    }
+  })();
+  return true;
 }
 
 /**

@@ -30,6 +30,7 @@ import { startIrecruitLateReminderWorker } from '../api/_lib/irecruitLateReminde
 import { startRequestDailySnapshotWorker } from '../api/_lib/requestDailySnapshot.ts';
 import { startDocumentOutboxWorker } from '../api/_lib/documents/outbox.ts';
 import { startEmergencyLinkWorker } from '../api/_lib/emergencyLink.ts';
+import { startAiAnswerSnapshotWorker } from '../api/_lib/applicantCallOutcomes.ts';
 import { listSiamrajUnitRequests } from '../api/_lib/siamrajUnitRequests.ts';
 import { loadOpenStuckRequestsAll, loadOpenWorkStatusesAll } from '../api/_handlers/recruit-stuck.ts';
 import { startUnitRequestKeepWarm } from '../api/_lib/unitRequestCache.ts';
@@ -256,6 +257,11 @@ server.listen(port, '127.0.0.1', () => {
    * อ่านอย่างเดียวที่ phone-box (ไม่สร้างโพสต์) · เฉพาะเซิร์ฟเวอร์จริง · ปิดด้วย PHONE_BOX_TRACKING_ENABLED=false
    */
   startPhoneBoxTrackingWorker();
+  /**
+   * คำตอบตอน AI โทร คิดไว้ล่วงหน้าในหน่วยความจำ (เจ้าของ 5 ธ.ค. 2569) — หน้าผู้สมัคร/การติดต่อ/นัดหมาย
+   * ทุก 30 วิ เฉพาะช่วงมีคนเปิดหน้าใน 15 นาที · ธุรกรรม read only ไม่เขียนฐาน · ปิดด้วย AI_ANSWER_SNAPSHOT_ENABLED=false
+   */
+  startAiAnswerSnapshotWorker(isProductionRuntime());
   /**
    * จดยอดใบขอเหลือหารายวัน (เจ้าของ 16 พ.ย. 2569 "จดทุกคืน") — ทุกชั่วโมงเขียนทับยอดของวันนี้ · **เปิดโดยดีฟอลต์**
    * ปิดด้วย REQUEST_DAILY_SNAPSHOT_ENABLED=false · อ่าน ERP/ฐาน แล้วเขียนตารางของตัวเองตารางเดียว

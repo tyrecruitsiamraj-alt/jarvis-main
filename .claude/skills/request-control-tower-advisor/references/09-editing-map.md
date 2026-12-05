@@ -15002,3 +15002,13 @@ Choice: ข้อ 5 "เหลือแค่ที่ยังไม่จบ" 
 กับดัก
 - 🔴 ไม่ย้ายคิว/แผน Lumos และ `job_posting_requests`/`so_scraping_comment_leads` (ระบบนอกอ่าน) — ใบสมัครที่งอกจากทางพวกนั้นตัวไล่รอบย้ายตาม · เปิดเลข EMG ที่ผูกแล้ว = ได้ใบจริง
 - ตารางที่มี unique ร่วม job_id (proposals · selection_progress · releases/skips · ของบันทึกใบ) ใบจริงมีแถวอยู่แล้ว = ไม่ย้ายแถวนั้น (ใบจริงชนะ)
+
+## คำตอบตอน AI โทร คิดไว้ล่วงหน้า (5 ธ.ค. 2569 · เจ้าของ Choice "เก็บในหน่วยความจำ อ่านอย่างเดียว")
+
+| ไฟล์ | ทำอะไร |
+|---|---|
+| `api/_lib/applicantCallOutcomes.ts` | `refreshAiAnswerSnapshot()` อ่านคำตอบ AI ของทุกใบในธุรกรรม `read only` + `statement_timeout 20s` เก็บในหน่วยความจำ · `loadLatestAiAnswerByApplication` ใช้ชุดนี้ถ้าอายุ < 90 วิ ไม่งั้นดึงสดแบบเดิม · `startAiAnswerSnapshotWorker` ทุก 30 วิ เฉพาะมีคนเปิดหน้าใน 15 นาที · ปิดด้วย `AI_ANSWER_SNAPSHOT_ENABLED=false` |
+| `server/local-api.ts` | เปิดตัวเตรียมเฉพาะเซิร์ฟเวอร์จริง (`isProductionRuntime()`) |
+| `api/_lib/limiter.ts` | ตัวจำกัดงานพร้อมกัน (หน้าผู้สมัครดึงข้อมูลประกอบพร้อมกันไม่เกิน 4 ก้อน) |
+
+⚠️ ห้ามเพิ่มคำสั่งเขียนในตัวเตรียม — เทสต์ `tests/api/qaBugs2569-12-05.test.ts` ไล่คำ insert/update/delete
