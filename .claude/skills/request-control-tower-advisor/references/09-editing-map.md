@@ -15007,8 +15007,9 @@ Choice: ข้อ 5 "เหลือแค่ที่ยังไม่จบ" 
 
 | ไฟล์ | ทำอะไร |
 |---|---|
-| `api/_lib/applicantCallOutcomes.ts` | `refreshAiAnswerSnapshot()` อ่านคำตอบ AI ของทุกใบในธุรกรรม `read only` + `statement_timeout 20s` เก็บในหน่วยความจำ · `loadLatestAiAnswerByApplication` ใช้ชุดนี้ถ้าอายุ < 90 วิ ไม่งั้นดึงสดแบบเดิม · `startAiAnswerSnapshotWorker` ทุก 30 วิ เฉพาะมีคนเปิดหน้าใน 15 นาที · ปิดด้วย `AI_ANSWER_SNAPSHOT_ENABLED=false` |
+| `api/_lib/applicantCallOutcomes.ts` | `refreshCallSnapshots()` อ่าน 3 ชุดในธุรกรรมเดียว: คำตอบ AI ของทุกใบ · ผลโทรฝั่ง AI ล่าสุดต่อเบอร์ (`aiOutcomeSql`) · บทสนทนาสายทักทาย ("บอก AI") — ผลที่คนบันทึกเอง (`candidate_call_holds`) ดึงสดเสมอ ·ในธุรกรรม `read only` + `statement_timeout 20s` เก็บในหน่วยความจำ · `loadLatestAiAnswerByApplication` ใช้ชุดนี้ถ้าอายุ < 90 วิ ไม่งั้นดึงสดแบบเดิม · `startAiAnswerSnapshotWorker` ทุก 30 วิ เฉพาะมีคนเปิดหน้าใน 15 นาที · ปิดด้วย `AI_ANSWER_SNAPSHOT_ENABLED=false` |
 | `server/local-api.ts` | เปิดตัวเตรียมเฉพาะเซิร์ฟเวอร์จริง (`isProductionRuntime()`) |
 | `api/_lib/limiter.ts` | ตัวจำกัดงานพร้อมกัน (หน้าผู้สมัครดึงข้อมูลประกอบพร้อมกันไม่เกิน 4 ก้อน) |
+| `api/_handlers/job-applications.ts` | `pre.blocks` เหตุที่ยังไม่ส่ง AI ดึงสดพร้อมก้อนอื่น (ปุ่มบนจอเปลี่ยนได้ ห้ามเตรียมล่วงหน้า) |
 
 ⚠️ ห้ามเพิ่มคำสั่งเขียนในตัวเตรียม — เทสต์ `tests/api/qaBugs2569-12-05.test.ts` ไล่คำ insert/update/delete

@@ -1794,6 +1794,13 @@ async function loadListItems(
       attendance: runLimited(() => loadLatestAttendanceByApplication(items.map((i) => i.id))),
       screening: runLimited(() => loadLatestScreeningByApplication(items.map((i) => i.id))),
       boardPhones: runLimited(() => loadBoardPhoneSet()),
+      // เหตุที่ตัวส่งยังไม่ส่ง AI — ปุ่มบนจอเปลี่ยนได้ จึงดึงสดทุกครั้ง (ไม่เตรียมล่วงหน้า) แค่ดึงพร้อมก้อนอื่น
+      blocks: runLimited(() =>
+        dbQuery<{ id: string; ai_block_reason: string; ai_block_at: Date | string | null }>(
+          `select id::text, ai_block_reason, ai_block_at from ${tbl} where id = any($1::uuid[]) and ai_block_reason is not null`,
+          [items.map((i) => i.id)],
+        ).then((r) => r.rows),
+      ),
     };
 
     // แนบผลโทรล่าสุดต่อคน — แท็บ "รายชื่อที่สนใจ" ของกล่องงานใช้ตัวนี้กรอง
@@ -1917,10 +1924,7 @@ async function loadListItems(
       }
       // เหตุที่ตัวส่งอัตโนมัติยังไม่ส่ง AI (169 · 28 ต.ค. 2569 "ทำไมไม่โทร") — อ่านไม่ได้ = ไม่มีเหตุ (จอใช้คำเดิม)
       try {
-        const { rows: blocks } = await dbQuery<{ id: string; ai_block_reason: string; ai_block_at: Date | string | null }>(
-          `select id::text, ai_block_reason, ai_block_at from ${tbl} where id = any($1::uuid[]) and ai_block_reason is not null`,
-          [items.map((i) => i.id)],
-        );
+        const blocks = await pre.blocks;
         st.mark('block');
         const byId = new Map(blocks.map((b) => [b.id, b]));
         for (const item of items) {

@@ -24,6 +24,17 @@ export type ApplicantCallOutcome = { outcome: string | null; at: string | null; 
 /** ชื่อคีย์เบอร์ใน payload ต่างกันตามช่อง — ชุดเดียวกับ PAYLOAD_PHONE_KEYS ใน lumosDispatch */
 const QUEUE_PHONE_EXPR = `coalesce(payload->>'recipient_phone', payload->>'phone')`;
 
+type AiOutcomeRow = { phone: string; outcome: string | null; at: string };
+/** byPhones=false = ทุกเบอร์ เอาแถวล่าสุดต่อเบอร์ (ผลเท่ากับดึงทุกแถวแล้วเลือกล่าสุดด้วย `take`) */
+const aiOutcomeSql = (byPhones: boolean) => `select ${byPhones ? '' : `distinct on (${QUEUE_PHONE_EXPR}) `}${QUEUE_PHONE_EXPR} as phone,
+          coalesce(last_outcome, result->>'outcome') as outcome,
+          updated_at as at
+     from lumos_dispatch_queue
+    where ${byPhones ? `${QUEUE_PHONE_EXPR} = any($1::text[]) and ` : ''}coalesce(last_outcome, result->>'outcome') is not null${
+      byPhones ? '' : `\n    order by ${QUEUE_PHONE_EXPR}, updated_at desc`
+    }`;
+let aiOutcomeSnapshot: { at: number; map: Map<string, AiOutcomeRow> } | null = null;
+
 export async function loadLatestCallOutcomeByPhone(
   phones: Array<string | null | undefined>,
 ): Promise<Map<string, ApplicantCallOutcome>> {
@@ -38,18 +49,18 @@ export async function loadLatestCallOutcomeByPhone(
     if (!prev || !prev.at || at > prev.at) out.set(phone, { outcome, at, by });
   };
 
-  // ฝั่ง AI — คิว Lumos
+  // ฝั่ง AI — คิว Lumos (มีชุดเตรียมล่วงหน้าอายุ < 90 วิ = ใช้ชุดนั้น · ผลฝั่งนี้มาจาก Lumos อย่างเดียว)
   try {
-    const { rows } = await dbQuery<{ phone: string; outcome: string | null; at: string }>(
-      `select ${QUEUE_PHONE_EXPR} as phone,
-              coalesce(last_outcome, result->>'outcome') as outcome,
-              updated_at as at
-         from lumos_dispatch_queue
-        where ${QUEUE_PHONE_EXPR} = any($1::text[])
-          and coalesce(last_outcome, result->>'outcome') is not null`,
-      [keys],
-    );
-    for (const r of rows) take(r.phone, r.outcome, r.at, 'ai');
+    const snap = aiOutcomeSnapshot;
+    if (snap && Date.now() - snap.at < AI_ANSWER_SNAPSHOT_MAX_AGE_MS) {
+      for (const k of keys) {
+        const hit = snap.map.get(k);
+        if (hit) take(k, hit.outcome, hit.at, 'ai');
+      }
+    } else {
+      const { rows } = await dbQuery<AiOutcomeRow>(aiOutcomeSql(true), [keys]);
+      for (const r of rows) take(r.phone, r.outcome, r.at, 'ai');
+    }
   } catch (e) {
     // ตารางยังไม่ migrate = ไม่มีผลจาก AI ให้แสดง ไม่ใช่เหตุให้ทั้งลิสต์พัง
     if (!isPgUndefinedTable(e)) throw e;
@@ -284,22 +295,30 @@ export async function loadLatestAiAnswerByApplication(ids: readonly string[]): P
 }
 
 /** เตรียมชุดคำตอบของทุกใบ — ธุรกรรม read only ที่ตัวฐาน (เขียนไม่ได้แน่นอน) · คืนจำนวนใบที่มีคำตอบ */
-export async function refreshAiAnswerSnapshot(): Promise<number> {
+export async function refreshCallSnapshots(): Promise<number> {
   const startedAt = Date.now();
-  const rows = await dbTransaction(async (client) => {
+  const { answers, outcomes, greetings } = await dbTransaction(async (client) => {
     await client.query('set transaction read only');
     await client.query(`set local statement_timeout = '20s'`);
-    return (await client.query<AiAnswerRow>(aiAnswerSql(false))).rows;
+    return {
+      answers: (await client.query<AiAnswerRow>(aiAnswerSql(false))).rows,
+      outcomes: (await client.query<AiOutcomeRow>(aiOutcomeSql(false))).rows,
+      greetings: (await client.query<GreetingRow>(GREETING_SQL, [GREETING_JOB_REF])).rows,
+    };
   });
-  const map = aiAnswerMapOf(rows);
   // เวลาของชุด = ตอนเริ่มอ่าน (ผลที่เข้ามาระหว่างอ่านถือว่ายังไม่อยู่ในชุด)
+  const map = aiAnswerMapOf(answers);
   aiAnswerSnapshot = { at: startedAt, map };
+  aiOutcomeSnapshot = { at: startedAt, map: new Map(outcomes.map((r) => [r.phone, r] as const)) };
+  greetingSnapshot = { at: startedAt, map: new Map(greetings.map((r) => [r.person_ref, r.transcript] as const)) };
   return map.size;
 }
 
 /** ล้างชุดที่เตรียมไว้ (เทสต์) */
 export function resetAiAnswerSnapshot(): void {
   aiAnswerSnapshot = null;
+  aiOutcomeSnapshot = null;
+  greetingSnapshot = null;
   aiAnswerDemandAt = 0;
 }
 
@@ -316,7 +335,7 @@ export function startAiAnswerSnapshotWorker(production: boolean): boolean {
     for (;;) {
       if (Date.now() - aiAnswerDemandAt < AI_SNAPSHOT_IDLE_MS) {
         try {
-          await refreshAiAnswerSnapshot();
+          await refreshCallSnapshots();
         } catch (e) {
           // เตรียมล้ม = คำขอถัดไปดึงสดเอง (ชุดเก่าหมดอายุใน 90 วิ)
           console.warn('[ai-answer-snapshot] refresh failed', e instanceof Error ? e.message : e);
@@ -363,17 +382,20 @@ export async function loadGreetingHeard(
  */
 const GREETING_TTL_MS = 30_000;
 let greetingCache: { at: number; p: Promise<Map<string, unknown>> } | null = null;
+/** ชุดที่ตัวเตรียมล่วงหน้าอ่านไว้ (read only) — อายุ < 90 วิ = ใช้ก่อนแคช 30 วิ */
+let greetingSnapshot: { at: number; map: Map<string, unknown> } | null = null;
+type GreetingRow = { person_ref: string; transcript: unknown };
+const GREETING_SQL = `select distinct on (person_ref) person_ref, result->'transcript' as transcript
+     from ${tableInAppSchema('lumos_dispatch_queue')}
+    where channel = 'interview' and job_ref = $1 and person_ref like 'app-%'
+      and jsonb_typeof(result->'transcript') = 'array'
+    order by person_ref, updated_at desc`;
 function greetingTranscripts(): Promise<Map<string, unknown>> {
+  const snap = greetingSnapshot;
+  if (snap && Date.now() - snap.at < AI_ANSWER_SNAPSHOT_MAX_AGE_MS) return Promise.resolve(snap.map);
   if (greetingCache && Date.now() - greetingCache.at < GREETING_TTL_MS) return greetingCache.p;
   const p = (async () => {
-    const { rows } = await dbQuery<{ person_ref: string; transcript: unknown }>(
-      `select distinct on (person_ref) person_ref, result->'transcript' as transcript
-         from ${tableInAppSchema('lumos_dispatch_queue')}
-        where channel = 'interview' and job_ref = $1 and person_ref like 'app-%'
-          and jsonb_typeof(result->'transcript') = 'array'
-        order by person_ref, updated_at desc`,
-      [GREETING_JOB_REF],
-    );
+    const { rows } = await dbQuery<GreetingRow>(GREETING_SQL, [GREETING_JOB_REF]);
     return new Map(rows.map((r) => [r.person_ref, r.transcript] as const));
   })();
   greetingCache = { at: Date.now(), p };

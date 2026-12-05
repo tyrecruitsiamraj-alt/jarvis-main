@@ -128,7 +128,7 @@ describe('หน้าผู้สมัคร/การติดต่อ เ�
 
 describe('คำตอบตอน AI โทร คิดไว้ล่วงหน้า (เจ้าของ 5 ธ.ค. 2569 "เก็บในหน่วยความจำ อ่านอย่างเดียว")', () => {
   const src = read('api/_lib/applicantCallOutcomes.ts');
-  const refresh = src.slice(src.indexOf('export async function refreshAiAnswerSnapshot'), src.indexOf('export function resetAiAnswerSnapshot'));
+  const refresh = src.slice(src.indexOf('export async function refreshCallSnapshots'), src.indexOf('export function resetAiAnswerSnapshot'));
   it('ตัวเตรียมอ่านในธุรกรรม read only + ตัดที่ 20 วิ · ไม่มีคำสั่งเขียน', () => {
     expect(refresh).toContain("await client.query('set transaction read only');");
     expect(refresh).toContain("set local statement_timeout = '20s'");
@@ -140,6 +140,18 @@ describe('คำตอบตอน AI โทร คิดไว้ล่วง�
     expect(src).toContain('await dbQuery<AiAnswerRow>(aiAnswerSql(true), [keys]);');
     expect(src).toContain('if (Date.now() - aiAnswerDemandAt < AI_SNAPSHOT_IDLE_MS) {');
     expect(read('server/local-api.ts')).toContain('startAiAnswerSnapshotWorker(isProductionRuntime());');
+  });
+  it('ผลโทรฝั่ง AI + บทสนทนา "บอก AI" อยู่ในชุดเดียวกัน · ผลที่คนบันทึกเองดึงสดทุกครั้ง (กดแล้วต้องเห็นทันที)', () => {
+    expect(refresh).toContain('aiOutcomeSql(false)');
+    expect(refresh).toContain('GREETING_SQL, [GREETING_JOB_REF]');
+    expect(src).toMatch(/const snap = aiOutcomeSnapshot;[\s\S]*?await dbQuery<AiOutcomeRow>\(aiOutcomeSql\(true\), \[keys\]\)/);
+    expect(src).toContain('from candidate_call_holds\n        where phone_e164 = any($1::text[]) and result_outcome is not null');
+    expect(src).toContain('if (snap && Date.now() - snap.at < AI_ANSWER_SNAPSHOT_MAX_AGE_MS) return Promise.resolve(snap.map);');
+  });
+  it('เหตุที่ยังไม่ส่ง AI ดึงสดพร้อมก้อนอื่น', () => {
+    const h = read('api/_handlers/job-applications.ts');
+    expect(h).toContain('const blocks = await pre.blocks;');
+    expect(h).toContain('blocks: runLimited(() =>');
   });
   it('ไม่มีชุดล่วงหน้า + ไม่มีฐาน = ไม่โยน (id ไม่ใช่ uuid ไม่ถามฐาน)', async () => {
     const { loadLatestAiAnswerByApplication, resetAiAnswerSnapshot } = await import('../../api/_lib/applicantCallOutcomes');
