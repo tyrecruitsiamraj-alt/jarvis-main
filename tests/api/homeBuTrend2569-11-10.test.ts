@@ -111,7 +111,7 @@ describe('ลิงก์พกช่วงวันที่ไปหน้า�
     const board = readFileSync('src/pages/jobs/StaffJobBoardPage.tsx', 'utf8');
     expect(board).toContain('rangeFromParams(searchParams)');
     const ws = readFileSync('src/components/recruit-rm/RmWorkspace.tsx', 'utf8');
-    expect(ws).toContain("searchParams.get('scope') === 'all' ? 'all' : 'mine'");
+    expect(ws).toContain("if (searchParams.get('scope') === 'all') return 'all';");
     expect(ws).toContain('CONTACT_CHIPS.some((x) => x.id === c)');
   });
   it('API แนวโน้ม BU อยู่ในเส้นเดิม (ไม่เปลี่ยน contract เดิม) · รายการใบบอกขั้น', () => {

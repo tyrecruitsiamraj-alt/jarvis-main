@@ -35,7 +35,8 @@ describe('คำบนจอ', () => {
 
 describe('มือถือ', () => {
   it('ปุ่มผู้ช่วยเล็กลง + หน้าเว้นท้าย · ปุ่มดูแลหลังเริ่มงานขึ้นบรรทัดได้ · แถวเช็กลิสต์สูงพอนิ้ว · ปุ่ม Active เป็น Button', () => {
-    expect(read('src/components/ai/AiChat.tsx')).toContain('h-10 rounded-full px-4');
+    // QA 5 ธ.ค. 2569 ข้อ 25: มือถือเหลือไอคอนกลม 40px
+    expect(read('src/components/ai/AiChat.tsx')).toContain('h-10 w-10 rounded-full p-0');
     expect(read('src/components/layout/AppLayout.tsx')).toContain('pb-24 lg:pb-20');
     expect(read('src/pages/aftercare/AftercarePage.tsx')).toContain('flex min-w-0 flex-wrap items-center gap-1.5 sm:shrink-0');
     expect(read('src/components/matching/ErpBoardCardDialog.tsx')).toContain('flex min-h-10 cursor-pointer items-center gap-2 text-sm');

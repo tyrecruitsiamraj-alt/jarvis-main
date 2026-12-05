@@ -189,6 +189,9 @@ const PAGE_SIZE_DEFAULT: PageSizeOption = 20;
  */
 const FIRST_BATCH = 600;
 
+/** ปุ่ม ของฉัน/ทุกคน แท็บการติดต่อ — จำในเครื่องนี้ (QA 5 ธ.ค. 2569 ข้อ 35) */
+const CONTACT_SCOPE_KEY = 'jarvis:rm:contact-scope';
+
 function isRmTab(v: string | null): v is RmTab {
   return !!v && (RM_TABS as readonly string[]).includes(v);
 }
@@ -412,7 +415,17 @@ const RmWorkspace: React.FC<{
    * แท็บการติดต่อ: ของฉัน / ทุกคน (เจ้าของ 10 พ.ย. 2569 "ใครเก็บไปแล้วยังไม่โทรบ้าง" · Choice "แท็บการติดต่อมีปุ่ม ทุกคน")
    * ค่าเริ่ม = ของฉัน (การติดต่อของใครของมัน · 4 ต.ค. 2569) · ไม่ผูก URL
    */
-  const [contactScope, setContactScope] = useState<RmAppointmentScope>(() => (searchParams.get('scope') === 'all' ? 'all' : 'mine'));
+  // 5 ธ.ค. 2569 QA ข้อ 35 — จำปุ่มที่กดล่าสุดในเครื่องนี้ (เดิมเปิดใหม่กลับ "ของฉัน" ทุกครั้ง Admin เห็น 0 ทุกการ์ด)
+  const [contactScope, setContactScope] = useState<RmAppointmentScope>(() => {
+    if (searchParams.get('scope') === 'all') return 'all';
+    try {
+      const kept = window.localStorage.getItem(CONTACT_SCOPE_KEY);
+      if (kept && isRmAppointmentScope(kept)) return kept;
+    } catch {
+      /* เบราว์เซอร์ไม่ให้อ่าน = ค่าเริ่ม */
+    }
+    return 'mine';
+  });
   /** ตารางนัดของวันแยกสถานที่ (แบบ iRecruit · 21 ต.ค. 2569) — วันที่ดู + สถานที่ที่กด (null = ไม่กรองรายชื่อ) */
   const todayYmd = toYmdBangkok(new Date());
   const [placeDay, setPlaceDay] = useState<string>(todayYmd);
@@ -1595,6 +1608,11 @@ const RmWorkspace: React.FC<{
               onValueChange={(v) => {
                 if (!isRmAppointmentScope(v)) return;
                 setContactScope(v);
+                try {
+                  window.localStorage.setItem(CONTACT_SCOPE_KEY, v);
+                } catch {
+                  /* จำไม่ได้ = ครั้งหน้ากลับค่าเริ่ม */
+                }
                 setPage(1);
                 setSelectedIds([]);
                 say(null);

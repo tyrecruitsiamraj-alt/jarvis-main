@@ -152,7 +152,9 @@ import { BoardFilterBar, BoardResetButton } from '@/components/jobs/BoardFilterP
 import { compareJobsByAgeDaysDesc, getJobAgeChipInfo, JOB_AGE_CHIP_META } from '@/lib/jobUrgency';
 import { Card, CardContent, CardFooter, CardHeader } from '@/components/ui/card';
 import { Separator } from '@/components/ui/separator';
-import { MapPin, Briefcase, Send, Users, Link2, Pencil, Search, EyeOff, LoaderCircle, ChevronDown } from 'lucide-react';
+import { MapPin, Briefcase, Send, Users, Link2, Pencil, Search, EyeOff, LoaderCircle, ChevronDown, TriangleAlert } from 'lucide-react';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { soAccountProblems } from '@/lib/soScraping';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 const RecruitLaneDialog = lazyPage(() => import('@/components/jobs/RecruitLaneDialog'));
 import {
@@ -607,6 +609,12 @@ const JobBoardView: React.FC<JobBoardViewProps> = ({
       window.clearInterval(t);
     };
   }, [isStaff, postingsRev, postingsWanted]);
+  /** บัญชีเว็บหางานใช้ไม่ได้ (QA 5 ธ.ค. 2569 ข้อ 34) — เตือนบนหัวหน้าครั้งเดียว แทนซ่อนในการ์ดทีละใบ */
+  const soProblems = useMemo(() => {
+    if (!soByJob) return [];
+    const latest = [...soByJob.values()].map((list) => list.reduce((a, b) => (b.created_at > a.created_at ? b : a)));
+    return soAccountProblems(latest);
+  }, [soByJob]);
   /**
    * ยอดโพสต์ลงกลุ่มต่อใบ (เจ้าของ 12 พ.ย. 2569 "งานไหน สั่งไปเท่าไหร่ โพสต์ได้เท่าไหร่ บอกตรงนี้เลย") — `/api/so-post-summary`
    * โหลดไม่ได้ = การ์ดไม่มีบรรทัดนี้ (ป้ายสถานะคำสั่งยังอยู่) · โหลดใหม่ตามรอบเดียวกับป้าย So Scraping
@@ -1637,6 +1645,17 @@ const JobBoardView: React.FC<JobBoardViewProps> = ({
             หน้าสมัครสาธารณะใช้แถบตัวกรองแบบการ์ด frost ตัวเดิม (ข้างล่าง) */}
         {isStaff && view === 'board' ? (
           <div className="mt-3 space-y-3">
+            {soProblems.length > 0 ? (
+              <Alert className={cn(TONE.warn.soft, TONE.warn.value)} data-testid="board-so-account-problems">
+                <TriangleAlert className="h-4 w-4" />
+                <AlertTitle>Scrap ค้นไม่ได้</AlertTitle>
+                <AlertDescription>
+                  {soProblems.map((t) => (
+                    <div key={t}>{t}</div>
+                  ))}
+                </AlertDescription>
+              </Alert>
+            ) : null}
             <BoardReleaseHeader
               state={ledgerState}
               ageLabel={dataAgeLabel(dataAgeSeconds)}

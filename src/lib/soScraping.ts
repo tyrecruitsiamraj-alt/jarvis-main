@@ -183,8 +183,32 @@ export function soStatusView(r: { status: string; created_at: string }, nowMs = 
 
 /** เหตุที่ไม่สำเร็จจาก notes — ตัด "ตีกลับ: " ที่ So Scraping ใส่ข้างหน้า (4 พ.ย. 2569 ฉบับ 9) · ว่าง = null */
 export function soRejectReason(notes: string | null | undefined): string | null {
-  const t = (notes ?? '').replace(/^\s*ตีกลับ\s*[:：]\s*/u, '').trim();
+  let t = (notes ?? '').replace(/^\s*ตีกลับ\s*[:：]\s*/u, '').trim();
+  // ข้อความดิบจากเครื่องโพสต์ (QA 5 ธ.ค. 2569 ข้อ 34) — คำสั่งเบราว์เซอร์/รหัสเครือข่าย = เปิด Facebook ไม่ได้
+  t = t.replace(/\((?:[^()]*?)(?:page\.\w+|net::ERR_|Error:|ECONN|ETIMEDOUT)[^()]*\)/u, '(เครื่องโพสต์เปิด Facebook ไม่ได้)');
+  // "Facebook ไม่รับโพสต์: … → กลุ่ม 123 — <ข้อความที่อ่านมาจากหน้า Facebook>" = ตัดส่วนหลังทิ้ง เหลือแค่ว่าไม่รับ
+  t = t.replace(/(Facebook ไม่รับโพสต์)\s*[:：][\s\S]*$/u, '$1');
   return t || null;
+}
+
+/**
+ * ปัญหาบัญชีเว็บหางานที่ทำให้ Scrap ทั้ง BU ใช้ไม่ได้ (QA 5 ธ.ค. 2569 ข้อ 34) — เดิมซ่อนอยู่ในการ์ดทีละใบ (118 ใบ)
+ * เอาเฉพาะคำสั่งล่าสุดของแต่ละใบที่ตีกลับใน 3 วัน · ข้อความเดียวกันขึ้นครั้งเดียว
+ */
+const SO_ACCOUNT_PROBLEM = /หมดอายุ|ยังไม่มีบัญชี|ไม่เปิดเบอร์/u;
+export function soAccountProblems(
+  latestPerJob: ReadonlyArray<{ status: string; notes?: string | null; updated_at?: string | null; created_at?: string | null }>,
+  nowMs = Date.now(),
+): string[] {
+  const out = new Set<string>();
+  for (const r of latestPerJob) {
+    if (r.status !== 'rejected') continue;
+    const at = Date.parse(r.updated_at || r.created_at || '');
+    if (!Number.isFinite(at) || nowMs - at > 3 * 86_400_000) continue;
+    const why = soRejectReason(r.notes);
+    if (why && SO_ACCOUNT_PROBLEM.test(why)) out.add(why);
+  }
+  return [...out];
 }
 
 /** เหตุ 1 บรรทัดของใบล่าสุด — ไม่สำเร็จ = notes · ค้าง = issues จาก So Scraping · อื่น ๆ = null (การ์ดบอร์ด · ฉบับ 9 ข้อ 6) */

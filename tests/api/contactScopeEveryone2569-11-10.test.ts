@@ -106,7 +106,9 @@ describe('แท็บการติดต่อปุ่ม "ทุกคน" 
     expect(claimerOf(mine)).toBeNull();
     const ws = readFileSync('src/components/recruit-rm/RmWorkspace.tsx', 'utf8');
     expect(ws).toContain('aria-label="การติดต่อของใคร"');
-    expect(ws).toContain("useState<RmAppointmentScope>(() => (searchParams.get('scope') === 'all' ? 'all' : 'mine'))");
+    // ลิงก์ ?scope=all ชนะ · ไม่มีลิงก์ = ปุ่มที่กดล่าสุดในเครื่องนี้ (QA 5 ธ.ค. 2569 ข้อ 35) · ไม่เคยกด = ของฉัน
+    expect(ws).toContain("if (searchParams.get('scope') === 'all') return 'all';");
+    expect(ws).toContain('window.localStorage.setItem(CONTACT_SCOPE_KEY, v);');
   });
 });
 

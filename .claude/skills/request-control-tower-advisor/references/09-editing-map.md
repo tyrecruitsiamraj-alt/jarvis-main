@@ -15013,3 +15013,14 @@ Choice: ข้อ 5 "เหลือแค่ที่ยังไม่จบ" 
 | `api/_handlers/job-applications.ts` | `pre.blocks` เหตุที่ยังไม่ส่ง AI ดึงสดพร้อมก้อนอื่น (ปุ่มบนจอเปลี่ยนได้ ห้ามเตรียมล่วงหน้า) |
 
 ⚠️ ห้ามเพิ่มคำสั่งเขียนในตัวเตรียม — เทสต์ `tests/api/qaBugs2569-12-05.test.ts` ไล่คำ insert/update/delete
+
+## QA 5 ธ.ค. 2569 รอบต่อ (ข้อ 25 · 34 · 35 · 42)
+
+| ไฟล์ | ทำอะไร |
+|---|---|
+| `src/lib/soScraping.ts` | `soRejectReason` แปลงข้อความดิบของเครื่องโพสต์ (page.goto / net::ERR_ / ข้อความที่อ่านจากหน้า Facebook) เป็นคำคน · `soAccountProblems` ปัญหาบัญชีเว็บหางาน (หมดอายุ/ยังไม่มีบัญชี/ไม่เปิดเบอร์) ใน 3 วัน |
+| `src/components/jobs/JobBoardView.tsx` | แถบเตือน "Scrap ค้นไม่ได้" บนหัวโพสต์ประกาศ (`board-so-account-problems`) |
+| `src/components/recruit-rm/RmWorkspace.tsx` | ปุ่ม ของฉัน/ทุกคน แท็บการติดต่อ จำในเครื่อง (`jarvis:rm:contact-scope`) |
+| `src/components/ai/AiChat.tsx` | มือถือปุ่มผู้ช่วยเหลือไอคอนกลม 40px |
+| `api/_handlers/home-drill.ts` · `src/lib/homeDrillApi.ts` | ป๊อปกดย่อยหน้าหลัก: server จำแค่ข้อมูลใบสมัคร ใบขอเปิดอ่านทุกครั้ง · หน้าเว็บจำ 20 วิ (ใบที่ ERP ปิดหาย ≤ 5 นาที) |
+| `tests/api/qaRemaining2569-12-05.test.ts` | เทสต์ของข้อเหล่านี้ |

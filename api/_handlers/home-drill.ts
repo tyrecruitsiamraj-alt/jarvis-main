@@ -28,8 +28,13 @@ import { normalizeTrendBu } from '../../src/lib/trends/bu.js';
 import type { AppNoCallReason, ProportionAppFlag } from '../../src/lib/homeProportion.js';
 
 const startOfBkk = (ymd: string) => `${ymd}T00:00:00+07:00`;
+/**
+ * จำเฉพาะข้อมูลใบสมัครจากฐาน 2 นาที (QA 5 ธ.ค. 2569 ข้อ 42) — "ใบขอปิดแล้ว" อ่านจากชุดใบขอเปิดทุกครั้ง
+ * ⇒ ใบที่ ERP ปิดหายตามรอบเดียวกับหน้าหลัก (≤ 5 นาที) ไม่มีแคชซ้อนเพิ่ม · ชุดใบขอไม่จำผลที่นี่ (สมุดจำ 5 นาทีที่ตัวอ่านแล้ว)
+ */
 const CACHE_MS = 2 * 60_000;
-const cache = new Map<string, { at: number; body: DrillPayload }>();
+type DrillInputs = { rows: Awaited<ReturnType<typeof loadFacts>>; flags: Array<{ id: string; job_id: string | null; claimed: boolean; reason: AppNoCallReason | null; block_reason: string | null }> | null };
+const inputCache = new Map<string, { at: number; p: Promise<DrillInputs> }>();
 
 const text = (v: unknown): string | null => {
   const s = typeof v === 'string' ? v.trim() : '';
@@ -40,14 +45,26 @@ async function build(buSet: readonly string[] | null, now: Date): Promise<DrillP
   const to = toBangkokYmd(now);
   const from = drillFrom(to);
   const range = [startOfBkk(from), startOfBkk(addDays(to, 1)), buSet];
-  const [rows, flags, openJobIds] = await Promise.all([
-    loadFacts(range),
-    dbQuery<{ id: string; job_id: string | null; claimed: boolean; reason: AppNoCallReason | null; block_reason: string | null }>(proportionAppReasonsSql(), range)
-      .then((r) => r.rows)
-      .catch((e: unknown) => {
-        logWarn('home-drill reasons failed', { error: e instanceof Error ? e.message : String(e) });
-        return null;
-      }),
+  const key = `${from}|${to}|${JSON.stringify(buSet)}`;
+  let hit = inputCache.get(key);
+  if (!hit || Date.now() - hit.at >= CACHE_MS) {
+    const p = Promise.all([
+      loadFacts(range),
+      dbQuery<{ id: string; job_id: string | null; claimed: boolean; reason: AppNoCallReason | null; block_reason: string | null }>(proportionAppReasonsSql(), range)
+        .then((r) => r.rows)
+        .catch((e: unknown) => {
+          logWarn('home-drill reasons failed', { error: e instanceof Error ? e.message : String(e) });
+          return null;
+        }),
+    ]).then(([rows, flags]) => ({ rows, flags }));
+    hit = { at: Date.now(), p };
+    inputCache.set(key, hit);
+    p.catch(() => {
+      if (inputCache.get(key) === hit) inputCache.delete(key);
+    });
+  }
+  const [{ rows, flags }, openJobIds] = await Promise.all([
+    hit.p,
     // ใบขอที่เปิดอยู่ (เหตุ "ใบขอปิดแล้ว") — ชุดเดียวกับที่หน้าหลักอ่าน · อ่านไม่ได้ = null (ไม่เดาว่าปิด)
     readUnitRequestListThroughCache({ limit: 500, departmentScope: { mode: 'all' } })
       .then((out) => new Set((out.value as Array<{ id: unknown }>).map((j) => String(j.id))))
@@ -89,11 +106,7 @@ async function handler(req: AuthedReq, res: ApiRes) {
     if (scope.mode === 'none') return res.status(200).json({ version: 1, from: '', to: '', bus: [], boxes: [], items: [], ids: [] } satisfies DrillPayload);
     const buSet = pickDashboardBuSet(scope, req.query?.bu).buSet;
     const set = req.query?.set === 'requests' ? 'requests' : 'applicants';
-    const key = `${set}|${JSON.stringify(buSet)}`;
-    const hit = cache.get(key);
-    if (hit && Date.now() - hit.at < CACHE_MS) return res.status(200).json(hit.body);
     const body = set === 'requests' ? await buildRequests(req, buSet, new Date()) : await build(buSet, new Date());
-    cache.set(key, { at: Date.now(), body });
     return res.status(200).json(body);
   } catch (e) {
     return handleApiError(res, e, 'home-drill', { userId: req.user?.sub });
