@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { Pool, type PoolClient, type QueryResultRow } from 'pg';
 import { getDatabaseUrl, getPgSchema, isPgSslEnabled } from './env.js';
 import { logError } from './logger.js';
@@ -58,11 +59,48 @@ export async function dbPing(): Promise<boolean> {
   return result.rows[0]?.ok === 1;
 }
 
+/**
+ * ═══ ช่วงอ่านอย่างเดียว (5 ธ.ค. 2569 · เจ้าของ "ระวังเรื่องการไปลบข้อมูล ห้ามเกิดอีก") ═══
+ * ตัวเตรียมล่วงหน้าเบื้องหลังเรียกตัวอ่านของหน้า (เช่น ภาพรวม) ใน `runReadOnly` — ทุกคำสั่งในช่วงนี้วิ่งในธุรกรรม
+ * `read only` ที่ตัวฐาน ⇒ ถ้ามีโค้ดไหนเผลอเขียน ฐานปัดตก (ไม่ใช่แค่สัญญาในโค้ด) · ตัดที่ 20 วิ
+ * `outsideReadOnly` = งานดูแลระบบที่ทำอยู่แล้วตามรอบ (เช่น รีเฟรชสำเนาใบขอทุก 5 นาที) ไม่ให้ติดช่วงนี้ไปด้วย
+ */
+const readOnlyScope = new AsyncLocalStorage<boolean>();
+export function runReadOnly<T>(fn: () => Promise<T>): Promise<T> {
+  return readOnlyScope.run(true, fn);
+}
+export function outsideReadOnly<T>(fn: () => Promise<T>): Promise<T> {
+  return readOnlyScope.exit(fn);
+}
+export function isReadOnlyScope(): boolean {
+  return readOnlyScope.getStore() === true;
+}
+
 export async function dbQuery<T>(
   text: string,
   params?: unknown[]
 ): Promise<{ rows: T[] }> {
   const pool = getOrCreatePool();
+  if (isReadOnlyScope()) {
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN READ ONLY');
+      await setSearchPath(client);
+      await client.query(`SET LOCAL statement_timeout = '20s'`);
+      const result = await client.query<T & QueryResultRow>(text, params);
+      await client.query('COMMIT');
+      return { rows: result.rows };
+    } catch (e) {
+      try {
+        await client.query('ROLLBACK');
+      } catch {
+        /* connection may already be broken */
+      }
+      throw e;
+    } finally {
+      client.release();
+    }
+  }
   const result = await pool.query<T>(text, params);
   return { rows: result.rows };
 }
@@ -92,7 +130,7 @@ export async function dbTransaction<T>(fn: (client: PoolClient) => Promise<T>): 
   const pool = getOrCreatePool();
   const client = await pool.connect();
   try {
-    await client.query('BEGIN');
+    await client.query(isReadOnlyScope() ? 'BEGIN READ ONLY' : 'BEGIN');
     await setSearchPath(client);
     const result = await fn(client);
     await client.query('COMMIT');

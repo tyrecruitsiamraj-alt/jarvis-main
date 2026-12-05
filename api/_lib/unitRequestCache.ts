@@ -41,6 +41,7 @@
  * ซึ่ง **ไม่เสียหาย**: ธงกันยิงซ้ำมีเพดานเวลา (`REFRESH_DEADLINE_MS`) คนถัดไปยิงใหม่ได้
  * และไม่มีทางที่ค้างแล้วทำให้ระบบตอบของเก่าตลอดกาล เพราะเพดานอายุยังคุมอยู่
  */
+import { outsideReadOnly } from './postgres.js';
 import { logInfo, logWarn } from './logger.js';
 
 /** อายุของสำเนาที่ยังถือว่าสด */
@@ -132,7 +133,8 @@ function startLoad<T>(key: string, load: () => Promise<T>, injectedNow: number |
     // แล้วธงค้างในแมปจนหมดเพดานเวลา
     await Promise.resolve();
     try {
-      const value = await load();
+      // ไม่ติดช่วงอ่านอย่างเดียวของคนที่เรียก — รีเฟรชสำเนาเป็นงานตามรอบของระบบ (จดไซต์ของใบขอ ฯลฯ)
+      const value = await outsideReadOnly(load);
       const entry: Entry = { value, fetchedAt: injectedNow ?? Date.now() };
       remember(key, entry.value, entry.fetchedAt);
       logInfo('unitRequestCache.loaded', { key, ms: Date.now() - (injectedNow ?? startedAt) });
@@ -187,7 +189,8 @@ export async function readThroughCache<T>(
   if (opts.fresh) {
     // ปุ่มรีเฟรชต้องได้ของสดของตัวเอง — ห้ามเกาะคิวของคนอื่นที่เริ่มไปก่อนแล้ว
     try {
-      const value = await load();
+      // ไม่ติดช่วงอ่านอย่างเดียวของคนที่เรียก — รีเฟรชสำเนาเป็นงานตามรอบของระบบ (จดไซต์ของใบขอ ฯลฯ)
+      const value = await outsideReadOnly(load);
       remember(key, value, now);
       return { value, fetchedAt: now, source: 'live' };
     } catch (e) {

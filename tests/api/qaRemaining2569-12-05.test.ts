@@ -45,3 +45,41 @@ describe('ข้อ 42 · ใบขอที่ ERP ปิดหายจาก�
     expect(readFileSync('src/lib/homeDrillApi.ts', 'utf8')).toContain('const KEEP_MS = 20_000;');
   });
 });
+
+describe('ภาพรวมคิดไว้ล่วงหน้า (เจ้าของ 5 ธ.ค. 2569 Choice "คิดไว้ล่วงหน้า") — ช่วงอ่านอย่างเดียวบังคับที่ตัวฐาน', () => {
+  it('ใน runReadOnly ทุกคำสั่งห่อด้วย BEGIN READ ONLY · นอกช่วงใช้ทางเดิม (pool ปลอม ไม่ต่อฐานจริง)', async () => {
+    const sent: string[] = [];
+    const client = { query: async (t: string) => (sent.push(t), { rows: [{ ok: 1 }] }), release: () => sent.push('release') };
+    const fake = { connect: async () => client, query: async (t: string) => (sent.push(`pool:${t}`), { rows: [] }) };
+    const g = globalThis as unknown as { __jarvisPgPool?: { pool: unknown } };
+    const before = g.__jarvisPgPool;
+    const envBefore = process.env.DATABASE_URL;
+    process.env.DATABASE_URL = 'postgres://fake.invalid/none';
+    g.__jarvisPgPool = { pool: fake };
+    try {
+      const { dbQuery, runReadOnly, outsideReadOnly } = await import('../../api/_lib/postgres');
+      await runReadOnly(() => dbQuery('select 1'));
+      expect(sent.slice(0, 1)).toEqual(['BEGIN READ ONLY']);
+      expect(sent).toContain('select 1');
+      expect(sent).toContain('COMMIT');
+      sent.length = 0;
+      await runReadOnly(() => outsideReadOnly(() => dbQuery('select 2')));
+      expect(sent).toEqual(['pool:select 2']);
+      sent.length = 0;
+      await dbQuery('select 3');
+      expect(sent).toEqual(['pool:select 3']);
+    } finally {
+      g.__jarvisPgPool = before;
+      if (envBefore === undefined) delete process.env.DATABASE_URL;
+      else process.env.DATABASE_URL = envBefore;
+    }
+  });
+  it('ตัวเตรียมคิดใน runReadOnly · ชุดอายุ < 75 วิ · ก้อนล้ม = ไม่ใช้ชุดนั้น · สำเนาใบขอรีเฟรชนอกช่วง · เซิร์ฟเวอร์จริงเท่านั้น', () => {
+    const h = readFileSync('api/_handlers/recruit-overview.ts', 'utf8');
+    expect(h).toContain('const body = await runReadOnly(async () => {');
+    expect(h).toContain('export const OVERVIEW_PREPARED_MAX_AGE_MS = 75_000;');
+    expect(h).toContain("if (Object.keys(body.errors ?? {}).length > 0) {");
+    expect(readFileSync('api/_lib/unitRequestCache.ts', 'utf8')).toContain('const value = await outsideReadOnly(load);');
+    expect(readFileSync('server/local-api.ts', 'utf8')).toContain('startRecruitOverviewPrepareWorker(isProductionRuntime());');
+  });
+});

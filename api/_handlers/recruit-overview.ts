@@ -18,7 +18,7 @@ import { SO_SCRAPING_CREATED_BY } from '../../src/lib/soScrapingLeads.js';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { withRbac, sendError, handleApiError, type ApiRes, type AuthedReq } from '../_lib/http.js';
 import { loadLinkClicks } from '../_lib/postingLinkHits.js';
-import { dbQuery, isPgUndefinedTable } from '../_lib/postgres.js';
+import { dbQuery, isPgUndefinedTable, runReadOnly } from '../_lib/postgres.js';
 import { tableInAppSchema } from '../_lib/schema.js';
 import { loadMatchingBuScope, type DepartmentScope } from '../_lib/departmentScope.js';
 import { appBuJoin, appBuSql, pickDashboardBu, pickDashboardBuSet, type BuSet } from '../_lib/homeBuSql.js';
@@ -1216,6 +1216,94 @@ export async function loadApplicantNames(ids: readonly string[], scope: Departme
   return rows;
 }
 
+/**
+ * ═══ ภาพรวม คิดไว้ล่วงหน้า (เจ้าของ 5 ธ.ค. 2569 Choice "คิดไว้ล่วงหน้า") ═══
+ * วัดบนเว็บจริง 4.8–6 วิ — 16 คำสั่งพร้อมกันแย่งฐาน (งานค้าง 0.7 วิในฐาน แต่เสร็จที่ 3.1 วิ)
+ * - จำคำตอบต่อชุดคำถาม (ช่วง · BU · ขอบเขตของคนดู) ที่มีคนเปิดใน 15 นาที · ตัวเตรียมคิดใหม่ทุก 45 วิ
+ * - 🔴 ตัวเตรียมวิ่งใน `runReadOnly` — ทุกคำสั่งเป็นธุรกรรม read only ที่ตัวฐาน (เขียนไม่ได้แน่นอน)
+ * - ตอบจากชุดที่เตรียมเมื่ออายุ < 75 วิ เท่านั้น ⇒ เลขช้ากว่าของจริงไม่เกินราว 1 นาที · ใบขอที่ปิดยังหายตามรอบ 5 นาทีเดิม
+ * - ปิดด้วย RECRUIT_OVERVIEW_PREPARE_ENABLED=false
+ */
+type OverviewArgs = {
+  month: string | undefined;
+  scope: DepartmentScope;
+  range: { from: string; to: string; all: boolean; compare: boolean } | undefined;
+  bu: unknown;
+  asOf: boolean;
+};
+export const OVERVIEW_PREPARED_MAX_AGE_MS = 75_000;
+const OVERVIEW_PREPARE_EVERY_MS = 45_000;
+const OVERVIEW_IDLE_MS = 15 * 60_000;
+const OVERVIEW_MAX_KEYS = 40;
+const prepared = new Map<string, { args: OverviewArgs; body: RecruitOverviewResponse; at: number; askedAt: number }>();
+let overviewPrepareOn = false;
+
+const overviewKey = (a: OverviewArgs) => JSON.stringify([a.month ?? null, a.range ?? null, a.bu ?? null, a.asOf, a.scope]);
+const buildFromArgs = (a: OverviewArgs) => buildRecruitOverview(a.month, a.scope, new Date(), a.range, a.bu, { asOf: a.asOf });
+
+function keptOverview(a: OverviewArgs): RecruitOverviewResponse | null {
+  const hit = prepared.get(overviewKey(a));
+  if (!hit) return null;
+  hit.askedAt = Date.now();
+  return Date.now() - hit.at < OVERVIEW_PREPARED_MAX_AGE_MS ? hit.body : null;
+}
+
+function rememberOverview(a: OverviewArgs, body: RecruitOverviewResponse): void {
+  if (!overviewPrepareOn) return; // ไม่มีตัวเตรียม (เครื่องทดสอบ) = ไม่จำ
+  const key = overviewKey(a);
+  if (!prepared.has(key) && prepared.size >= OVERVIEW_MAX_KEYS) {
+    const oldest = [...prepared.entries()].sort((x, y) => x[1].askedAt - y[1].askedAt)[0];
+    if (oldest) prepared.delete(oldest[0]);
+  }
+  prepared.set(key, { args: a, body, at: Date.now(), askedAt: Date.now() });
+}
+
+/** คิดใหม่ทุกชุดที่ยังมีคนเปิด — read only · ล้ม = ชุดเดิมหมดอายุเอง แล้วคำขอถัดไปคิดสด */
+export async function refreshPreparedOverviews(): Promise<number> {
+  let n = 0;
+  for (const [key, entry] of [...prepared.entries()]) {
+    if (Date.now() - entry.askedAt > OVERVIEW_IDLE_MS) {
+      prepared.delete(key);
+      continue;
+    }
+    const startedAt = Date.now();
+    try {
+      const body = await runReadOnly(async () => {
+        await loadAiAgePolicy().catch(() => null);
+        return buildFromArgs(entry.args);
+      });
+      // ก้อนไหนล้ม (รวมโค้ดที่เผลอเขียนแล้วฐานปัดตก) = ไม่ใช้ชุดนี้ ปล่อยชุดเดิมหมดอายุ แล้วคำขอถัดไปคิดสด
+      if (Object.keys(body.errors ?? {}).length > 0) {
+        logWarn('recruit-overview.prepare.partial', { errors: Object.keys(body.errors) });
+        continue;
+      }
+      const cur = prepared.get(key);
+      if (cur) prepared.set(key, { ...cur, body, at: startedAt });
+      n += 1;
+    } catch (e) {
+      logWarn('recruit-overview.prepare.failed', { error: e instanceof Error ? e.message : String(e) });
+    }
+  }
+  return n;
+}
+
+/** เซิร์ฟเวอร์จริงเท่านั้น */
+export function startRecruitOverviewPrepareWorker(production: boolean): boolean {
+  if ((process.env.RECRUIT_OVERVIEW_PREPARE_ENABLED || '').trim().toLowerCase() === 'false' || !production) return false;
+  if (overviewPrepareOn) return true;
+  overviewPrepareOn = true;
+  void (async () => {
+    for (;;) {
+      await new Promise<void>((resolve) => {
+        const t = setTimeout(resolve, OVERVIEW_PREPARE_EVERY_MS);
+        t.unref?.();
+      });
+      if (prepared.size > 0) await refreshPreparedOverviews().catch(() => 0);
+    }
+  })();
+  return true;
+}
+
 async function handler(req: AuthedReq, res: ApiRes) {
   // อายุที่ AI ไม่โทร ตาม BU (ตั้งค่า · 30 พ.ย. 2569) — โหลดก่อนคิดกล่อง "อายุเกิน" · อ่านไม่ได้ = ค่าเริ่ม
   await loadAiAgePolicy().catch(() => null);
@@ -1248,12 +1336,18 @@ async function handler(req: AuthedReq, res: ApiRes) {
     const to = typeof req.query?.to === 'string' ? req.query.to.trim() : undefined;
     const timings: Array<[string, number]> = [];
     const t0 = Date.now();
-    const body = await stepTimings.run(timings, () =>
-      buildRecruitOverview(month, scope, new Date(), from && to ? { from, to, all: req.query?.all === '1', compare: req.query?.cmp === '1' } : undefined, req.query?.bu, {
-        asOf: req.query?.asof === '1',
-      }),
-    );
-    timings.push(['total', Date.now() - t0]);
+    const args: OverviewArgs = {
+      month,
+      scope,
+      range: from && to ? { from, to, all: req.query?.all === '1', compare: req.query?.cmp === '1' } : undefined,
+      bu: req.query?.bu,
+      asOf: req.query?.asof === '1',
+    };
+    // คิดไว้ล่วงหน้า (เจ้าของ 5 ธ.ค. 2569 Choice) — ชุดที่เตรียมอายุ < 75 วิ = ตอบเลย · ไม่มี/เก่า = คิดสดแบบเดิม
+    const kept = keptOverview(args);
+    const body = kept ?? (await stepTimings.run(timings, () => buildFromArgs(args)));
+    if (!kept && Object.keys(body.errors ?? {}).length === 0) rememberOverview(args, body);
+    timings.push([kept ? 'prepared' : 'total', Date.now() - t0]);
     res.setHeader?.('Server-Timing', serverTimingHeader(timings));
     // ช้าเกิน 5 วิ = จดไว้ใน log ว่าก้อนไหนช้า (ไม่มีข้อมูลบุคคล)
     if (Date.now() - t0 > 5000) logWarn('recruit-overview.slow', { timings: Object.fromEntries(timings) });

@@ -15024,3 +15024,14 @@ Choice: ข้อ 5 "เหลือแค่ที่ยังไม่จบ" 
 | `src/components/ai/AiChat.tsx` | มือถือปุ่มผู้ช่วยเหลือไอคอนกลม 40px |
 | `api/_handlers/home-drill.ts` · `src/lib/homeDrillApi.ts` | ป๊อปกดย่อยหน้าหลัก: server จำแค่ข้อมูลใบสมัคร ใบขอเปิดอ่านทุกครั้ง · หน้าเว็บจำ 20 วิ (ใบที่ ERP ปิดหาย ≤ 5 นาที) |
 | `tests/api/qaRemaining2569-12-05.test.ts` | เทสต์ของข้อเหล่านี้ |
+
+## ภาพรวมคิดไว้ล่วงหน้า + ช่วงอ่านอย่างเดียว (5 ธ.ค. 2569 · เจ้าของ Choice "คิดไว้ล่วงหน้า")
+
+| ไฟล์ | ทำอะไร |
+|---|---|
+| `api/_lib/postgres.ts` | `runReadOnly(fn)` ทุก `dbQuery`/`dbTransaction` ในช่วงนี้เป็น `BEGIN READ ONLY` + timeout 20s (ฐานปัดคำสั่งเขียน) · `outsideReadOnly(fn)` ออกจากช่วง |
+| `api/_lib/unitRequestCache.ts` | รีเฟรชสำเนาใบขอวิ่ง `outsideReadOnly` (งานตามรอบของระบบ จดไซต์ใบขอ/ปรับ BU ใบสมัคร ต้องเขียนได้เหมือนเดิม) |
+| `api/_handlers/recruit-overview.ts` | `prepared` จำคำตอบต่อชุดคำถาม · `refreshPreparedOverviews` คิดใหม่ใน `runReadOnly` ทุก 45 วิ เฉพาะชุดที่เปิดใน 15 นาที · ตอบจากชุดอายุ < 75 วิ · ก้อนล้ม = ไม่ใช้ชุดนั้น · ปิดด้วย `RECRUIT_OVERVIEW_PREPARE_ENABLED=false` |
+| `server/local-api.ts` | `startRecruitOverviewPrepareWorker(isProductionRuntime())` |
+
+⚠️ เครื่องทดสอบไม่จำคำตอบ (ไม่มีตัวเตรียม) — เทสต์เดิมของภาพรวมได้คำตอบสดเสมอ
