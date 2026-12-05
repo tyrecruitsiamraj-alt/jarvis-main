@@ -384,7 +384,11 @@ export default function RecruitOverviewV2({ data, compareMonths = false }: { dat
         {/* ── การประกาศรับสมัคร: กราฟ BU ชุดเดียวบนหน้า กดช่อง = กราฟกับตารางข้างล่างเปลี่ยนตาม
             กดปุ่ม/แถวในนี้ = รายการใบอย่างเดียว ไม่มีกราฟ BU ซ้ำในแผงข้าง (เจ้าของ 19 พ.ย. 2569 "พอกดแต่ละช่องก็มีกราฟอีกมันซับซ้อนปะ") ── */}
         <section className="min-w-0 space-y-4 border-t pt-4" data-testid="v2-posting">
-          <SectionTitle title="การประกาศรับสมัคร" right={postRows ? `กำลังดำเนินการสรรหา ${fmt(postRows.reduce((n, r) => n + (r.remaining ?? 0), 0))} อัตรา · ${fmt(postRows.length)} ใบ` : undefined} />
+          {/* คนกรอกนับเฉพาะคนที่สมัครในช่วงที่เลือก (หน้าโพสต์ประกาศนับทั้งหมด) — บอกช่วงไว้ (QA 5 ธ.ค. 2569 มีคนกรอก 60 vs 101) */}
+          <SectionTitle
+            title="การประกาศรับสมัคร"
+            right={postRows ? `กำลังดำเนินการสรรหา ${fmt(postRows.reduce((n, r) => n + (r.remaining ?? 0), 0))} อัตรา · ${fmt(postRows.length)} ใบ · คนกรอก ${periodText}` : undefined}
+          />
           {posts.error && posts.key === filterKey ? <p className="text-xs text-destructive">{posts.error}</p> : null}
           {postRows ? (
             <PostingProgress
@@ -449,7 +453,11 @@ export default function RecruitOverviewV2({ data, compareMonths = false }: { dat
           กดหัวกล่อง = แผงข้าง (เรื่องเล่ารายชื่อย้ายเข้าแผง · เจ้าของ "ต้องย้ายเข้ามาใน Pop up")
           (รอโทรเกิน 24 ชม. · รายชื่ออยู่กับใคร · เหตุผลที่ยังไม่ได้คน · ปุ่มที่มาของยอดนัด/ผลโทรต่อ/เบอร์ไม่ซ้ำ/ยังไม่ผูกใบขอ ถอดแล้ว) ── */}
       <Card className="min-w-0 space-y-3 rounded-2xl p-5" data-testid="v2-intake-card">
-        <SectionTitle title="รายชื่อเข้ามาไปถึงไหน" right={`${buText} · คนที่สมัคร ${periodText}`} />
+        {/* ลูกศรเพิ่ม/ลดเทียบช่วงไหน — บอกวันที่จริง (QA 5 ธ.ค. 2569 · เจ้าของ 29 พ.ย. "ป้ายต้องเป็นวันที่จริง") */}
+        <SectionTitle
+          title="รายชื่อเข้ามาไปถึงไหน"
+          right={`${buText} · คนที่สมัคร ${periodText}${win.all ? '' : ` · เทียบ ${win.prevFrom === win.prevTo ? dayText(win.prevFrom) : `${dayText(win.prevFrom)} – ${dayText(win.prevTo)}`}`}`}
+        />
         <IntakeFlowPanel
           cohort={model.cohort}
           onNames={openNames}

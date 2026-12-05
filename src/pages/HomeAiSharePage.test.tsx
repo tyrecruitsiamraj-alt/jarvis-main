@@ -314,7 +314,7 @@ describe('หน้าหลัก "ระบบไปกี่ %"', () => {
     await waitFor(() => expect(stat('ทั้งหมด')).toContain('205 สาย'));
     // AI % ของแต่ละหัวข้อขึ้นตอนจี้ปุ่ม
     expect(topicTab(/จับคู่งาน/).getAttribute('title')).toContain('AI 100%');
-    expect(topicTab(/ดูแลหลังเริ่มงาน/).getAttribute('title')).toContain('ยังไม่มีงาน');
+    expect(topicTab(/ดูแลหลังเริ่มงาน/).getAttribute('title')).toContain('ยังไม่มีการโทร');
     pickTopic(/จับคู่งาน/);
     expect(await screen.findByRole('heading', { name: 'จับคู่งาน' })).toBeTruthy();
     expect(stat('ทั้งหมด')).toContain('43 รายชื่อ');
@@ -370,7 +370,7 @@ describe('หน้าหลัก "ระบบไปกี่ %"', () => {
     await waitFor(() => expect(stat('ทั้งหมด')).toContain('0 สาย'));
     // ดูแลหลังเริ่มงานนับตามแผน ⇒ กล่องบอกในตัวว่าโทรแล้ว/รอโทร (เจ้าของ 8 ต.ค. 2569 "AI โทร 162 โทรหมดเลยใช่ไหม")
     expect(stat('AI โทร')).toMatch(/โทรแล้ว.*รอโทร/);
-    expect(screen.queryByText('ยังไม่มีงาน')).toBeNull();
+    expect(screen.queryByText('ยังไม่มีการโทร')).toBeNull();
   });
 
   it('ฐานยังไม่มีช่องลงผลของคนโทร = บอกบนจอ (ดูแลหลังเริ่มงาน · ติดตามนับแบบแผนไม่พึ่งช่องนี้)', async () => {

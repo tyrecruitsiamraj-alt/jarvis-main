@@ -471,7 +471,7 @@ const HomeAiSharePage: React.FC<{ embedded?: EmbeddedHome }> = ({ embedded }) =>
     if (!current) return '';
     const c = current[key];
     if (!c) return current.errors[key] ? 'โหลดไม่ขึ้น' : '';
-    if (c.total <= 0) return 'ยังไม่มีงาน';
+    if (c.total <= 0) return 'ยังไม่มีการโทร'; // QA 5 ธ.ค. 2569 — ไม่มีการโทรในช่วง ไม่ได้แปลว่าไม่มีงานรอ
     const s = sharesOfCalled(c);
     return s ? `AI ${NUM.format(s.ai)}%` : 'AI —';
   };

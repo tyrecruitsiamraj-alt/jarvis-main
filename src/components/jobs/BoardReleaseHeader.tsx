@@ -41,6 +41,8 @@ export type BoardReleaseHeaderProps = {
   /** ป้ายบอกอายุข้อมูล (จาก `dataAgeLabel`) — `null` = สดพอจนไม่ต้องบอก */
   ageLabel?: string | null;
   ledger: ReleaseLedger;
+  /** ใบเปิดทั้งหมดก่อนตัวกรอง/คำค้น — ต่างจาก `ledger.all` = บอกใต้ช่อง "ใบขอทั้งหมด" ว่ากรองอยู่ (QA 5 ธ.ค. 2569 · 153 ใบ vs หน้าอื่น 316) */
+  totalOpen?: number | null;
   /** เลนที่เลือก — `null` = ดูทุกใบเปิด */
   lane: ReleaseLaneKey | null;
   onLaneChange: (lane: ReleaseLaneKey | null) => void;
@@ -117,6 +119,7 @@ const BoardReleaseHeader: React.FC<BoardReleaseHeaderProps> = ({
   onRetry,
   ageLabel,
   ledger,
+  totalOpen,
   lane,
   onLaneChange,
   className,
@@ -164,7 +167,13 @@ const BoardReleaseHeader: React.FC<BoardReleaseHeaderProps> = ({
       {/* 🔴 เลขชุดนี้ **ตรงกับหน้าหลัก** · ประกาศแล้ว + ยังไม่ประกาศ = ใบขอทั้งหมด · มีคนกรอก + ยังไม่มีคนกรอก = ประกาศแล้ว
           · ทุกช่องกดกรองการ์ดข้างล่าง · ก้อนย่อยใต้ยังไม่ประกาศถอดแล้ว 25 พ.ย. 2569 */}
       <div className={LANE_GRID} data-testid="board-release-tree">
-        <LaneCell laneKey="all" count={ledger.all} active={lane === null || lane === 'all'} onClick={() => onLaneChange(null)} />
+        <LaneCell
+          laneKey="all"
+          count={ledger.all}
+          sub={totalOpen != null && totalOpen !== ledger.all ? `กรองอยู่ · จาก ${th(totalOpen)} ใบ` : undefined}
+          active={lane === null || lane === 'all'}
+          onClick={() => onLaneChange(null)}
+        />
         <LaneCell laneKey="released" count={ledger.released} active={lane === 'released'} onClick={() => toggle('released')} />
         <LaneCell
           laneKey="applied"

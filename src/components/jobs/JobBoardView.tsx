@@ -1029,6 +1029,8 @@ const JobBoardView: React.FC<JobBoardViewProps> = ({
     const all = buildReleaseLedger(filters.visible, releaseFacts);
     return { published: all.released, withApplicants: all.releasedWithApplicants };
   }, [isStaff, ledgerReady, filters.visible, releaseFacts]);
+  /** ใบเปิดทั้งหมดก่อนตัวกรอง (ตัวคิดเดียวกับหัว) — หัวบอก "กรองอยู่ · จาก N ใบ" เมื่อเลขต่างกัน */
+  const openTotalBeforeFilters = useMemo(() => buildReleaseLedger(filters.visible, releaseFacts).all, [filters.visible, releaseFacts]);
   useEffect(() => {
     onPublishedTotals?.(publishedTotals);
   }, [onPublishedTotals, publishedTotals]);
@@ -1640,6 +1642,7 @@ const JobBoardView: React.FC<JobBoardViewProps> = ({
                 onRefresh?.();
               }}
               ledger={ledger}
+              totalOpen={publishedTotals ? openTotalBeforeFilters : null}
               lane={lane}
               onLaneChange={(next) => setSelection({ lane: next })}
             />

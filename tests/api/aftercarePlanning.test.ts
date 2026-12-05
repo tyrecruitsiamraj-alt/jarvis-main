@@ -105,3 +105,18 @@ describe('ปฏิทินดูแลหลังเริ่มงาน', (
     expect(rows.map((r) => r.person.phone_e164)).toEqual(['+66833333333', '+66822222222']);
   });
 });
+
+describe('รอบที่เลยกำหนดจากเดือนก่อน (QA 5 ธ.ค. 2569)', () => {
+  it('ยังไม่ได้ตั้งสาย = ยกรอบล่าสุดมาไว้ช่องวันนี้ ไม่ขึ้นว่า "เดือนนี้ไม่มีใครถึงกำหนดโทร"', () => {
+    const now = new Date('2026-12-05T03:00:00Z');
+    const rows = buildAftercareMonthRows([person({ start_date: '2026-10-01' })], [], '2026-12', now);
+    expect(rows).toHaveLength(1);
+    const cell = rows[0].byDay.get('2026-12-05');
+    expect(cell?.round?.overdue).toBe(true);
+    expect(cell?.round?.date.slice(0, 7) < '2026-12').toBe(true);
+  });
+  it('ดูเดือนอื่นที่ไม่ใช่เดือนนี้ = ไม่ยก', () => {
+    const now = new Date('2026-12-05T03:00:00Z');
+    expect(buildAftercareMonthRows([person({ start_date: '2026-10-01' })], [], '2027-01', now)).toHaveLength(0);
+  });
+});

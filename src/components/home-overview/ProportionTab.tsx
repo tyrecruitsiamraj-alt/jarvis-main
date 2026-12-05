@@ -6,6 +6,7 @@
  * (Choice เจ้าของ "แท็บสัดส่วนอย่างเดียว" — แท็บภาพรวมคงเดิม)
  * shadcn + utility ของ Tailwind เท่านั้น · สีจาก `TONE` (AI = กรมท่า รวมทั้งสองทาง · คน = ม่วง ชุดเดียวกับหน้า "ระบบไปกี่ %")
  */
+import { rangeText } from '@/lib/periodPick';
 import React, { useEffect, useMemo, useState } from 'react';
 import { appsInWindow } from '@/lib/homeOverviewFunnel';
 import { fetchRecruitOverview } from '@/lib/recruitOverviewApi';
@@ -163,7 +164,8 @@ function trendText(r: ProportionRow, prev: PrevOfRow, aiWord: string): string {
   const t = proportionTrend(r, prev.row);
   if (!t) return `${prev.label} · เทียบไม่ได้`;
   const who = t.side === 'ai' ? aiWord : 'คน';
-  return `${who} ${prev.label} ${t.prevPct}% · ${DIR_WORD[t.dir]}${t.dir === 'flat' ? '' : ` ${t.diff}`}`;
+  // ส่วนต่างเป็น % เหมือนเลขที่เทียบ (QA 5 ธ.ค. 2569 "ลดลง 7" ไม่บอกหน่วย)
+  return `${who} ${prev.label} ${t.prevPct}% · ${DIR_WORD[t.dir]}${t.dir === 'flat' ? '' : ` ${t.diff}%`}`;
 }
 
 /**
@@ -414,7 +416,8 @@ export default function ProportionTab({
     return new Map(g.flatMap((x) => x.rows).map((r) => [r.key, r]));
   }, [prevNow, openJobIds]);
   const prevOf = (rowKey: string): PrevOfRow => ({
-    label: prevWin?.label ?? null,
+    // วันที่จริงของช่วงที่เทียบ (QA 5 ธ.ค. 2569 · เจ้าของ 29 พ.ย. "ต้องมานั่งเดาอีกว่าช่วงไหน") — เดิม "เดือนก่อน"
+    label: prevWin ? rangeText(prevWin.from, prevWin.to) : null,
     loading: Boolean(prevWin) && !prevNow && prevFailed !== key,
     failed: prevFailed === key,
     row: prevRows?.get(rowKey) ?? null,

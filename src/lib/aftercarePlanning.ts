@@ -95,6 +95,15 @@ export function buildAftercareMonthRows(
       if (r.date.slice(0, 7) !== month) continue;
       touch(r.date).round = r;
     }
+    /**
+     * รอบที่เลยกำหนดตั้งแต่เดือนก่อนและยังไม่ได้ตั้งสาย — ยกมาไว้ช่องวันนี้ (QA 5 ธ.ค. 2569: การ์ดบอก "เลยรอบ 11 คน"
+     * แต่ปฏิทินเดือนนี้ขึ้น "ไม่มีใครถึงกำหนดโทร" เพราะรอบของคนเหล่านี้อยู่เดือน ต.ค.) · ยกเฉพาะรอบล่าสุดของคน ไม่วาดซ้อน
+     */
+    const todayYmd = bangkokYmd(now.toISOString());
+    if (todayYmd && todayYmd.slice(0, 7) === month) {
+      const carried = [...rounds].filter((r) => r.overdue && r.date.slice(0, 7) < month).pop();
+      if (carried && !byDay.get(todayYmd)?.round) touch(todayYmd).round = carried;
+    }
 
     const key = phoneKey(person.phone_e164);
     for (const entry of key ? (callsByPhone.get(key) ?? []) : []) {

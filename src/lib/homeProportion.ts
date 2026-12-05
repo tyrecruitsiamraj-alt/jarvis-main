@@ -711,7 +711,8 @@ export const PROPORTION_TAG_LABEL: Record<ProportionTag, string> = {
   mix: 'แบ่งกัน',
   staff: 'คนทำหลัก',
   noAi: 'ยังไม่มี AI',
-  empty: 'ยังไม่มีงาน',
+  // ไม่มีการโทรในช่วงที่เลือก ไม่ได้แปลว่าไม่มีงานรอ (QA 5 ธ.ค. 2569: หน้าจับคู่มีงาน 38 ใบ แต่ป้ายเขียน "ยังไม่มีงาน")
+  empty: 'ยังไม่มีการโทร',
 };
 
 export type ProportionRow = {
