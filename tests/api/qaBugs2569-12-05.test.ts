@@ -103,3 +103,25 @@ describe('ข้อ 16 · ชิป "ไม่มา" ของแท็บน�
     expect(read('api/_handlers/job-applications.ts')).toContain("conds.push(`(status = 'converted' or ${LATEST_NO_SHOW_SQL('a')})`);");
   });
 });
+
+describe('หน้าผู้สมัคร/การติดต่อ เปิดครั้งแรก: ข้อมูลประกอบดึงพร้อมกัน (5 ธ.ค. 2569)', () => {
+  it('ตัวจำกัดรันไม่เกิน 4 ก้อนพร้อมกัน · ก้อนที่ล้มยังโยน error ตอน await', async () => {
+    const { makeLimiter } = await import('../../api/_handlers/job-applications');
+    const run = makeLimiter(4);
+    let active = 0;
+    let peak = 0;
+    const task = (ms: number) => () => new Promise<number>((r) => { active++; peak = Math.max(peak, active); setTimeout(() => { active--; r(ms); }, ms); });
+    const out = await Promise.all(Array.from({ length: 10 }, (_, i) => run(task(5 + i))));
+    expect(out).toHaveLength(10);
+    expect(peak).toBe(4);
+    const bad = run(() => Promise.reject(new Error('x')));
+    await new Promise((r) => setTimeout(r, 5));
+    await expect(bad).rejects.toThrow('x');
+  });
+  it('ทุกก้อนอ่านจาก pre (ไม่เรียกซ้ำทีละก้อน)', () => {
+    const src = read('api/_handlers/job-applications.ts');
+    expect(src).toContain('const byPhone = await pre.outcome;');
+    expect(src).toContain('const screening = await pre.screening;');
+    expect(src).not.toContain('const answers = await loadLatestAiAnswerByApplication(');
+  });
+});
