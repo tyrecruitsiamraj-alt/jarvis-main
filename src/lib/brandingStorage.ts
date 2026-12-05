@@ -34,13 +34,17 @@ export const DEFAULT_BRANDING: BrandingConfig = {
    * ⇒ อยากให้ทั้งระบบเป็นจานใหม่จริง ๆ ต้องไปแก้ที่ **ตั้งค่า → แบรนด์** ด้วย
    * (เป็นข้อมูลของ production จึงไม่แตะเอง — รอเจ้าของสั่ง)
    */
-  primaryHsl: '353 50% 37%',
-  backgroundHsl: '220 24% 97%',
-  foregroundHsl: '220 54% 15%',
+  /**
+   * 🔴 5 ธ.ค. 2569 เจ้าของ QA ทั้งระบบ Choice "ใช้สีหน้าหลักทั้งระบบ" — ชุด SO Recruit (`SO_RECRUIT_V5_THEME`)
+   * พื้นขาวนวล · หมึกเทาถ่าน · เบอร์กันดีอมไวน์ #90274a · ใช้กับทั้งแอป (ในฐานเป็นค่าเก่า → กด รีเซ็ตค่าเริ่มต้น + เผยแพร่ให้ทุกคน)
+   */
+  primaryHsl: '340 57% 36%',
+  backgroundHsl: '60 9% 96%',
+  foregroundHsl: '204 15% 16%',
   cardHsl: '0 0% 100%',
   pageBackgroundMode: 'solid',
-  gradientFromHsl: '220 24% 98%',
-  gradientToHsl: '220 20% 94%',
+  gradientFromHsl: '60 9% 97%',
+  gradientToHsl: '40 8% 94%',
 };
 
 export function loadBranding(): BrandingConfig {

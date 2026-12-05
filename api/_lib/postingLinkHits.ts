@@ -77,22 +77,48 @@ export type LinkClickRow = {
  * `buSet` = ชุด BU ในสิทธิ์ (null = ไม่กรอง) · ป้ายว่าง = ไม่นับ
  */
 export async function loadLinkClicks(opts: { buSet: BuSet }): Promise<LinkClickRow[]> {
+  /**
+   * 🔴 QA 5 ธ.ค. 2569: เดิมนับใบสมัคร/กดสมัคร/โดนกันซ้ำด้วยคิวรีย่อยต่อกลุ่ม (658 กลุ่ม × 3 ตาราง) ⇒ 6.1 วิ จาก 6.3 วิของ
+   * /api/recruit-overview (หน้าหลัก + ภาพรวมช้าเพราะตัวนี้) · ตอนนี้ไล่แต่ละตารางครั้งเดียวต่อลิงก์ แล้วรวมตามป้าย — นิยามเลขเดิมทุกตัว
+   */
   const { rows } = await dbQuery<{ label: string; fb_group_id: string | null; clicks: string; app_ids: string[] | null; apply_presses: string; repeat_blocked: string }>(
-    `select btrim(l.channel_label) as label, max(lower(nullif(btrim(l.fb_group_id), ''))) as fb_group_id, sum(l.hit_count)::text as clicks,
-            (select array_agg(a.id::text) from ${APPS} a where a.link_id = any(array_agg(l.id))) as app_ids,
-            (select coalesce(sum(c.hits), 0) from ${CLICKS} c
-              where c.action = 'open_apply' and c.day >= date '${FUNNEL_SINCE}' and c.link_code = any(array_agg(l.code)))::text as apply_presses,
-            (select count(*) from ${AUDIT} au
-              where au.action = 'public_application.repeat_rejected' and au.created_at >= timestamptz '${FUNNEL_SINCE}T00:00:00+07:00'
-                and (au.new_value::jsonb)->>'link_id' = any(array_agg(l.id::text)))::text as repeat_blocked
-       from ${LINKS} l
-       left join ${POSTINGS} p on p.id = l.posting_id
-       left join ${MAP} bm on bm.job_id = p.job_id
-      where nullif(btrim(l.channel_label), '') is not null
-        and l.channel_label ilike '%facebook group%'
-        and ${stillInSoSql}
-        and ${buMatchSql(linkBuSql, '$1')}
-      group by btrim(l.channel_label)`,
+    `with lk as (
+       select l.id, l.code, btrim(l.channel_label) as label, lower(nullif(btrim(l.fb_group_id), '')) as fb_group_id, l.hit_count
+         from ${LINKS} l
+         left join ${POSTINGS} p on p.id = l.posting_id
+         left join ${MAP} bm on bm.job_id = p.job_id
+        where nullif(btrim(l.channel_label), '') is not null
+          and l.channel_label ilike '%facebook group%'
+          and ${stillInSoSql}
+          and ${buMatchSql(linkBuSql, '$1')}
+     ),
+     ap as (
+       select lk.label, array_agg(a.id::text) as ids
+         from lk join ${APPS} a on a.link_id = lk.id
+        group by lk.label
+     ),
+     pr as (
+       select lk.label, sum(c.hits) as n
+         from lk join ${CLICKS} c on c.link_code = lk.code
+        where c.action = 'open_apply' and c.day >= date '${FUNNEL_SINCE}'
+        group by lk.label
+     ),
+     rb as (
+       select lk.label, count(*) as n
+         from (select (au.new_value::jsonb)->>'link_id' as link_id from ${AUDIT} au
+                where au.action = 'public_application.repeat_rejected' and au.created_at >= timestamptz '${FUNNEL_SINCE}T00:00:00+07:00') x
+         join lk on lk.id::text = x.link_id
+        group by lk.label
+     ),
+     g as (
+       select label, max(fb_group_id) as fb_group_id, sum(hit_count) as clicks from lk group by label
+     )
+     select g.label, g.fb_group_id, g.clicks::text as clicks, ap.ids as app_ids,
+            coalesce(pr.n, 0)::text as apply_presses, coalesce(rb.n, 0)::text as repeat_blocked
+       from g
+       left join ap on ap.label = g.label
+       left join pr on pr.label = g.label
+       left join rb on rb.label = g.label`,
     [opts.buSet],
   );
   return rows.map((r) => ({

@@ -92,7 +92,9 @@ describe('กดสมัคร · สมัครซ้ำโดนกัน (�
     expect(readFileSync('api/_handlers/public/click.ts', 'utf8')).toContain('if (isSignedInViewer(req)) return');
     const hits = readFileSync('api/_lib/postingLinkHits.ts', 'utf8');
     expect(hits).toContain("c.action = 'open_apply' and c.day >= date '${FUNNEL_SINCE}'");
-    expect(hits).toContain("(au.new_value::jsonb)->>'link_id' = any(array_agg(l.id::text))");
+    // ไล่ audit ครั้งเดียวแล้วจับคู่ลิงก์ (QA 5 ธ.ค. 2569 · เดิมไล่ซ้ำทุกกลุ่ม 6.1 วิ → 0.17 วิ ผลเท่าเดิม)
+    expect(hits).toContain("(au.new_value::jsonb)->>'link_id' as link_id");
+    expect(hits).toContain('join lk on lk.id::text = x.link_id');
     const body = readFileSync('src/components/dashboard-trends/stuck/RecruitStuckBody.tsx', 'utf8');
     expect(body).toContain('นับตั้งแต่ 10 พ.ย. 2569');
   });

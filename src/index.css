@@ -28,55 +28,57 @@
      * ⚠️ **สีที่มีความหมาย ไม่ถูกแตะ** — success/warning/info/destructive/status-*
      * เป็นภาษาของตัวเลข ไม่ใช่ของแบรนด์ (กติกา "หนึ่งความหมาย = หนึ่งสี")
      */
-    --background: 220 24% 97%;
-    --foreground: 220 54% 15%;
+    /* 🔴 5 ธ.ค. 2569 เจ้าของ (QA ทั้งระบบ) Choice "ใช้สีหน้าหลักทั้งระบบ" — ค่าชุด SO Recruit (`SO_RECRUIT_V5_THEME`) แทนกรมท่า
+       พื้นขาวนวล 60 9% 96% · หมึกเทาถ่าน 204 15% 16% · เบอร์กันดีอมไวน์ 340 57% 36% (#90274a) · สีที่มีความหมายไม่แตะ */
+    --background: 60 9% 96%;
+    --foreground: 204 15% 16%;
 
     --card: 0 0% 100%;
-    --card-foreground: 220 54% 15%;
+    --card-foreground: 204 15% 16%;
 
     --popover: 0 0% 100%;
-    --popover-foreground: 220 54% 15%;
+    --popover-foreground: 204 15% 16%;
 
     /* ปุ่มหลัก/ลิงก์/วงแหวนโฟกัส = เบอร์กันดี (เดิมเป็นฟ้า Apple ซึ่งชนกับหน้า Login) */
-    --primary: 353 50% 37%;
+    --primary: 340 57% 36%;
     --primary-foreground: 0 0% 100%;
 
-    --secondary: 220 20% 95%;
-    --secondary-foreground: 220 40% 25%;
+    --secondary: 40 8% 94%;
+    --secondary-foreground: 204 15% 16%;
 
-    --muted: 220 20% 95%;
-    --muted-foreground: 220 16% 45%;
+    --muted: 40 8% 95%;
+    --muted-foreground: 200 6% 42%;
 
     /**
      * ⚠️ `--accent` คือ **พื้น hover ของเมนู/รายการ** ไม่ใช่สีแบรนด์
      * เดิมตั้งเป็นฟ้าอิ่ม ⇒ เอาเมาส์ชี้เมนูทีเป็นแถบฟ้าทั้งแถบ (ต้นเหตุที่ระบบ "ดูตลก")
      * ⇒ เปลี่ยนเป็นพื้นกรมท่าจาง ๆ ตัวหนังสือสีหมึก แบบเดียวกับการ์ดหน้า Login
      */
-    --accent: 220 22% 94%;
-    --accent-foreground: 220 54% 15%;
+    --accent: 40 8% 94%;
+    --accent-foreground: 204 15% 16%;
 
     --destructive: 3 90% 55%;
     --destructive-foreground: 0 0% 100%;
 
-    --border: 220 20% 89%;
-    --input: 220 20% 89%;
-    --ring: 353 50% 37%;
+    --border: 40 6% 91%;
+    --input: 40 6% 88%;
+    --ring: 340 57% 36%;
 
     --radius: 0.875rem;
 
     --sidebar-background: 0 0% 100%;
-    --sidebar-foreground: 220 40% 25%;
-    --sidebar-primary: 353 50% 37%;
+    --sidebar-foreground: 204 15% 16%;
+    --sidebar-primary: 340 57% 36%;
     --sidebar-primary-foreground: 0 0% 100%;
-    --sidebar-accent: 220 22% 94%;
-    --sidebar-accent-foreground: 220 54% 15%;
-    --sidebar-border: 220 20% 89%;
-    --sidebar-ring: 353 50% 37%;
+    --sidebar-accent: 40 8% 94%;
+    --sidebar-accent-foreground: 204 15% 16%;
+    --sidebar-border: 40 6% 91%;
+    --sidebar-ring: 340 57% 36%;
 
     --success: 145 63% 42%;
     --success-foreground: 0 0% 100%;
     --warning: 36 100% 50%;
-    --warning-foreground: 220 54% 15%;
+    --warning-foreground: 204 15% 16%;
     --info: 211 100% 45%;
     --info-foreground: 0 0% 100%;
 
@@ -86,12 +88,12 @@
     --status-cancel-client: 270 60% 55%;
     --status-no-show: 220 12% 45%;
 
-    --gradient-primary: linear-gradient(135deg, hsl(355 50% 43%), hsl(353 50% 33%));
-    --gradient-card: linear-gradient(145deg, hsl(0 0% 100% / 0.92), hsl(220 24% 98% / 0.74));
-    --gradient-hero: linear-gradient(135deg, hsl(220 24% 98%), hsl(220 20% 94%));
+    --gradient-primary: linear-gradient(135deg, hsl(340 57% 42%), hsl(340 57% 32%));
+    --gradient-card: linear-gradient(145deg, hsl(0 0% 100% / 0.92), hsl(60 9% 97% / 0.74));
+    --gradient-hero: linear-gradient(135deg, hsl(60 9% 97%), hsl(40 8% 94%));
 
-    --shadow-glow: 0 0 40px hsl(353 50% 37% / 0.18);
-    --shadow-card: 0 8px 24px hsl(220 30% 15% / 0.08);
+    --shadow-glow: 0 0 40px hsl(340 57% 36% / 0.18);
+    --shadow-card: 0 8px 24px hsl(204 15% 16% / 0.08);
 
     --jarvis-warm-1: #f5f6f9;
     --jarvis-warm-2: #eef0f5;
