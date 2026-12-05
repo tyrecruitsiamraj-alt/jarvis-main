@@ -39,7 +39,7 @@ describe('listFollowEntries', () => {
     expect(apiFetch).toHaveBeenCalledTimes(1);
     // ขอทีละ 2,000 (17 ต.ค. 2569 · เดิม 500) ⇒ 257 แถวมาในหน้าเดียว และต้องไม่ถูกตัดเหลือ 200
     expect(items).toHaveLength(500);
-    expect(String(apiFetch.mock.calls[0][0])).toContain('limit=2000');
+    expect(String(apiFetch.mock.calls[0][0])).toContain('limit=6000');
   });
 
   it('ของเกินหนึ่งหน้า ⇒ ไล่ดึงต่อจนครบ แล้วหยุด', async () => {

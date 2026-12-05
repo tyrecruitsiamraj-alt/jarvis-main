@@ -125,7 +125,7 @@ describe('แท็บผู้สมัคร: ตัวกรองพับ�
   });
 
   it('🔴 ชื่อติดซ้ายตอนเลื่อนตารางแนวนอน (กางแถบกรองแล้ว "ชื่อก็ยังดูได้") — หัว + ช่องชื่อทุกแท็บ พื้นทึบจาก token', () => {
-    expect(TABLE).toContain("const STICKY_NAME = 'sticky left-0 z-10';");
+    expect(TABLE).toContain("const STICKY_NAME = 'sm:sticky sm:left-0 sm:z-10';"); // มือถือไม่ตรึง (QA 5 ธ.ค. 2569)
     expect(TABLE.match(/cn\(STICKY_NAME, 'px-1\.5 py-2 font-medium', DASH\.stickyHead\)/g)?.length).toBe(2);
     expect(TABLE.match(/cn\(STICKY_NAME, 'px-1\.5 py-2', DASH\.stickyCell\)/g)?.length).toBe(2);
   });

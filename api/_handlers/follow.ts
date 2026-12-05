@@ -357,7 +357,8 @@ async function listFollow(req: AuthedReq, res: ApiRes) {
   const st = serverTimer();
   const rawLimit = typeof req.query?.limit === 'string' ? Number(req.query.limit) : NaN;
   // QA 17 ต.ค. 2569: เพดานต่อหน้า 500 → 2,000 (หน้าติดตามโหลดทั้งชุด 7,000+ แถว · ลดจำนวนคำขอ ไม่ชนเพดานฝั่งหน้าเว็บ)
-  const limit = Number.isFinite(rawLimit) && rawLimit > 0 ? Math.min(rawLimit, 2000) : 200;
+  // QA 5 ธ.ค. 2569: 27,315 แถว = 14 หน้า (หน้าละ ~3 MB) ยิงพร้อมกัน 8 คำขอ ฐานแย่งกันจนหน้าท้ายช้า 5 วิ ⇒ เพดาน 6,000 (5 หน้า รอบเดียว)
+  const limit = Number.isFinite(rawLimit) && rawLimit > 0 ? Math.min(rawLimit, 6000) : 200;
   const rawOffset = typeof req.query?.offset === 'string' ? Number(req.query.offset) : NaN;
   const offset = Number.isFinite(rawOffset) && rawOffset > 0 ? Math.floor(rawOffset) : 0;
   /**
