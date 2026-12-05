@@ -106,7 +106,7 @@ describe('ข้อ 16 · ชิป "ไม่มา" ของแท็บน�
 
 describe('หน้าผู้สมัคร/การติดต่อ เปิดครั้งแรก: ข้อมูลประกอบดึงพร้อมกัน (5 ธ.ค. 2569)', () => {
   it('ตัวจำกัดรันไม่เกิน 4 ก้อนพร้อมกัน · ก้อนที่ล้มยังโยน error ตอน await', async () => {
-    const { makeLimiter } = await import('../../api/_handlers/job-applications');
+    const { makeLimiter } = await import('../../api/_lib/limiter');
     const run = makeLimiter(4);
     let active = 0;
     let peak = 0;

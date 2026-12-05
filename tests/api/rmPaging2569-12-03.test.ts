@@ -79,7 +79,7 @@ describe('ต่อสายครบ', () => {
   it('server: ?paged=1 ใช้ตัวโหลดใบเดิม + ตัวคิดเดียวกับหน้าเว็บ · ใบขอชุดเดียวกับหน้ากล่องงาน', () => {
     const api = read('api/_handlers/job-applications.ts');
     expect(api).toContain("if (getString(req.query?.paged) === '1') return await listPage(req, res, scopedJobIds);");
-    expect(api).toContain('items = await pageRowsCache(rowsKey, () => loadListItems(req, rowsQuery, scopedJobIds, serverTimer()));');
+    expect(api).toContain('items = await pageRowsCache(rowsKey, () => loadListItems(req, rowsQuery, scopedJobIds, st));');
     expect(api).toContain('const model = buildRmListModel({');
     expect(api).toContain('readUnitRequestListThroughCache({ limit: 500, departmentScope: scope })');
   });

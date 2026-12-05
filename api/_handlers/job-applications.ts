@@ -1,5 +1,6 @@
 import { APP_DEPARTMENT_CODES } from '../../src/lib/departmentCodes.js';
 import { loadAiAgePolicy } from '../_lib/aiAgePolicyStore.js';
+import { makeLimiter } from '../_lib/limiter.js';
 import { checkFunctionAccess } from '../_lib/roleFunctionGrants.js';
 import { loadNoCallByApplication } from '../_lib/applicantNoCall.js';
 import { cancelApplication, isUndefinedTable, loadCancellations, restoreApplication } from '../_lib/applicationCancellations.js';
@@ -545,34 +546,6 @@ export function wantsEveryoneAppointments(
  * ทั้งที่การ์ดยังนับ (เจอจริง: KYE "ผู้สมัคร 1 คน" กดเข้าไปไม่เจอใบ) · หน้าเว็บกรอง/แบ่งหน้าเองจากก้อนเดียว
  * ตัวเลขนี้คือ **ราวกันตกเท่านั้น** (กันคิวรีหนีจนเครื่องค้าง) ไม่ใช่การตัดรายชื่อ — ถึงเมื่อไหร่ล็อกเตือน (ดูที่ผู้เรียก)
  */
-/**
- * รันงานพร้อมกันไม่เกิน `max` ก้อน — คืน Promise ที่ติด catch เงียบไว้แล้ว (กัน unhandled rejection ระหว่างรอ await ทีหลัง)
- * ผู้เรียก `await` แล้วยังได้ error เดิม
- */
-export function makeLimiter(max: number) {
-  let active = 0;
-  const queue: Array<() => void> = [];
-  const next = () => {
-    if (active >= max) return;
-    const go = queue.shift();
-    if (go) go();
-  };
-  return <T>(fn: () => Promise<T>): Promise<T> => {
-    const p = new Promise<T>((resolve, reject) => {
-      queue.push(() => {
-        active += 1;
-        fn().then(resolve, reject).finally(() => {
-          active -= 1;
-          next();
-        });
-      });
-      next();
-    });
-    p.catch(() => undefined);
-    return p;
-  };
-}
-
 export const APPLICATIONS_LIST_MAX = 20000;
 
 /** ผลนัดล่าสุดของใบคือ "ไม่มา" (ตัวเดียวกับ `loadLatestAttendanceByApplication`: เรียงวันนัด แล้วเวลาบันทึก) */
@@ -2068,7 +2041,8 @@ async function listPage(req: AuthedReq, res: ApiRes, scopedJobIds: Set<string> |
   const rowsKey = JSON.stringify([req.user.sub, req.user.role, rowsQuery, pick('rev')]);
   let items: Awaited<ReturnType<typeof loadListItems>>;
   try {
-    items = await pageRowsCache(rowsKey, () => loadListItems(req, rowsQuery, scopedJobIds, serverTimer()));
+    // จดเวลาขั้นข้างในลงหัว Server-Timing ด้วย (ตอนคิดใหม่เท่านั้น) — วัดว่าดึงรายชื่อหรือข้อมูลประกอบช้า ก่อนทำคิดล่วงหน้า (5 ธ.ค. 2569)
+    items = await pageRowsCache(rowsKey, () => loadListItems(req, rowsQuery, scopedJobIds, st));
   } catch (e) {
     if (e instanceof ListAccessError) return sendError(res, e.status, e.title, e.message);
     throw e;
