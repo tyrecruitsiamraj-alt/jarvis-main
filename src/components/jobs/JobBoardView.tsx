@@ -54,6 +54,7 @@ import {
   type BoardStageFacts,
 } from '@/lib/boardFlow';
 import BoardReleaseHeader from '@/components/jobs/BoardReleaseHeader';
+import { isBoardVisibleJob } from '@/lib/jobBoardSearch';
 import {
   Dialog,
   DialogContent,
@@ -1029,8 +1030,11 @@ const JobBoardView: React.FC<JobBoardViewProps> = ({
     const all = buildReleaseLedger(filters.visible, releaseFacts);
     return { published: all.released, withApplicants: all.releasedWithApplicants };
   }, [isStaff, ledgerReady, filters.visible, releaseFacts]);
-  /** ใบเปิดทั้งหมดก่อนตัวกรอง (ตัวคิดเดียวกับหัว) — หัวบอก "กรองอยู่ · จาก N ใบ" เมื่อเลขต่างกัน */
-  const openTotalBeforeFilters = useMemo(() => buildReleaseLedger(filters.visible, releaseFacts).all, [filters.visible, releaseFacts]);
+  /**
+   * ใบเปิดทั้งหมดของ feed (ก่อนตัดเหลือ "กำลังดำเนินการสรรหา" ตามที่เจ้าของเคาะ 25 พ.ย. 2569 และก่อนตัวกรอง)
+   * หัวบอก "กำลังดำเนินการสรรหา · จาก N ใบเปิด" (QA 5 ธ.ค. 2569: หัวเขียน "ใบขอทั้งหมด 153" หน้าอื่น 316)
+   */
+  const openTotalBeforeFilters = useMemo(() => jobs.filter(isBoardVisibleJob).length, [jobs]);
   useEffect(() => {
     onPublishedTotals?.(publishedTotals);
   }, [onPublishedTotals, publishedTotals]);

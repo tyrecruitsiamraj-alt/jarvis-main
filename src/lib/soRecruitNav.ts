@@ -120,7 +120,7 @@ export const CONVEYOR_STEPS: ConveyorStep[] = [
   {
     key: 'requests',
     label: 'ใบขอ',
-    blurb: 'หน่วยงานขอคนมา — ทุกใบบอกตัวเองว่าค้างมานานเท่าไหร่',
+    blurb: 'ใบขอที่หน่วยงานส่งมา ดูได้ว่าแต่ละใบค้างมากี่วัน', // QA 5 ธ.ค. 2569 เขียนใหม่ (เดิมขีดยาว + ใบขอ "บอกตัวเอง")
     path: '/jobs/list',
     icon: ClipboardList,
     match: ['/jobs/list', '/jobs/siamraj', '/jobs/overview'],
@@ -150,7 +150,7 @@ export const CONVEYOR_STEPS: ConveyorStep[] = [
   {
     key: 'aftercare',
     label: 'ดูแลหลังเริ่มงาน',
-    blurb: 'เริ่มงานแล้วยังต้องตาม — กันหลุดในเดือนแรก',
+    blurb: 'โทรถามคนที่เริ่มงานแล้วในเดือนแรก', // QA 5 ธ.ค. 2569 เขียนใหม่ (เดิมขีดยาว)
     path: '/aftercare',
     icon: UserCheck,
     match: ['/aftercare'],

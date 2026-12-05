@@ -41,7 +41,7 @@ export type BoardReleaseHeaderProps = {
   /** ป้ายบอกอายุข้อมูล (จาก `dataAgeLabel`) — `null` = สดพอจนไม่ต้องบอก */
   ageLabel?: string | null;
   ledger: ReleaseLedger;
-  /** ใบเปิดทั้งหมดก่อนตัวกรอง/คำค้น — ต่างจาก `ledger.all` = บอกใต้ช่อง "ใบขอทั้งหมด" ว่ากรองอยู่ (QA 5 ธ.ค. 2569 · 153 ใบ vs หน้าอื่น 316) */
+  /** ใบเปิดทั้งหมดของ feed — ต่างจาก `ledger.all` = บอกใต้ช่อง "ใบขอทั้งหมด" ว่านับเฉพาะกำลังดำเนินการสรรหา (QA 5 ธ.ค. 2569 · 153 ใบ vs หน้าอื่น 316) */
   totalOpen?: number | null;
   /** เลนที่เลือก — `null` = ดูทุกใบเปิด */
   lane: ReleaseLaneKey | null;
@@ -170,7 +170,7 @@ const BoardReleaseHeader: React.FC<BoardReleaseHeaderProps> = ({
         <LaneCell
           laneKey="all"
           count={ledger.all}
-          sub={totalOpen != null && totalOpen !== ledger.all ? `กรองอยู่ · จาก ${th(totalOpen)} ใบ` : undefined}
+          sub={totalOpen != null && totalOpen !== ledger.all ? `กำลังดำเนินการสรรหา · จาก ${th(totalOpen)} ใบเปิด` : undefined}
           active={lane === null || lane === 'all'}
           onClick={() => onLaneChange(null)}
         />

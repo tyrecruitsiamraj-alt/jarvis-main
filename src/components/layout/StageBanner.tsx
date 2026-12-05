@@ -56,7 +56,7 @@ const StageBanner: React.FC<{ className?: string }> = ({ className }) => {
             ในหัวหน้าจอแล้ว (ใส่ทั้งสองที่ = คำเดียวกันขึ้นสองรอบติดกัน) */}
         <Link
           to={returnTo ?? t.path}
-          className="shrink-0 font-medium text-blue-700 hover:underline dark:text-blue-300"
+          className="shrink-0 font-medium text-primary hover:underline"
         >
           {t.label}
         </Link>
@@ -97,7 +97,7 @@ const StageBanner: React.FC<{ className?: string }> = ({ className }) => {
       {/* 🔴 `bannerPlain` (หน้าติดตาม · เจ้าของสั่ง 1 ต.ค. 2569) = ชื่อหน้าอย่างเดียว ไม่มีไอคอน/ประโยคอธิบาย
           ตัวเว้นช่องยังอยู่ ⇒ "ต่อไป: …" ชิดขวาเหมือนหน้าอื่น */}
       <span className="flex shrink-0 items-center gap-1.5 font-medium text-foreground">
-        {step.bannerPlain ? null : <step.icon className="h-4 w-4 text-blue-700 dark:text-blue-300" aria-hidden />}
+        {step.bannerPlain ? null : <step.icon className="h-4 w-4 text-primary" aria-hidden />}
         {step.label}
       </span>
       {step.bannerPlain ? (
@@ -110,7 +110,7 @@ const StageBanner: React.FC<{ className?: string }> = ({ className }) => {
       {next ? (
         <Link
           to={next.path}
-          className="ml-auto flex shrink-0 items-center gap-1 font-medium text-blue-700 hover:underline dark:text-blue-300"
+          className="ml-auto flex shrink-0 items-center gap-1 font-medium text-primary hover:underline"
         >
           ต่อไป: {next.label}
           <ArrowRight className="h-3.5 w-3.5" aria-hidden />
