@@ -184,7 +184,8 @@ describe('เบอร์เจ้าหน้าที่สรรหาบน�
     cleanup();
     render(<JobPublicFacts job={JOB} staff />);
     // ไม่มีเจ้าหน้าที่ ≠ ไม่มีเบอร์ (วัดจริง 20 ต.ค.: 102/323 ใบยังไม่ตั้งเจ้าหน้าที่สรรหา)
-    expect(screen.getByTestId('job-public-contact-missing').textContent).toBe('ยังไม่ได้ตั้งเจ้าหน้าที่สรรหา');
+    expect(screen.getByTestId('job-public-contact-missing').textContent).toBe('ยังไม่ได้ตั้งเจ้าหน้าที่สรรหาตั้งที่หน้าใบขอ');
+    expect(screen.getByTestId('job-public-set-recruiter').getAttribute('href')).toMatch(/^\/jobs\/siamraj\//);
     cleanup();
     render(<JobPublicFacts job={{ ...JOB, recruiter_name: 'ไอซ์' } as JobRequest} staff />);
     expect(screen.getByTestId('job-public-contact-missing').textContent).toBe('ไอซ์ ยังไม่มีเบอร์ในหน้าผู้ใช้งาน');

@@ -114,3 +114,12 @@ describe('ข้อ 38 · ดูแลหลังเริ่มงานเล
     expect(readFileSync('src/pages/aftercare/AftercarePage.tsx', 'utf8')).toContain('presetOverdueSince(p.start_date, p.last_contact?.created_at, now) !== null');
   });
 });
+
+describe('ข้อ 39 · ลิงก์เอกสารหมดอายุ สร้างใหม่ได้จากหน้ารายละเอียดเอกสาร', () => {
+  it('ไม่มีลิงก์ที่ใช้ได้ = ปุ่มสร้างลิงก์ใหม่ (ตัวเดียวกับปุ่มส่งเอกสาร)', () => {
+    const src = readFileSync('src/components/documents/DocumentPacketSheet.tsx', 'utf8');
+    expect(src).toContain('!inv.revokedAt && !inv.submittedAt && Date.parse(inv.expiresAt) > Date.now()');
+    expect(src).toContain('const made = await createDocumentLink(applicationId);');
+    expect(src).toContain('data-testid="sheet-new-link"');
+  });
+});

@@ -1,6 +1,7 @@
 import React from 'react';
 import { Banknote, Car, Clock, Flag, Gift, ListChecks, MapPin, Phone, UserRound, Wallet } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { requestPathOfJobId } from '@/lib/jobNavigation';
 import { publicPostText } from '@/lib/postText';
 import { DASH, TONE } from '@/lib/designTokens';
 import type { JobRequest } from '@/types';
@@ -194,6 +195,17 @@ export default function JobPublicFacts({
               ? `${(job.recruiter_name ?? '').trim()} ยังไม่มีเบอร์ในหน้าผู้ใช้งาน`
               : 'ยังไม่ได้ตั้งเจ้าหน้าที่สรรหา'}
           </span>
+          {/* QA 5 ธ.ค. 2569 ข้อ 40 — ไม่มีทางไปตั้ง · ตั้งได้ที่หน้าใบขอ (ช่องเจ้าหน้าที่สรรหา) */}
+          {!(job.recruiter_name ?? '').trim() && job.id ? (
+            <a
+              href={requestPathOfJobId(String(job.id))}
+              onClick={(e) => e.stopPropagation()}
+              className="ml-2 shrink-0 font-medium text-primary underline-offset-2 hover:underline"
+              data-testid="job-public-set-recruiter"
+            >
+              ตั้งที่หน้าใบขอ
+            </a>
+          ) : null}
         </p>
       ) : null}
       {boss ? (

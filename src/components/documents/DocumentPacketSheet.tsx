@@ -23,6 +23,7 @@ import { IRECRUIT_DIVISIONS, SENDER_RELATION_LABEL, SIGNATURE_METHOD_LABEL, type
 import type { DocumentDetail, PacketView } from '@/lib/documents/documentViews';
 import {
   acknowledgePacket,
+  createDocumentLink,
   fetchDocumentDetail,
   flagPacket,
   packetFileUrl,
@@ -412,6 +413,36 @@ export default function DocumentPacketSheet({
     setRev((n) => n + 1);
     onChanged();
   };
+  /**
+   * ลิงก์หมดอายุ/ยกเลิกหมดแล้ว = สร้างใหม่ได้จากตรงนี้ (QA 5 ธ.ค. 2569 ข้อ 39 — ลิงก์หมดอายุ 14/14 ใบ ไม่เห็นทางส่งใหม่)
+   * ตัวเดียวกับปุ่ม "ส่งเอกสาร" หน้าการติดต่อ (`createDocumentLink` · อายุ 24 ชม.) · สร้างแล้วคัดลอกให้ ส่ง LINE เอง
+   */
+  const [linkBusy, setLinkBusy] = useState(false);
+  const [linkNote, setLinkNote] = useState<{ ok: boolean; text: string; url?: string } | null>(null);
+  const hasUsableLink = Boolean(
+    view?.invitations.some((inv) => !inv.revokedAt && !inv.submittedAt && Date.parse(inv.expiresAt) > Date.now()),
+  );
+  const makeLink = async () => {
+    if (!applicationId) return;
+    setLinkBusy(true);
+    setLinkNote(null);
+    try {
+      const made = await createDocumentLink(applicationId);
+      let copied = false;
+      try {
+        await navigator.clipboard.writeText(made.url);
+        copied = true;
+      } catch {
+        /* คัดลอกไม่ได้ = โชว์ลิงก์ให้คัดลอกเอง */
+      }
+      setLinkNote({ ok: true, text: copied ? 'สร้างลิงก์แล้ว คัดลอกให้แล้ว ส่งทาง LINE ได้เลย' : 'สร้างลิงก์แล้ว กดค้างที่ลิงก์เพื่อคัดลอก', url: made.url });
+      changed();
+    } catch (e) {
+      setLinkNote({ ok: false, text: e instanceof Error ? e.message : 'สร้างลิงก์ไม่ได้' });
+    } finally {
+      setLinkBusy(false);
+    }
+  };
 
   return (
     <Sheet open={Boolean(applicationId)} onOpenChange={(o) => !o && onClose()}>
@@ -464,6 +495,15 @@ export default function DocumentPacketSheet({
                   </li>
                 ))}
               </ul>
+              {!hasUsableLink ? (
+                <div className="mt-2 space-y-2">
+                  <Button type="button" size="sm" disabled={linkBusy} onClick={() => void makeLink()} data-testid="sheet-new-link">
+                    {linkBusy ? 'กำลังสร้างลิงก์…' : 'สร้างลิงก์ใหม่'}
+                  </Button>
+                  {linkNote ? <p className={cn('text-xs', linkNote.ok ? TONE.success.value : TONE.danger.value)}>{linkNote.text}</p> : null}
+                  {linkNote?.url ? <Input readOnly value={linkNote.url} aria-label="ลิงก์ส่งเอกสาร" onFocus={(e) => e.currentTarget.select()} /> : null}
+                </div>
+              ) : null}
             </Section>
 
             {view.packets.length > 1 ? (
