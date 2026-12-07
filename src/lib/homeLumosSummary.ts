@@ -27,6 +27,8 @@ export type HomeLumosSummaryResponse = {
   followByBu?: FollowBuCell[];
   /** ติดตามนับเป็นคน (29 ต.ค. 2569) — `buildFollowPersonCells` */
   followPeople?: FollowPersonCell[];
+  /** ใบส่งคนแทน (เมนูส่งคนแทนของ iRecruit · 7 ธ.ค. 2569) — ทีมส่งคนแทนเท่านั้น · ผลของใบใช้กติกาผลรายคน */
+  followSlips?: FollowPersonCell[];
   applicants: LumosBucket | null;
   /** ใบสมัครก่อนช่วงนี้ที่ยังรอ AI */
   backlog: number | null;

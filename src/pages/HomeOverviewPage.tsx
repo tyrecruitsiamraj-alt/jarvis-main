@@ -61,7 +61,7 @@ import { friendlyErrorText } from '@/lib/friendlyError';
 import { TONE } from '@/lib/designTokens';
 import { cn } from '@/lib/utils';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { Banknote, FileText, Phone, Users } from 'lucide-react';
+import { Banknote, FileText, Phone, Repeat, Users } from 'lucide-react';
 import { V5Bar, V5Card, V5Divider, V5EqCell, V5Kpi, V5NumLink, useV5ThemeStyle, v5Num } from '@/components/so-recruit-v5/V5Parts';
 import { homeWindowFromParams, homeWindowToParams, requestPathOfJobId, withRange } from '@/lib/jobNavigation';
 import BuTrendTable from '@/components/so-recruit-v5/BuTrendTable';
@@ -252,6 +252,17 @@ const HomeOverviewPage: React.FC<{
   );
   const peopleTotal = personRows.reduce((n, r) => n + r.people, 0);
   const wentPeople = personRows.find((r) => r.key === 'went')?.people ?? 0;
+  /**
+   * แยกการ์ด ติดตาม / ส่งคนแทน (เจ้าของ 7 ธ.ค. 2569 Choice "นับใบ แยกการ์ด") — การ์ดบนสุดเท่านั้น · แผงข้างล่างยังรวมสองทีมเหมือนเดิม
+   * ส่งคนแทนนับ "ใบ" = ใบในเมนูส่งคนแทนของ iRecruit (`followSlips`) · ผลของใบใช้กติกาผลรายคน
+   */
+  const teamPeople = (team: 'main' | 'replacement', key?: string) =>
+    (people ?? []).filter((c) => c.team === team && c.bucket !== 'cancelled' && (!key || c.bucket === key)).reduce((n, c) => n + c.n, 0);
+  const mainPeople = teamPeople('main');
+  const mainWent = teamPeople('main', 'went');
+  const slips = lumos.current?.followSlips ?? null;
+  const slipTotal = (slips ?? []).filter((c) => c.bucket !== 'cancelled').reduce((n, c) => n + c.n, 0);
+  const slipWent = (slips ?? []).filter((c) => c.bucket === 'went').reduce((n, c) => n + c.n, 0);
 
   // ── แผง ──
   const drill = useDrill();
@@ -826,7 +837,7 @@ const HomeOverviewPage: React.FC<{
           </p>
           {moneyError || roError ? <p className={cn('text-sm', TONE.danger.value)}>{moneyError ?? roError}</p> : null}
 
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4" data-testid="v5-kpis">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5" data-testid="v5-kpis">
             <V5Kpi
               wine
               label="ผลกระทบตามสัญญา"
@@ -860,14 +871,24 @@ const HomeOverviewPage: React.FC<{
               testId="v5-kpi-apps"
             />
             <V5Kpi
-              label="ติดตามก่อนเริ่มงาน / คนแทน"
+              label="ติดตามก่อนเริ่มงาน"
               icon={Phone}
-              value={people ? peopleTotal : null}
+              value={people ? mainPeople : null}
               unit="คน"
-              left={people ? `${NUM.format(followLive)} สาย` : '—'}
-              right={people ? `ไป ${NUM.format(wentPeople)} คน` : ''}
+              left={teams ? `${NUM.format(teams.main)} สาย` : '—'}
+              right={people ? `ไป ${NUM.format(mainWent)} คน` : ''}
               onClick={cells ? openFollow : undefined}
               testId="v5-kpi-follow"
+            />
+            <V5Kpi
+              label="ส่งคนแทน"
+              icon={Repeat}
+              value={slips ? slipTotal : null}
+              unit="ใบ"
+              left={people ? `${NUM.format(teamPeople('replacement'))} คน · ${NUM.format(teams?.replacement ?? 0)} สาย` : '—'}
+              right={slips ? `ไป ${NUM.format(slipWent)} ใบ` : ''}
+              onClick={slips ? () => navigate(withRange('/follow?view=replace', range)) : undefined}
+              testId="v5-kpi-replace"
             />
           </div>
 

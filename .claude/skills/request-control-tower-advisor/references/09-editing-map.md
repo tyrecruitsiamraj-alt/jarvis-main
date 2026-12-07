@@ -15044,3 +15044,11 @@ Choice: ข้อ 5 "เหลือแค่ที่ยังไม่จบ" 
 | `src/lib/aftercarePlanning.ts` | แผนจริงมี `overdueSince` (เวลานัดสายแรกที่เลย) |
 | `api/_lib/aftercareReminder.ts` | ทุกเช้า 08:00 เตือนคนดูแล · ค้างเกิน 2 วัน/ไม่มีคนดูแล = Supervisor ของ BU (ไม่มีไซต์ใช้ BU คนดูแล) · หาไม่ได้ = Admin · ปิดด้วย `AFTERCARE_REMINDER_ENABLED=false` |
 | `server/local-api.ts` | `startAftercareReminderWorker(isProductionRuntime())` |
+
+## หน้าหลัก การ์ดส่งคนแทน นับใบ (7 ธ.ค. 2569 · เจ้าของ Choice "นับใบ แยกการ์ด")
+
+| ไฟล์ | ทำอะไร |
+|---|---|
+| `api/_lib/homeLumosSummarySql.ts` | `followSlips` — สายทีมส่งคนแทนรวมตามใบ iRecruit (`replaceSlipKey` จาก `source_ref`) · ผลของใบ = `followPersonBucket` (กติกาผลรายคน) |
+| `src/pages/HomeOverviewPage.tsx` | การ์ดบนสุด "ติดตามก่อนเริ่มงาน" เหลือทีมติดตาม · การ์ดใหม่ "ส่งคนแทน" (ใบ · คน · สาย · ไป N ใบ) กดไป `/follow?view=replace` · แผงข้างล่างยังรวมสองทีม |
+| `tests/api/homeReplaceSlips2569-12-07.test.ts` | เทสต์ |

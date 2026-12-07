@@ -59,7 +59,7 @@ export const FOLLOW_BUCKET_SQL = `case
 /** แถวสายติดตามของช่วง (ไม่รวมดูแลหลังเริ่มงาน) — ตัวเดียวของการ์ดผลโทร · ตาราง BU · รายการสายยกเลิกของกล่อง */
 async function loadFollowLedgerRows(start: Date | null, end: Date | null, bu: BuSet): Promise<Record<string, unknown>[]> {
   const { rows } = await dbQuery<Record<string, unknown>>(
-    `select ${FOLLOW_ENTRY_CATEGORY_COLS}, ${FOLLOW_EFFECTIVE_MODE_SQL} as call_mode, f.follow_team,
+    `select ${FOLLOW_ENTRY_CATEGORY_COLS}, ${FOLLOW_EFFECTIVE_MODE_SQL} as call_mode, f.follow_team, f.source_ref,
             ${FOLLOW_BUCKET_SQL} as ledger_bucket,
             ${followBuSql('f')} as summary_bu,
             ${FOLLOW_QUEUE_CALL_COLS}
@@ -148,6 +148,15 @@ function personCallRow(r: Record<string, unknown>, bu: string | null, team: Foll
 }
 
 /**
+ * กุญแจ "ใบส่งคนแทน" ของสาย (เจ้าของ 7 ธ.ค. 2569 Choice "นับใบ แยกการ์ด") — 1 ใบในเมนูส่งคนแทนของ iRecruit = หลายสาย
+ * (`source_ref` = `irecruit-replace:<เลขใบ>:...`) · สายที่ไม่ได้มาจาก iRecruit (เพิ่มเองในแท็บ) = นับแบบผลรายคน
+ */
+export function replaceSlipKey(sourceRef: unknown, personKey: string): string {
+  const m = /^irecruit-replace:([^:]+)/.exec(String(sourceRef ?? ''));
+  return m ? `slip:${m[1]}` : personKey;
+}
+
+/**
  * รายชื่อคนติดตามของช่วง (เจ้าของ 9 พ.ย. 2569 "ทำแผงติดตามให้กดเห็นชื่อด้วย") — แถวชุดเดียวกับ `loadHomeLumosSummary`
  * ไม่นับสายยกเลิก ⇒ แยกตามผลแล้วเท่าเลข "ผลรายคน" บนแผงพอดี
  */
@@ -172,6 +181,7 @@ export async function loadHomeLumosSummary(
   follow: { ai: FollowBucket; staff: FollowBucket };
   followByBu: FollowBuCell[];
   followPeople: FollowPersonCell[];
+  followSlips: FollowPersonCell[];
   applicants: LumosBucket;
   backlog: number;
 }> {
@@ -206,6 +216,7 @@ export async function loadHomeLumosSummary(
   const split = { ai: emptyFollowBucket(), staff: emptyFollowBucket() };
   const byBuCells = new Map<string, FollowBuCell>();
   const personRows: FollowPersonCallRow[] = [];
+  const slipRows: FollowPersonCallRow[] = [];
   for (const r of follow) {
     const b = r.call_mode === 'manual' ? split.staff : split.ai;
     const key = followLedgerBucket(r, derived);
@@ -221,13 +232,17 @@ export async function loadHomeLumosSummary(
     byBuCells.set(ck, cell);
     if (key !== 'cancelled') {
       // 1 คน = 1 เบอร์ทั้งช่วง (QA 30 ต.ค. 2569: เดิมเบอร์ + วัน ⇒ คนที่ตามหลายวันในช่วงถูกนับหลายคน) · ผลของคนตามลำดับ FOLLOW_PERSON_PRIORITY
-      personRows.push(personCallRow(r, bu, team, key));
+      const pr = personCallRow(r, bu, team, key);
+      personRows.push(pr);
+      // ใบส่งคนแทน: ผลของใบใช้กติกาเดียวกับผลรายคน (`followPersonBucket` — ไป › ไม่ไป › … · สายไหนของใบได้ "ไป" = ใบนั้นไป)
+      if (team === 'replacement') slipRows.push({ ...pr, key: replaceSlipKey(r.source_ref, pr.key) });
     }
   }
   return {
     follow: split,
     followByBu: [...byBuCells.values()],
     followPeople: buildFollowPersonCells(personRows),
+    followSlips: buildFollowPersonCells(slipRows),
     applicants: bucket(apps.rows[0]),
     backlog: Number(backlog.rows[0]?.n ?? 0),
   };
