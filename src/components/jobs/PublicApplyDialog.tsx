@@ -341,7 +341,7 @@ const PublicApplyDialog: React.FC<PublicApplyDialogProps> = ({ open, job, onClos
         หัวบริษัท → การ์ดตำแหน่งงาน → ฟอร์มในการ์ด → ป้ายความมั่นใจ → คำเตือนไม่เก็บเงิน → ชื่อบริษัท+เว็บ
         Choice: ช่องครบเท่าเดิม · ฟอนต์ Kanit + สีของระบบ (ไม่ใช้ฟอนต์/สีของไฟล์ตัวอย่าง)
       */}
-      <DialogContent className="flex max-h-[96dvh] w-[calc(100%-1rem)] max-w-[40rem] flex-col gap-0 overflow-hidden rounded-3xl border-border/70 bg-muted p-0">
+      <DialogContent className="flex max-h-dvh w-[calc(100%-1rem)] max-w-2xl flex-col gap-0 overflow-hidden rounded-2xl border-border/70 bg-muted p-0">
         <DialogHeader className="shrink-0 space-y-0 border-b border-border bg-background px-5 py-3 text-left">
           <div className="flex items-center gap-3 pr-8">
             <BrandMark size="md" className="h-11 w-11 shrink-0 rounded-xl" />

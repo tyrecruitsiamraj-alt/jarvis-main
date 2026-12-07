@@ -82,6 +82,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
+import { usePageTitle } from '@/hooks/usePageTitle';
 
 /** ⚠️ ชนิด + ป้ายชื่อ + การจัดกลุ่ม อยู่ที่ `src/lib/settingsNav.ts` ที่เดียว (มีเทสต์คุม) */
 type SettingsTab = SettingsTabId;
@@ -137,6 +138,8 @@ const TAB_ICON: Record<SettingsTab, React.ElementType> = {
 const NON_ADMIN_TABS: readonly SettingsTab[] = ['appearance'];
 
 const AdminSettings: React.FC = () => {
+  // ชื่อแท็บเบราว์เซอร์ (QA 5 ธ.ค. 2569 ข้อ 33 — เดิมขึ้นแค่ชื่อระบบ)
+  usePageTitle('ตั้งค่า');
   const { hasPermission, user } = useAuth();
   const canAdmin = hasPermission('admin');
   const [searchParams, setSearchParams] = useSearchParams();

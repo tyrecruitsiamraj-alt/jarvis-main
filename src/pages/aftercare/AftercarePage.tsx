@@ -56,6 +56,7 @@ import {
 import { LoaderCircle, UserCheck, Users } from 'lucide-react';
 import { erpInformDateOf, fetchErpInformDates } from '@/lib/erpInformDatesApi';
 import { formatYmdTh } from '@/lib/dateTh';
+import { usePageTitle } from '@/hooks/usePageTitle';
 
 /**
  * หน้า **"ดูแลหลังเริ่มงาน"** (Phase 7.3-7.5 · ชื่อหน้าเจ้าของเคาะเอง)
@@ -70,6 +71,8 @@ import { formatYmdTh } from '@/lib/dateTh';
  * ⚠️ ตารางยังไม่ migrate (`migrated: false`) → หน้าเปิดได้และบอกว่ายังว่าง ไม่ใช่จอพัง
  */
 const AftercarePage: React.FC = () => {
+  // ชื่อแท็บเบราว์เซอร์ (QA 5 ธ.ค. 2569 ข้อ 33 — เดิมขึ้นแค่ชื่อระบบ)
+  usePageTitle('ดูแลหลังเริ่มงาน');
   const navigate = useNavigate();
   /**
    * ═══ 🔴 โฉมใหม่ (เฟส 5 · ทำจริง 7 ก.ย. 2569) ═══

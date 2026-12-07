@@ -43,6 +43,7 @@ import {
   type QuizAttemptItem,
   type QuizSetItem,
 } from '@/lib/skillQuizApi';
+import { usePageTitle } from '@/hooks/usePageTitle';
 
 const STATUS_TONE: Record<QuizAttemptStatus, string> = { waiting: TONE.neutral.value, review: TONE.warn.value, ready: TONE.success.value };
 /** ทุกคน · BU LBD, LBA · 3 คน (คนสร้างกับ Admin เห็นเสมอ) */
@@ -74,6 +75,8 @@ async function copyText(text: string): Promise<boolean> {
 }
 
 export default function SkillQuizPage() {
+  // ชื่อแท็บเบราว์เซอร์ (QA 5 ธ.ค. 2569 ข้อ 33 — เดิมขึ้นแค่ชื่อระบบ)
+  usePageTitle('แบบทดสอบพนักงาน');
   const [params, setParams] = useSearchParams();
   const tab = params.get('tab') === 'sets' ? 'sets' : 'results';
   /** แท็บผล: ชุดที่กดเข้าไปดูคนทำ · null = รายชื่อชุด */

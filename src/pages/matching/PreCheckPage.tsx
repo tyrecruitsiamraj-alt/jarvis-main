@@ -44,6 +44,7 @@ import {
   proposalKey,
   type ProposalStatus,
 } from '@/lib/candidateProposalsApi';
+import { usePageTitle } from '@/hooks/usePageTitle';
 
 type PreCheckRow = { job: JobRequest; distanceKm: number | null; score: number };
 type Center = { lat: number; lng: number; label: string };
@@ -97,6 +98,8 @@ function preCheckReturnPath(jobId?: string | null): string {
  * ไม่มีหัวหน้า/ขอบซ้ายขวาของตัวเอง (หน้าแม่มีแล้ว) · route /matching/pre-check ยังเปิดเต็มหน้าได้เหมือนเดิม
  */
 const PreCheckPage: React.FC<{ embedded?: boolean }> = ({ embedded = false }) => {
+  // ชื่อแท็บเบราว์เซอร์ (QA 5 ธ.ค. 2569 ข้อ 33 — เดิมขึ้นแค่ชื่อระบบ)
+  usePageTitle(embedded ? null : 'Pre-Check');
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const [placeQuery, setPlaceQuery] = useState('');

@@ -92,6 +92,7 @@ import {
 } from '@/lib/dashboard/throughput';
 import { kpiTrendPreviousRange } from '@/lib/dashboard/kpiTrend';
 import type { JobRequest } from '@/types';
+import { usePageTitle } from '@/hooks/usePageTitle';
 
 /** กล่องที่กดแล้วการ์ดเร่งด่วนเป็นใบจาก cohort (ชุดเดียวกับเลขบนการ์ด) */
 const COHORT_KPI_IDS: readonly CohortDrillKpi[] = ['total_requests', 'closed', 'cancelled', 'remaining'];
@@ -125,6 +126,8 @@ const DEMO_MODE = import.meta.env.VITE_DASHBOARD_DEMO === 'true';
 const THROUGHPUT_KPI_IDS = new Set(['total_requests', 'closed', 'cancelled']);
 
 const SupervisorDashboard: React.FC = () => {
+  // ชื่อแท็บเบราว์เซอร์ (QA 5 ธ.ค. 2569 ข้อ 33 — เดิมขึ้นแค่ชื่อระบบ)
+  usePageTitle('Dashboard');
   const navigate = useNavigate();
   const { user } = useAuth();
   /** admin เห็นทุกแผนก · คนที่ดูได้ BU เดียวถูกล็อก · ดูหลาย BU (ดูเพิ่ม · 28 ต.ค. 2569) = เลือกได้ในชุดของตัวเอง */

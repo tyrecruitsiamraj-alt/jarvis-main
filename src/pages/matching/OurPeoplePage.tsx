@@ -24,6 +24,7 @@ import DateRangeCalendarPicker, {
   isYmdInRange,
   type DateRangeYmd,
 } from '@/components/shared/DateRangeCalendarPicker';
+import { usePageTitle } from '@/hooks/usePageTitle';
 
 /**
  * คนของเรา · ตามถังบนบอร์ด — รายชื่อทั้ง 3 ถัง (To do / ไม่มีงาน / Re Use) กดดูทีละถัง
@@ -177,6 +178,8 @@ const DetailRow: React.FC<{ label: string; value: React.ReactNode | null }> = ({
   ) : null;
 
 const OurPeoplePage: React.FC = () => {
+  // ชื่อแท็บเบราว์เซอร์ (QA 5 ธ.ค. 2569 ข้อ 33 — เดิมขึ้นแค่ชื่อระบบ)
+  usePageTitle('รายชื่อรอลงงาน');
   const [searchParams] = useSearchParams();
   const [people, setPeople] = useState<BoardPerson[] | null>(null);
   const [error, setError] = useState<string | null>(null);

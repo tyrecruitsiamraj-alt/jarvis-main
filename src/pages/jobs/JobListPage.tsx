@@ -97,6 +97,7 @@ import {
   parseJobListSearchParams,
 } from '@/lib/jobListPageState';
 import { saveJobListLastUrl, saveUnitLastPath } from '@/lib/jobUnitSessionState';
+import { usePageTitle } from '@/hooks/usePageTitle';
 
 function formatSubmittedDate(job: JobRequest): string {
   const d = getJobRequestSubmittedDate(job);
@@ -138,6 +139,8 @@ function looksLikeSiamrajRequestNo(value: string): boolean {
 const JOB_LIST_SEARCH_PLACEHOLDER = 'เลขที่ใบขอ, Code site, หน่วยงาน...';
 
 const JobListPage: React.FC = () => {
+  // ชื่อแท็บเบราว์เซอร์ (QA 5 ธ.ค. 2569 ข้อ 33 — เดิมขึ้นแค่ชื่อระบบ)
+  usePageTitle('ใบขอ');
   const navigate = useNavigate();
   const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
