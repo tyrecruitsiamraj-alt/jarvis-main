@@ -42,6 +42,10 @@ describe('หน้าจอ', () => {
     const page = readFileSync('src/pages/public/PublicPostingApplyPage.tsx', 'utf8');
     expect(page).toContain('window.location.replace(data.lineOaUrl);');
     expect(page).toContain('data-testid="apply-line-redirect"');
+    // คอมพิวเตอร์ไม่มีแอป LINE (7 ธ.ค. 2569) — QR + กรอกบนเว็บแทน · มือถือเด้งเหมือนเดิม
+    expect(page).toContain("data.lineOaUrl && data.status !== 'closed' && isMobileDevice()");
+    expect(page).toContain('data-testid="apply-line-desktop"');
+    expect(page).toContain('data-testid="apply-line-desktop-web"');
     const tab = readFileSync('src/pages/settings/LineIdsTab.tsx', 'utf8');
     expect(tab).toContain('data-testid={`line-apply-${bu}`}');
     expect(tab).toContain('disabled={!saved?.[bu] || busy !== null}');

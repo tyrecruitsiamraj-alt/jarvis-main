@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { Loader2 } from 'lucide-react';
+import { QRCodeCanvas } from 'qrcode.react';
 import { Button } from '@/components/ui/button';
 import { fetchPublicPostingByCode, type PublicPostingInfo } from '@/lib/recruitPostingsApi';
 import PublicApplyDialog from '@/components/jobs/PublicApplyDialog';
@@ -17,6 +18,13 @@ import { trackPublicClick } from '@/lib/publicClickApi';
  * ถูกเขียนไว้ตอนสร้างลิงก์ · ใบสมัครที่ส่งจะพก postingId/linkId ไปด้วย
  * ทำให้รู้ว่าคนนี้มาจากช่องทางไหน
  */
+/** มือถือ/แท็บเล็ต = มีแอป LINE ให้เปิด · iPad รุ่นใหม่บอกตัวเป็น Mac แต่จอสัมผัส */
+function isMobileDevice(): boolean {
+  if (typeof navigator === 'undefined') return true;
+  const ua = navigator.userAgent || '';
+  return /Android|iPhone|iPad|iPod|Mobile|Line\//i.test(ua) || (/Macintosh/.test(ua) && (navigator.maxTouchPoints ?? 0) > 1);
+}
+
 const PublicPostingApplyPage: React.FC = () => {
   const { code = '' } = useParams();
   const [info, setInfo] = useState<PublicPostingInfo | null>(null);
@@ -28,6 +36,11 @@ const PublicPostingApplyPage: React.FC = () => {
   const [applyOpen, setApplyOpen] = useState(false);
   /** ลิงก์ของ BU ที่เปิดให้ไปแชต LINE (4 ธ.ค. 2569 "แค่เปลี่ยนจากไปหน้ากรอก เป็นไปหน้า แอดไลน์") — นับคลิกแล้วที่ server */
   const [lineUrl, setLineUrl] = useState<string | null>(null);
+  /**
+   * คอมพิวเตอร์ไม่มีแอป LINE — เด้งไป line.me แล้วไปตกหน้าแรกของ LINE สมัครต่อไม่ได้ (เจ้าของ 7 ธ.ค. 2569)
+   * ⇒ คอม: QR ให้สแกนด้วยมือถือ + ปุ่มกรอกบนเว็บแทน · มือถือเด้งเข้า LINE เหมือนเดิม
+   */
+  const [desktopLineUrl, setDesktopLineUrl] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -38,9 +51,12 @@ const PublicPostingApplyPage: React.FC = () => {
       .then((data) => {
         if (cancelled) return;
         if (!data) setNotFound(true);
-        else if (data.lineOaUrl && data.status !== 'closed') {
+        else if (data.lineOaUrl && data.status !== 'closed' && isMobileDevice()) {
           setLineUrl(data.lineOaUrl);
           window.location.replace(data.lineOaUrl);
+        } else if (data.lineOaUrl && data.status !== 'closed') {
+          setInfo(data);
+          setDesktopLineUrl(data.lineOaUrl);
         } else {
           setInfo(data);
           /**
@@ -69,6 +85,30 @@ const PublicPostingApplyPage: React.FC = () => {
         <p className="text-base font-medium text-foreground">กำลังเปิด LINE…</p>
         <Button asChild>
           <a href={lineUrl}>เปิด LINE</a>
+        </Button>
+      </div>
+    );
+  }
+
+  if (desktopLineUrl && info) {
+    return (
+      <div className="flex min-h-[70dvh] flex-col items-center justify-center gap-4 px-6 text-center" data-testid="apply-line-desktop">
+        <p className="text-lg font-medium text-foreground">สมัครงานทาง LINE</p>
+        <p className="text-sm text-muted-foreground">{info.title}</p>
+        <div className="rounded-2xl border border-border bg-white p-3">
+          <QRCodeCanvas value={desktopLineUrl} size={480} level="M" marginSize={1} style={{ width: 208, height: 208 }} aria-label="QR เปิด LINE" />
+        </div>
+        <p className="text-sm text-foreground">สแกนด้วยกล้องมือถือ แล้วกดส่งข้อความในแชต</p>
+        <Button
+          type="button"
+          variant="outline"
+          onClick={() => {
+            setDesktopLineUrl(null);
+            setApplyOpen(true);
+          }}
+          data-testid="apply-line-desktop-web"
+        >
+          กรอกใบสมัครบนเว็บแทน
         </Button>
       </div>
     );
