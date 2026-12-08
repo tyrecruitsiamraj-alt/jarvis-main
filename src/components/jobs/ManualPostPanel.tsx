@@ -411,7 +411,7 @@ export default function ManualPostPanel({ job, onChanged }: { job: JobRequest; o
               setShortText(e.target.value);
               setShortEdited(true);
             }}
-            rows={3}
+            rows={4}
             data-testid="manual-post-short"
           />
           <p className={cn('flex justify-end text-xs tabular-nums', DASH.muted)}>

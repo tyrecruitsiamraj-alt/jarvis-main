@@ -40,6 +40,14 @@ describe('ข้อความโพสต์แบบสั้น', () => {
     expect(t).not.toContain('OPL6910068');
     expect(t).not.toContain('http');
   });
+  it('แยกบรรทัดแบบการ์ด: ตำแหน่ง / 💰 รายได้ / 📍 โซน / 📞 เบอร์ (8 ธ.ค. 2569)', () => {
+    expect(buildShortPostText(JOB, { contact: CONTACT }).split('\n')).toEqual([
+      'รับสมัครพนักงานรับรถจอด',
+      '💰 รายได้ 18,200++ บาท/เดือน',
+      '📍 โซนบางพลี สมุทรปราการ',
+      '📞 โทร 0900000000 (คุณทดสอบ)',
+    ]);
+  });
   it('ยาวเกิน = ตัดโซนก่อน แล้วค่อยตัดตำแหน่ง · รายได้กับเบอร์ไม่หาย', () => {
     const longPlace = { ...JOB, override_district: 'ก'.repeat(80) } as JobRequest;
     const t1 = buildShortPostText(longPlace, { contact: CONTACT });
@@ -55,7 +63,7 @@ describe('ข้อความโพสต์แบบสั้น', () => {
   it('ทีมแก้แคปชั่นไว้ = ใช้บรรทัดแรก "รับสมัคร…" แทนชื่อตำแหน่งจากใบขอ · ตัด (หน่วยงาน …) · ไม่ขึ้นต้นรับสมัคร = ใช้ชื่อจากใบขอ', () => {
     const edited = 'รับสมัครพนักงานรับรถจอด Valet parking (หน่วยงาน บริษัทตัวอย่าง)\n📍 กรุงเทพ\nสมัครงานได้ที่ : (ลิงก์)';
     const t = buildShortPostText({ ...JOB, job_description_code_1: 'ทดแทนงาน' } as JobRequest, { contact: CONTACT, caption: edited });
-    expect(t.startsWith('รับสมัครพนักงานรับรถจอด Valet parking รายได้')).toBe(true);
+    expect(t.startsWith('รับสมัครพนักงานรับรถจอด Valet parking\n💰 รายได้')).toBe(true);
     expect(t).not.toContain('หน่วยงาน');
     expect(t).not.toContain('ทดแทนงาน');
     expect(buildShortPostText(JOB, { contact: CONTACT, caption: 'ด่วน! งานดี\nรายละเอียด' }).startsWith('รับสมัครพนักงานรับรถจอด')).toBe(true);

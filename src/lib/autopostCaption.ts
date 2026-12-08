@@ -12,7 +12,7 @@
  *   สวัสดิการเพิ่มเติม · - {สวัสดิการที่ติ๊ก (ไม่ซ้ำกับรายการรายได้)}
  *   โทรติดต่อ : {เบอร์} (คุณ{ชื่อเล่น}) · หรือสมัครงานได้ที่ : {ลิงก์}
  *
- * 🔴 อิโมจิ 📍 💰 ⏰ เป็นเนื้อหาโพสต์ตามแบบที่เจ้าของส่ง (ไม่ใช่ป้าย/ปุ่มบนจอ) — ไฟล์นี้ได้รับยกเว้นในเทสต์ห้ามอิโมจิบนจอ · ห้ามเติมอิโมจินอกแบบ
+ * 🔴 อิโมจิ 📍 💰 ⏰ (+ 📞 ในข้อความสั้น 8 ธ.ค. 2569) เป็นเนื้อหาโพสต์ตามแบบที่เจ้าของส่ง (ไม่ใช่ป้าย/ปุ่มบนจอ) — ไฟล์นี้ได้รับยกเว้นในเทสต์ห้ามอิโมจิบนจอ · ห้ามเติมอิโมจินอกแบบ
  * กติกา: บรรทัดไหนไม่มีข้อมูล = ไม่ขึ้น (ห้ามเดา) · ห้ามมีเลขใบขอ/ข้อความภายใน · ช่องที่ติ๊กซ่อนจากหน้าสาธารณะไม่ใส่ ·
  * ยาวไม่เกิน `AUTOPOST_CAPTION_MAX`
  * ข้อมูลทุกช่องมาจากที่ทีมกรอกในป๊อปประกาศอยู่แล้ว (ไม่กรอกซ้ำ) — ตัวเดียวกับการ์ด "ผู้สมัครจะเห็นแบบนี้"
@@ -230,6 +230,7 @@ export { SHORT_POST_MAX };
 /**
  * ═══ โพสต์แบบสั้น + คอมเมนต์ (เจ้าของ 8 ธ.ค. 2569 "แคปชั่นไม่เกิน 130 ตัวอักษร" · Choice "ตำแหน่ง รายได้ โซน เบอร์") ═══
  * ตัวโพสต์ = ตำแหน่ง · รายได้ · โซน · เบอร์คนสรรหา · รายละเอียดเต็ม + ลิงก์สมัครไปอยู่คอมเมนต์แรก (`buildAutopostCaption`)
+ * แยกบรรทัดละเรื่อง มีไอคอนนำหน้าแบบการ์ด "ผู้สมัครจะเห็นแบบนี้" (เจ้าของ 8 ธ.ค. 2569 Choice "แยก 4 บรรทัดแบบการ์ด")
  * ยาวเกิน = ตัดโซนก่อน แล้วค่อยตัดชื่อตำแหน่ง · รายได้กับเบอร์ห้ามหาย
  * `caption` = ข้อความเต็มที่ทีมแก้ไว้ — บรรทัดแรก "รับสมัคร…" ชนะชื่อตำแหน่งจากใบขอ (ทดสอบเว็บจริง 8 ธ.ค. 2569:
  *   สมิติเวช ใบขอ ERP เป็น "ทดแทนงาน" แต่ทีมแก้แคปชั่นเป็น "พนักงานรับรถจอด Valet parking") · ตัด "(หน่วยงาน …)" ท้ายบรรทัด
@@ -246,12 +247,14 @@ export function buildShortPostText(job: JobRequest, opts: { contact: AutopostCon
   const phone = opts.contact ? phoneDigits(opts.contact.phone) : '';
   const name = opts.contact?.name?.trim();
   const call = phone ? `โทร ${phone}${name ? ` (คุณ${name})` : ''}` : '';
-  const join = (parts: string[]) => parts.filter(Boolean).join(' ');
-  const full = join([head, money, place ? `โซน${place}` : '', call]);
+  const join = (parts: string[]) => parts.filter(Boolean).join('\n');
+  const moneyLine = money ? `💰 ${money}` : '';
+  const callLine = call ? `📞 ${call}` : '';
+  const full = join([head, moneyLine, place ? `📍 โซน${place}` : '', callLine]);
   if (full.length <= SHORT_POST_MAX) return full;
-  const noZone = join([head, money, call]);
+  const noZone = join([head, moneyLine, callLine]);
   if (noZone.length <= SHORT_POST_MAX) return noZone;
-  const rest = join([money, call]);
+  const rest = join([moneyLine, callLine]);
   const room = SHORT_POST_MAX - rest.length - 1;
   return (room > 0 ? join([head.slice(0, room).trim(), rest]) : rest).slice(0, SHORT_POST_MAX);
 }

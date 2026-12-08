@@ -750,7 +750,7 @@ export function AutopostBody({
                     setShortText(e.target.value);
                     setShortEdited(true);
                   }}
-                  rows={3}
+                  rows={4}
                   data-testid="autopost-short-text"
                 />
                 <p className={cn('flex justify-end text-xs tabular-nums', DASH.muted)}>
