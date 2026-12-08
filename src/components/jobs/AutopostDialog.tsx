@@ -338,6 +338,8 @@ export function AutopostBody({
     ...(cap !== null && picked.length > cap ? [`เลือกกลุ่มได้ไม่เกิน ${NUM.format(cap)} กลุ่ม (โพสต์ที่บัญชีนี้เหลือวันนี้)`] : []),
     ...(withImage && !imageId ? ['แนบรูป'] : []),
     ...(shortMode && (box || account?.phoneBox) ? ['phone-box ยังโพสต์แบบข้อความสั้น + คอมเมนต์ไม่ได้ — เลือกบัญชีที่ไม่ใช่ phone-box'] : []),
+    // phone-box ยังรับรูปไม่ได้ (8 ธ.ค. 2569 เคยส่งไปแค่ข้อความ รูปหายเงียบ) — บอกตรง ๆ จนกว่าทีม phone-box รับ image_url
+    ...(withImage && (box || account?.phoneBox) ? ['phone-box ยังแนบรูปไม่ได้ — เลือก "ไม่แนบรูป" หรือบัญชีที่ไม่ใช่ phone-box'] : []),
     ...(shortMode && !shortText.trim() ? ['ใส่ข้อความสั้น'] : []),
     ...(shortMode && shortText.trim().length > SHORT_POST_MAX ? [`ข้อความสั้นเกิน ${SHORT_POST_MAX} ตัว`] : []),
     ...(mode !== 'image_only' && !caption.trim() ? ['ใส่ข้อความประกาศ'] : []),

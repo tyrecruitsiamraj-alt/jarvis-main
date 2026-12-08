@@ -22,8 +22,11 @@ export default function PostImageField({
   attach,
   onAttachChange,
   onImageId,
+  fixed = false,
 }: {
   job: JobRequest;
+  /** แบบ "รูปอย่างเดียว" — ต้องมีรูปเสมอ ไม่โชว์ตัวเลือกแนบ/ไม่แนบ (แบบเดียวกับป๊อป Autopost · 8 ธ.ค. 2569) */
+  fixed?: boolean;
   attach: boolean;
   onAttachChange: (attach: boolean) => void;
   /** รูปปัจจุบันของใบขอ — ป๊อปโพสต์เองใช้คัดลอกรูปตอนกดเปิดกลุ่ม (8 ธ.ค. 2569) */
@@ -66,14 +69,16 @@ export default function PostImageField({
   return (
     <section className="space-y-2" data-testid="manual-post-image">
       <Label className="text-sm font-medium">รูป</Label>
-      <RadioGroup value={attach ? 'yes' : 'no'} onValueChange={(v) => onAttachChange(v === 'yes')} className="flex flex-wrap gap-4">
-        {ATTACH_CHOICES.map(([v, label]) => (
-          <Label key={v} htmlFor={`post-image-${v}-${job.id}`} className="flex cursor-pointer items-center gap-2 text-sm font-normal">
-            <RadioGroupItem id={`post-image-${v}-${job.id}`} value={v} />
-            {label}
-          </Label>
-        ))}
-      </RadioGroup>
+      {fixed ? null : (
+        <RadioGroup value={attach ? 'yes' : 'no'} onValueChange={(v) => onAttachChange(v === 'yes')} className="flex flex-wrap gap-4">
+          {ATTACH_CHOICES.map(([v, label]) => (
+            <Label key={v} htmlFor={`post-image-${v}-${job.id}`} className="flex cursor-pointer items-center gap-2 text-sm font-normal">
+              <RadioGroupItem id={`post-image-${v}-${job.id}`} value={v} />
+              {label}
+            </Label>
+          ))}
+        </RadioGroup>
+      )}
       {attach ? (
         <div className="flex flex-wrap items-center gap-3">
           {imageId ? (

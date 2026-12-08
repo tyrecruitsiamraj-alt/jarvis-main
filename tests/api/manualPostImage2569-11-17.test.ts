@@ -15,7 +15,8 @@ describe('โพสต์เองพร้อมรูป (17 พ.ย. 2569)', 
 
   it('ป๊อปโพสต์เองมีรูปทั้งตอนเลือกและหลังเตรียมโพสต์ · Autopost หยิบรูปล่าสุดของใบขอ', () => {
     const panel = readFileSync('src/components/jobs/ManualPostPanel.tsx', 'utf8');
-    expect(panel.match(/<PostImageField job=\{job\} attach=\{attachImage\} onAttachChange=\{setAttachImage\} onImageId=\{setPostImageId\} \/>/g)?.length).toBe(2);
+    // รูปอย่างเดียว (8 ธ.ค. 2569) = บังคับแนบ ไม่โชว์ตัวเลือก (`fixed`)
+    expect(panel.match(/<PostImageField job=\{job\} attach=\{withImage\} fixed=\{imageOnly\} onAttachChange=\{setAttachImage\} onImageId=\{setPostImageId\} \/>/g)?.length).toBe(2);
     // เลือกก่อน ไม่แนบรูป/แนบรูป (17 พ.ย. 2569) · ค่าเริ่ม ไม่แนบ
     expect(panel).toContain('React.useState(false)');
     const field = readFileSync('src/components/jobs/PostImageField.tsx', 'utf8');

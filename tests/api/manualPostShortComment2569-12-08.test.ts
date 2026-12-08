@@ -68,7 +68,8 @@ describe('ข้อความโพสต์แบบสั้น', () => {
 describe('ป๊อปโพสต์เอง: เลือกแบบโพสต์', () => {
   const src = readFileSync('src/components/jobs/ManualPostPanel.tsx', 'utf8');
   it('มีตัวเลือก ข้อความเต็ม / ข้อความสั้น + คอมเมนต์ · ค่าเริ่ม = ข้อความเต็ม', () => {
-    expect(src).toContain("React.useState<'full' | 'short'>('full')");
+    // 8 ธ.ค. 2569 เพิ่ม "รูปอย่างเดียว" ให้เหมือน Autopost (tests/api/postStyleSameEverywhere2569-12-08.test.ts)
+    expect(src).toContain("React.useState<'full' | 'short' | 'image_only'>('full')");
     expect(src).toContain("{ value: 'short', label: 'ข้อความสั้น + คอมเมนต์' }");
     expect(src).toContain('data-testid="manual-post-short"');
     expect(src).toContain("{short ? 'คอมเมนต์แรก' : 'ข้อความประกาศ'}");
@@ -77,7 +78,8 @@ describe('ป๊อปโพสต์เอง: เลือกแบบโพ�
     expect(src).toContain('data-testid="manual-post-copy-comment"');
     expect(src).toContain("what === 'comment' || !short ? textOf(r) : shortText");
     expect(src).toContain('buildShortPostText(job, { contact, caption })');
-    expect(src).toContain('shortBad || !caption.includes');
+    expect(src).toContain('shortBad || captionBad');
+    expect(src).toContain('const captionBad = !imageOnly && (!caption.includes(AUTOPOST_LINK_PLACEHOLDER)');
     expect(src).toContain('shortText.length > SHORT_POST_MAX');
   });
 });
