@@ -15065,3 +15065,29 @@ Choice: ข้อ 5 "เหลือแค่ที่ยังไม่จบ" 
 กับดัก
 - ลิงก์เดิมที่โพสต์ไปแล้วเปลี่ยนตามสวิตช์ทันที (ไม่ต้อง Gen ใหม่) · ปิดสวิตช์ = กลับไปหน้ากรอก
 - ชื่อคนสร้างลิงก์ส่งเฉพาะคำขอที่มี key line-bot — หน้าสาธารณะห้ามเห็น
+
+## 8 ธ.ค. 2569 — หาผู้สมัครเพิ่มของกล่องลอย (Choice "ทำ" + "ก็ส่งให้โทรแบบ ทักทายไง")
+
+| ไฟล์ | ทำอะไร |
+|---|---|
+| `api/_lib/boxJob.ts` | กล่อง `standalone:<kind>` เป็น "ใบงาน" ที่เดียว · `boxInScope` (มีประกาศเปิดใน BU ที่เห็น) · `loadBoxJob` ใบงานแทนจากประกาศล่าสุด (ชื่อกล่อง · หัวประกาศ · สถานที่+จังหวัด) · ใช้ร่วม Autopost (`matching-job-postings`) |
+| `api/_handlers/matching-recruit-lane.ts` | กล่อง = ค้นอย่างเดียว (`send=1` → 400) · กันเฉพาะไม่มีจังหวัด (422) |
+| `api/_handlers/job-applications-import.ts` · `src/lib/applicantImport.ts` | รับ `rows` JSON แทนไฟล์ (`importRowsFromJson` → ตารางหัวคอลัมน์เดียวกับ Excel) · audit `source: 'box_search'` |
+| `src/lib/boxLaneRows.ts` · `src/lib/applicationImportApi.ts` | คนที่ค้นเจอ → แถวนำเข้า (ตำแหน่งที่สนใจ = ชื่อกล่อง) · `importRowsToBox` |
+| `src/components/jobs/BoxRecruitLaneDialog.tsx` · `JobBoardView.tsx` | ปุ่ม "หาผู้สมัครเพิ่ม" บนการ์ดกล่อง → ป๊อปค้นทันที ติ๊กคน → "เข้ากล่อง N คน" |
+| `tests/api/boxRecruitLane2569-12-08.test.ts` | เทสต์ |
+
+กับดัก
+- AI โทรผ่านตัวส่งอัตโนมัติ (`applicationDispatchRetry` ใบไม่ผูกใบขอ ≥3 นาที) ไม่ใช่คิวสัมภาษณ์ · ไม่ติ๊กส่ง AI = `call_choice='manual'`
+- ปุ่ม "เข้ากล่อง" สร้างใบสมัครจริง + AI โทรจริง ห้ามกดตอนทดสอบ
+
+## 8 ธ.ค. 2569 — ลิงก์สมัครพาไป LIFF ของ OA (migration 209 · Choice "ลิงก์เดิมพาไป LIFF")
+
+| ไฟล์ | ทำอะไร |
+|---|---|
+| `migrations/209_bu_line_liff.sql` | `bu_line_ids.liff_id` |
+| `api/_lib/buLineIds.ts` · `api/_handlers/bu-line-ids.ts` | `getBuLiffIds` · `setBuLiffId` · PUT `{ bu, liffId }` (admin · audit `bu-line-id.liff` · ต้องมี ID LINE ก่อน) · GET คืน `liffIds` |
+| `src/lib/buLineIds.ts` | `normalizeLiffId` (วางลิงก์ทั้งก้อนได้) · `lineLiffUrl` = `liff.line.me/<LIFF>?code=<รหัส>` · `lineApplyTargetUrl` ตั้ง LIFF = LIFF ไม่ตั้ง = แชตเดิม |
+| `api/_handlers/public/apply-link.ts` | `lineOaUrl` ใช้ `lineApplyTargetUrl` (ยังต้องเปิดสวิตช์ของ BU) |
+| `src/pages/settings/LineIdsTab.tsx` | ช่อง LIFF ใต้ ID LINE ของแต่ละ BU |
+| `tests/api/applyViaLiff2569-12-08.test.ts` | เทสต์ |

@@ -33,3 +33,25 @@ export function lineApplyUrl(lineId: string, code: string): string {
   const id = lineId.trim().startsWith('@') ? lineId.trim() : `@${lineId.trim()}`;
   return `https://line.me/R/oaMessage/${encodeURIComponent(id)}/?${encodeURIComponent(lineApplyMessage(code))}`;
 }
+
+/** LIFF ID ที่ LINE ออกให้ เช่น 2013049913-QJlRtz7Z (ตัวเลข - ตัวอักษร) */
+const LIFF_ID_RE = /^\d{6,20}-[A-Za-z0-9]{4,20}$/;
+
+/** ค่าที่พิมพ์มา → LIFF ID ที่เก็บ · ว่าง = null (ลบ) · วางลิงก์ liff.line.me มาทั้งก้อนก็ได้ · รูปแบบผิด = 'invalid' */
+export function normalizeLiffId(raw: unknown): string | null | 'invalid' {
+  let v = typeof raw === 'string' ? raw.trim() : '';
+  if (!v) return null;
+  const m = /liff\.line\.me\/([^/?#\s]+)/i.exec(v);
+  if (m) v = m[1];
+  return LIFF_ID_RE.test(v) ? v : 'invalid';
+}
+
+/**
+ * ลิงก์ LIFF ของ OA (เจ้าของ 8 ธ.ค. 2569 "เปลี่ยนลิงก์ในโพสต์งานทุกอันเป็นลิงก์ LIFF ตาม OA ของงานนั้น แทน #code เดิม")
+ * {code} = รหัส apply-link เดิม · ใช้ได้ทั้งงานปกติและงานลอย
+ */
+export const lineLiffUrl = (liffId: string, code: string): string => `https://liff.line.me/${liffId.trim()}?code=${encodeURIComponent(code)}`;
+
+/** BU ที่เปิดสวิตช์: ตั้ง LIFF = ลิงก์ LIFF · ไม่ตั้ง = แชต OA "สมัครงาน #รหัส" แบบเดิม */
+export const lineApplyTargetUrl = (lineId: string, liffId: string | null | undefined, code: string): string =>
+  liffId ? lineLiffUrl(liffId, code) : lineApplyUrl(lineId, code);

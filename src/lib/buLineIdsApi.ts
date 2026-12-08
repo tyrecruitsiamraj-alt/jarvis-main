@@ -43,6 +43,20 @@ export async function saveApplyViaLine(bu: string, on: boolean): Promise<Record<
   return ((await r.json()) as { applyViaLine?: Record<string, boolean> }).applyViaLine ?? {};
 }
 
+/** LIFF ID ต่อ BU (209 · 8 ธ.ค. 2569) — หน้าตั้งค่าเท่านั้น */
+export async function fetchLiffIds(): Promise<Record<string, string>> {
+  const r = await apiFetch('/api/bu-line-ids');
+  if (!r.ok) return readError(r);
+  return ((await r.json()) as { liffIds?: Record<string, string> }).liffIds ?? {};
+}
+
+/** ตั้ง LIFF ID ของ BU · ว่าง = ลบ (ลิงก์สมัครกลับไปแชต "สมัครงาน #รหัส") */
+export async function saveLiffId(bu: string, liffId: string): Promise<Record<string, string>> {
+  const r = await apiFetch('/api/bu-line-ids', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ bu, liffId }) });
+  if (!r.ok) return readError(r);
+  return ((await r.json()) as { liffIds?: Record<string, string> }).liffIds ?? {};
+}
+
 /** ID LINE ของ BU นี้ · ยังโหลดไม่มา/ไม่ได้ตั้ง/อ่านไม่ได้ = null (ไม่มีบรรทัดแอดไลน์) */
 export function useBuLineId(bu: string | null): string | null {
   const [ids, setIds] = React.useState<BuLineIds | null>(null);

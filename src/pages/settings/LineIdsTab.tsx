@@ -3,6 +3,7 @@
  * Choice "ID LINE กลางของบริษัท แต่แยก Bu" · บรรทัดในข้อความประกาศ "แอดไลน์ : xxx" (Autopost + โพสต์เอง)
  * BU ละช่อง · ว่างแล้วบันทึก = ลบ (ใบของ BU นั้นไม่มีบรรทัดแอดไลน์) · ตัวกรองค่าอยู่ `src/lib/buLineIds.ts`
  * สวิตช์ "ลิงก์สมัครไป LINE" (207 · เจ้าของ 4 ธ.ค. 2569) — เปิดแล้วลิงก์ Gen ของ BU นั้นเปิดแชต OA พร้อม "สมัครงาน #รหัส" แทนหน้ากรอก
+ * ช่อง LIFF (209 · เจ้าของ 8 ธ.ค. 2569) — ตั้งแล้วลิงก์ที่เปิดสวิตช์พาไป liff.line.me/<LIFF>?code=รหัส แทนแชต
  */
 import React, { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
@@ -12,7 +13,7 @@ import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { APP_DEPARTMENT_CODES } from '@/lib/departmentCodes';
 import { BU_LINE_ID_MAX, lineIdCaptionLine, type BuLineIds } from '@/lib/buLineIds';
-import { fetchApplyViaLine, fetchBuLineIds, saveApplyViaLine, saveBuLineId } from '@/lib/buLineIdsApi';
+import { fetchApplyViaLine, fetchBuLineIds, fetchLiffIds, saveApplyViaLine, saveBuLineId, saveLiffId } from '@/lib/buLineIdsApi';
 import { TONE } from '@/lib/designTokens';
 import { cn } from '@/lib/utils';
 
@@ -23,6 +24,8 @@ const LineIdsTab: React.FC = () => {
   const [notice, setNotice] = useState<{ bu: string; ok: boolean; text: string } | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [viaLine, setViaLine] = useState<Record<string, boolean>>({});
+  const [liffSaved, setLiffSaved] = useState<Record<string, string> | null>(null);
+  const [liffDraft, setLiffDraft] = useState<Record<string, string>>({});
 
   useEffect(() => {
     fetchBuLineIds(true)
@@ -34,7 +37,28 @@ const LineIdsTab: React.FC = () => {
     fetchApplyViaLine()
       .then(setViaLine)
       .catch(() => setViaLine({}));
+    fetchLiffIds()
+      .then((v) => {
+        setLiffSaved(v);
+        setLiffDraft(v);
+      })
+      .catch(() => setLiffSaved({}));
   }, []);
+
+  const saveLiff = async (bu: string) => {
+    setBusy(bu);
+    setNotice(null);
+    try {
+      const v = await saveLiffId(bu, (liffDraft[bu] ?? '').trim());
+      setLiffSaved(v);
+      setLiffDraft((d) => ({ ...d, [bu]: v[bu] ?? '' }));
+      setNotice({ bu, ok: true, text: v[bu] ? 'บันทึก LIFF แล้ว' : 'ลบ LIFF แล้ว' });
+    } catch (e) {
+      setNotice({ bu, ok: false, text: e instanceof Error ? e.message : 'บันทึกไม่ได้' });
+    } finally {
+      setBusy(null);
+    }
+  };
 
   const toggleViaLine = async (bu: string, on: boolean) => {
     setBusy(bu);
@@ -72,6 +96,8 @@ const LineIdsTab: React.FC = () => {
         {APP_DEPARTMENT_CODES.map((bu) => {
           const value = draft[bu] ?? '';
           const changed = saved !== null && value.trim() !== (saved[bu] ?? '');
+          const liffValue = liffDraft[bu] ?? '';
+          const liffChanged = liffSaved !== null && liffValue.trim() !== (liffSaved[bu] ?? '');
           return (
             <div key={bu} className="space-y-1" data-testid={`line-id-row-${bu}`}>
               <div className="flex items-center gap-2">
@@ -103,8 +129,32 @@ const LineIdsTab: React.FC = () => {
                 />
               </label>
               </div>
+              <div className="flex items-center gap-2">
+                <Label htmlFor={`line-liff-${bu}`} className="w-12 shrink-0 text-xs text-muted-foreground">
+                  LIFF
+                </Label>
+                <Input
+                  id={`line-liff-${bu}`}
+                  value={liffValue}
+                  maxLength={120}
+                  placeholder="เช่น 2013049913-QJlRtz7Z"
+                  disabled={!saved?.[bu] || liffSaved === null}
+                  onChange={(e) => {
+                    setLiffDraft((d) => ({ ...d, [bu]: e.target.value }));
+                    setNotice(null);
+                  }}
+                  data-testid={`line-liff-${bu}`}
+                />
+                <Button type="button" size="sm" variant="outline" disabled={!liffChanged || busy !== null} onClick={() => void saveLiff(bu)}>
+                  {busy === bu ? 'กำลังบันทึก…' : 'บันทึก'}
+                </Button>
+              </div>
               <p className={cn('pl-14 text-xs', notice?.bu === bu ? (notice.ok ? TONE.success.value : TONE.danger.value) : 'text-muted-foreground')}>
-                {notice?.bu === bu ? notice.text : saved?.[bu] ? lineIdCaptionLine(saved[bu]) : 'ยังไม่ได้ตั้ง'}
+                {notice?.bu === bu
+                  ? notice.text
+                  : saved?.[bu]
+                    ? `${lineIdCaptionLine(saved[bu])}${viaLine[bu] ? (liffSaved?.[bu] ? ' · ลิงก์สมัครไป LIFF' : ' · ลิงก์สมัครไปแชต LINE') : ''}`
+                    : 'ยังไม่ได้ตั้ง'}
               </p>
             </div>
           );

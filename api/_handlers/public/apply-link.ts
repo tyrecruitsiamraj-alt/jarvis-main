@@ -8,8 +8,8 @@ import { isRequestClosedForApply } from '../../_lib/requestClosedForApply.js';
 import { applyFieldsOfPosting } from '../../_lib/applyForms.js';
 import { boxFormOfPosting } from '../../_lib/recruitPostingKinds.js';
 import { boxFileQuestion } from '../../../src/lib/boxForm.js';
-import { getApplyLineTargets } from '../../_lib/buLineIds.js';
-import { lineApplyUrl } from '../../../src/lib/buLineIds.js';
+import { getApplyLineTargets, getBuLiffIds } from '../../_lib/buLineIds.js';
+import { lineApplyTargetUrl } from '../../../src/lib/buLineIds.js';
 import { integrationKeyStatus } from '../../_lib/integrationKeyAuth.js';
 import { referralSourceOfChannel } from '../../../src/lib/referralChannel.js';
 import { dbQuery } from '../../_lib/postgres.js';
@@ -76,7 +76,10 @@ export default async function handler(req: ApiReq, res: ApiRes) {
     const fileQ = boxFileQuestion(boxQuestions);
     // BU ของประกาศเปิดสวิตช์ LINE ไว้ = พาไปแชต OA (ปิดรับแล้วไม่พา — หน้าเดิมบอกว่าปิดรับ) · อ่านไม่ได้ = ฟอร์มเดิม
     const lineTargets = status !== 'closed' && posting.departmentCode ? await getApplyLineTargets() : {};
-    const lineId = posting.departmentCode ? lineTargets[posting.departmentCode.trim().toUpperCase()] : undefined;
+    const postingBu = posting.departmentCode?.trim().toUpperCase() ?? '';
+    const lineId = postingBu ? lineTargets[postingBu] : undefined;
+    // ตั้ง LIFF ของ OA ไว้ = ลิงก์ LIFF ?code=รหัส (209 · เจ้าของ 8 ธ.ค. 2569 "แทน #code เดิม") · ไม่ตั้ง = แชตแบบเดิม
+    const liffId = lineId ? (await getBuLiffIds())[postingBu] : undefined;
     const botFields = botKey === 'valid' ? await botLinkFields(link.id, posting.id, link.channelLabel) : {};
     /**
      * ผู้ติดต่อของลิงก์ไม่มีเบอร์ = ใช้เจ้าหน้าที่สรรหาของใบขอ (ชื่อ + เบอร์คู่กัน) — เจ้าของ 8 ธ.ค. 2569 "การ์ดมันไม่ได้ส่งเบอร์ไปด้วย"
@@ -88,7 +91,7 @@ export default async function handler(req: ApiReq, res: ApiRes) {
     const contactPhone = useRecruiter ? recruiter!.phone!.trim() : posting.contactPhone;
     return res.status(200).json({
       ...botFields,
-      lineOaUrl: lineId ? lineApplyUrl(lineId, link.code) : null,
+      lineOaUrl: lineId ? lineApplyTargetUrl(lineId, liffId, link.code) : null,
       job,
       postingId: posting.id,
       linkId: link.id,
