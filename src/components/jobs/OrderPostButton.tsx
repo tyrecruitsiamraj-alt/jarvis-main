@@ -19,6 +19,7 @@ import {
   soDefaultWorker,
   soPlatformLabel,
   soRejectReason,
+  soWaitReason,
   soScrapMissing,
   soScrapConfirmWarnings,
   soScrapSnapshot,
@@ -213,6 +214,8 @@ export default function OrderPostButton({
       </div>
       {req?.status === 'rejected' && soRejectReason(req.notes) ? (
         <p className={cn('text-xs', TONE.danger.value)}>เหตุผล: {soRejectReason(req.notes)}</p>
+      ) : req && soWaitReason(req) ? (
+        <p className={cn('text-xs', TONE.warn.value)} data-testid={`${testId}-wait`}>{soWaitReason(req)}</p>
       ) : null}
     </div>
   );

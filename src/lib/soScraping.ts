@@ -237,11 +237,23 @@ export const SO_STATUS_LABEL: Record<SoStatus, string> = {
 
 export type SoStatusView = { label: string; tone: ToneKey; open: boolean; waitLong: boolean };
 
+/**
+ * เหตุที่ใบ "กำลังทำ" ยังรอคิวอยู่ — So Scraping จดลง notes ขึ้นต้นด้วย "รอคิว:" (8 ธ.ค. 2569)
+ * เช่น "โควต้าค้นหาวันนี้เต็มแล้ว จะค้นต่อเอง 9 ธ.ค. 00:05" · เครื่องค้นเข้าเว็บหางานไม่ได้ · ไม่ได้รอ = null
+ * 26 พ.ย. 2569 เจ้าของ: เก็บไว้ในคิวแล้ว Jarvis ขึ้นแค่ "กำลังทำ" คนสั่งไม่รู้ว่ารออยู่ ⇒ ต้องบอกว่ารออะไร ถึงเมื่อไร
+ */
+export function soWaitReason(r: { status: string; notes?: string | null }): string | null {
+  if (r.status !== 'in_progress') return null;
+  const m = /^\s*รอคิว\s*[:：]\s*([\s\S]+)$/u.exec(r.notes ?? '');
+  return m ? m[1].trim() || null : null;
+}
+
 /** สถานะเป็นคำคน + สี — เหลือง = รอ/กำลังทำ · เขียว = โพสต์แล้ว/เสร็จ · แดง = ไม่สำเร็จ/รอนาน */
-export function soStatusView(r: { status: string; created_at: string }, nowMs = Date.now()): SoStatusView {
+export function soStatusView(r: { status: string; created_at: string; notes?: string | null }, nowMs = Date.now()): SoStatusView {
   const status = (r.status in SO_STATUS_LABEL ? r.status : 'pending') as SoStatus;
   const waitLong = status === 'pending' && nowMs - Date.parse(r.created_at) > SO_WAIT_LONG_MS;
   if (waitLong) return { label: 'รอนาน ยังไม่มีใครรับ', tone: 'danger', open: true, waitLong };
+  if (soWaitReason(r)) return { label: 'รอคิว', tone: 'warn', open: true, waitLong };
   const tone: ToneKey =
     status === 'rejected' ? 'danger' : status === 'posted' || status === 'completed' || status === 'filled' ? 'success' : status === 'cancelled' ? 'neutral' : 'warn';
   return { label: SO_STATUS_LABEL[status], tone, open: status === 'pending' || status === 'in_progress', waitLong };
@@ -277,9 +289,11 @@ export function soAccountProblems(
   return [...out];
 }
 
-/** เหตุ 1 บรรทัดของใบล่าสุด — ไม่สำเร็จ = notes · ค้าง = issues จาก So Scraping · อื่น ๆ = null (การ์ดบอร์ด · ฉบับ 9 ข้อ 6) */
+/** เหตุ 1 บรรทัดของใบล่าสุด — ไม่สำเร็จ = notes · รอคิว = notes · ค้าง = issues จาก So Scraping · อื่น ๆ = null (การ์ดบอร์ด · ฉบับ 9 ข้อ 6) */
 export function soStuckLine(r: { status: string; notes?: string | null; issues?: readonly string[] }): string | null {
   if (r.status === 'rejected') return soRejectReason(r.notes);
+  const wait = soWaitReason(r);
+  if (wait) return `รอคิว: ${wait}`;
   if (r.status === 'pending' && r.issues?.length) return `ยังเริ่มไม่ได้: ${r.issues.join(' · ')}`;
   return null;
 }
