@@ -15109,3 +15109,7 @@ Choice: ข้อ 5 "เหลือแค่ที่ยังไม่จบ" 
 - เดิมป๊อป (`api/_lib/jobPostActions.ts` getJobPostActions) อ่านแถว So Scraping ตรง ๆ ⇒ รอบที่ส่ง phone-box ขึ้น "ไม่ทราบสาเหตุ · ระบบไม่ได้เริ่มรอบโพสต์" (สมิติเวช 32 กลุ่ม) ทั้งที่การ์ดนับเผยแพร่แล้ว
 - ตัวรวมเดียว `fetchPostGroupRowsWithPhoneBox` ใน `api/_lib/soPostGroups.ts` = แถว So Scraping + `markPhoneBoxRows` · ป๊อป/การ์ด (`so-post-summary`)/รายการ (`so-post-groups`) ใช้ตัวนี้ · เทสต์ `tests/api/postActionsPhoneBoxRows2569-12-08.test.ts`
 - ยังไม่ครอบ: กล่องลอยที่สั่ง Autopost ผ่าน phone-box (ไม่มีเลขใบขอ ⇒ ไม่มีแถวจาก So Scraping ให้แทน)
+
+### ข้อความสั้น/แคปชั่น Autopost ใช้ยอดรายได้รวมเดียวกับการ์ด (8 ธ.ค. 2569)
+- `autopostIncome` (src/lib/autopostCaption.ts) อ่าน `field_overrides.total_income` (กล่องรายได้รวม) เป็นยอดรวม · ฐาน + รายการ + "อื่น ๆ" บวกลงตัว
+- ต่ำกว่าฐาน ERP = ไม่ใช้ (กติกาเดียวกับ `jobIncomeLine`) · เทสต์ tests/api/shortPostManualTotalIncome2569-12-08.test.ts

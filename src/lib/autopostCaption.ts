@@ -119,6 +119,18 @@ export function autopostIncome(job: JobRequest): AutopostIncome | null {
     const total = (base ?? 0) + items.reduce((s, l) => s + l.amount, 0);
     return { unit, base, items, total: total > 0 ? total : null };
   }
+  /**
+   * ยอดรวมที่ทีมตั้งในกล่องรายได้รวม (`field_overrides.total_income`) = ยอดเดียวกับการ์ด (`jobIncomeLine`)
+   * (ทดสอบเว็บจริง 8 ธ.ค. 2569: การ์ดขึ้นรายได้รวม 20,000 แต่ข้อความสั้นร่างเป็น "รายได้ 12,000++" จากฐาน ERP)
+   * ต่ำกว่าฐาน ERP = ไม่ใช่ยอดต่อเดือน ไม่ใช้ (กติกาเดียวกับการ์ด)
+   */
+  const manual = job.field_overrides?.total_income;
+  if (typeof manual === 'number' && Number.isFinite(manual) && manual > 0 && (!erpBase || manual >= erpBase)) {
+    const items = benefitIncomeItems(job).map((b) => ({ label: b.label, amount: b.amount }));
+    const sum = (erpBase ?? 0) + items.reduce((acc, l) => acc + l.amount, 0);
+    if (manual > sum && sum > 0) items.push({ label: INCOME_OTHER_LABEL, amount: manual - sum });
+    return { unit: 'เดือน', base: erpBase, items, total: Math.max(manual, sum) };
+  }
   if (!erpBase) return null;
   const items = benefitIncomeItems(job).map((b) => ({ label: b.label, amount: b.amount }));
   return { unit: 'เดือน', base: erpBase, items, total: erpBase + items.reduce((s, l) => s + l.amount, 0) };
