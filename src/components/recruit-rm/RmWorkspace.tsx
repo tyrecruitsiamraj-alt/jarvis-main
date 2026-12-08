@@ -237,6 +237,11 @@ const RmWorkspace: React.FC<{
   lockedJobId?: string;
 }> = ({ tab: controlledTab, jobs, refreshKey = 0, dateRange: controlledDateRange, onDateRangeChange, headerActionsSlot = null, scrap = false, lockedJobId }) => {
   const [searchParams, setSearchParams] = useSearchParams();
+  /** ดูรายชื่อของกล่องลอยกล่องเดียว (ปุ่มบนการ์ดกล่อง) = ฟอร์มเพิ่ม/นำเข้าเลือกกล่องนั้นไว้ให้ (8 ธ.ค. 2569) */
+  const filteredKindCode = (() => {
+    const jobs = searchParams.getAll(`${APPLICANT_FILTER_PARAM_PREFIX}job`);
+    return jobs.length === 1 && jobs[0].startsWith('standalone:') ? jobs[0].slice('standalone:'.length) : null;
+  })();
   const tabParam = searchParams.get('tab');
   const tab: RmTab = controlledTab ?? (isRmTab(tabParam) ? tabParam : 'candidates');
   /**
@@ -2112,6 +2117,7 @@ const RmWorkspace: React.FC<{
 
       <AddApplicantDialog
         open={addOpen}
+        kindCode={filteredKindCode}
         onClose={() => setAddOpen(false)}
         onSaved={(created) => {
           // เบอร์เดิมเคยสมัคร = บอกเลยว่ากี่ครั้ง (21 ต.ค. 2569)
@@ -2123,6 +2129,7 @@ const RmWorkspace: React.FC<{
 
       <ImportApplicantsDialog
         open={importOpen}
+        kindCode={filteredKindCode}
         onClose={() => setImportOpen(false)}
         onSaved={(inserted) => {
           say(`นำเข้าผู้สมัครแล้ว ${inserted} คน`);

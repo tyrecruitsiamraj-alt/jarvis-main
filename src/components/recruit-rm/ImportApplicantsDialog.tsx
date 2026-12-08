@@ -14,6 +14,10 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import ChannelPicker from '@/components/shared/ChannelPicker';
+import { FieldSelect } from '@/components/shared/FieldSelect';
+import { useRecruitPostingKinds } from '@/lib/recruitPostingKindsApi';
+import { useAuth } from '@/contexts/AuthContext';
+import { APP_DEPARTMENT_CODES } from '@/lib/departmentCodes';
 import PdpaConsentCheck from '@/components/shared/PdpaConsentCheck';
 import { PDPA_CONSENT_REQUIRED_MESSAGE_STAFF, PDPA_CONSENT_TEXT_STAFF } from '@/lib/pdpaConsent';
 import { cn } from '@/lib/utils';
@@ -54,7 +58,18 @@ const ImportApplicantsDialog: React.FC<{
   onSaved: (inserted: number) => void;
   /** นำเข้าตามกล่อง — ผูกใบขอนี้ + ส่ง AI โทรเลย · ไม่ส่ง = นำเข้าแบบเดิม (AI ยังไม่โทร) */
   job?: { id: string; title?: string | null; unitName?: string | null; recruiterName?: string | null; label?: string | null } | null;
-}> = ({ open, onClose, onSaved, job = null }) => {
+  /** กล่องลอยที่เลือกไว้ให้ (เปิดจากรายชื่อของกล่อง · 8 ธ.ค. 2569) — ยังเปลี่ยนในป๊อปได้ */
+  kindCode?: string | null;
+}> = ({ open, onClose, onSaved, job = null, kindCode = null }) => {
+  /**
+   * นำเข้าเข้ากล่องลอย (เจ้าของ 2 ธ.ค. 2569 Choice "เพิ่ม/นำเข้าผู้สมัครเข้ากล่อง") — เลือกกล่องได้เมื่อไม่ได้นำเข้าตามใบขอ
+   * บัญชีที่ดูทุก BU ต้องเลือก BU ของกล่องเอง (กติกา 24 พ.ย. "ห้ามใส่ BU ให้เอง" · ตัวเดียวกับเพิ่มผู้สมัครทีละคน)
+   */
+  const kinds = useRecruitPostingKinds().filter((k) => k.isActive);
+  const { user } = useAuth();
+  const seesAllBu = user?.role === 'admin' || !user?.department_code;
+  const [boxKind, setBoxKind] = useState('');
+  const [boxBu, setBoxBu] = useState('');
   const [channel, setChannel] = useState<RecruitChannelMatch | null>(null);
   const [fileName, setFileName] = useState<string | null>(null);
   const [fileBase64, setFileBase64] = useState<string | null>(null);
@@ -90,7 +105,9 @@ const ImportApplicantsDialog: React.FC<{
     setPreview(null);
     setBusy(null);
     setError(null);
-  }, [open]);
+    setBoxKind(kindCode ?? '');
+    setBoxBu('');
+  }, [open, kindCode]);
 
   const shared = () => ({
     // 2 ธ.ค. 2569 เจ้าของ "ทำไมต้องเลือก ทำไมไม่ Lock ตามคนกด" — คนนำเข้า = บัญชีที่กดนำเข้า (server จด created_by_name) ไม่มีช่องให้เลือก
@@ -150,6 +167,7 @@ const ImportApplicantsDialog: React.FC<{
 
   const save = async () => {
     if (!fileBase64 || busy) return;
+    if (!job && boxKind && seesAllBu && !boxBu) return setError('เลือก BU ของกล่องก่อน');
     setBusy('saving');
     setError(null);
     try {
@@ -159,6 +177,8 @@ const ImportApplicantsDialog: React.FC<{
         ...shared(),
         pdpaConsent: consent,
         sendAi,
+        standaloneKind: job ? null : boxKind || null,
+        departmentCode: boxKind && seesAllBu ? boxBu : null,
       });
       setPreview(result);
       onSaved(result.inserted ?? 0);
@@ -308,6 +328,30 @@ const ImportApplicantsDialog: React.FC<{
                   <Label className="text-xs text-muted-foreground">รายชื่อชุดนี้มาจากช่องทาง</Label>
                   <ChannelPicker value={channel} onChange={setChannel} reloadKey={open} />
                 </div>
+                {!job ? (
+                  <div className="space-y-1.5" data-testid="import-box">
+                    <Label className="text-xs text-muted-foreground">เข้ากล่องลอย</Label>
+                    <FieldSelect
+                      ariaLabel="เข้ากล่องลอย"
+                      value={boxKind}
+                      onChange={setBoxKind}
+                      disabled={saved || busy === 'saving'}
+                      options={[{ value: '', label: 'ไม่เข้ากล่อง' }, ...kinds.map((k) => ({ value: k.code, label: k.label }))]}
+                    />
+                  </div>
+                ) : null}
+                {!job && boxKind && seesAllBu ? (
+                  <div className="space-y-1.5">
+                    <Label className="text-xs text-muted-foreground">BU ของกล่อง</Label>
+                    <FieldSelect
+                      ariaLabel="BU ของกล่อง"
+                      value={boxBu}
+                      onChange={setBoxBu}
+                      disabled={saved || busy === 'saving'}
+                      options={[{ value: '', label: 'เลือก BU' }, ...APP_DEPARTMENT_CODES.map((bu) => ({ value: bu, label: bu }))]}
+                    />
+                  </div>
+                ) : null}
               </div>
             ) : null}
 

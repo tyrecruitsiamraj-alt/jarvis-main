@@ -27,6 +27,10 @@ vi.mock('@/lib/apiFetch', () => ({
   })),
 }));
 // ตัวเลือกช่องทางจริงโหลดจาก API — แทนด้วยปุ่มที่เลือก "Facebook Group"
+vi.mock('@/contexts/AuthContext', () => ({
+  useAuth: () => ({ user: { id: 'u1', email: 'u1@example.com', role: 'staff', department_code: 'LBD' } }),
+}));
+vi.mock('@/lib/recruitPostingKindsApi', () => ({ useRecruitPostingKinds: () => [] }));
 vi.mock('@/components/shared/ChannelPicker', () => ({
   default: ({ onChange }: { onChange: (c: unknown) => void }) => (
     <button type="button" onClick={() => onChange({ id: 'c1', name: 'Facebook Group', parentId: null, parentName: null, isActive: true })}>

@@ -81,7 +81,9 @@ const AddApplicantDialog: React.FC<{
   job?: { id: string; title?: string | null; unitName?: string | null; positionLabel?: string | null } | null;
   /** true = คืนเนื้อฟอร์มเปล่า ๆ ไม่ห่อ Dialog (ฝังในป๊อป "ดูรายชื่อ" — ห้ามซ้อน Dialog) */
   embedded?: boolean;
-}> = ({ open, onClose, onSaved, job = null, embedded = false }) => {
+  /** กล่องลอยที่เลือกไว้ให้ (เปิดจากรายชื่อของกล่อง · 8 ธ.ค. 2569) — ยังเปลี่ยนได้ */
+  kindCode?: string | null;
+}> = ({ open, onClose, onSaved, job = null, embedded = false, kindCode = null }) => {
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
   const [age, setAge] = useState('');
@@ -129,7 +131,7 @@ const AddApplicantDialog: React.FC<{
     setLineId('');
     setProvince('');
     setDistrict('');
-    setJobPick(job?.id ?? NO_JOB);
+    setJobPick(job?.id ?? (kindCode ? `${KIND_PREFIX}${kindCode}` : NO_JOB));
     setCallMode('');
     setEducation('');
     setChannel(null);
@@ -144,7 +146,7 @@ const AddApplicantDialog: React.FC<{
       .then(setOpenJobs)
       .catch(() => setOpenJobs([]));
     // เปิดจากคนละใบ = เลือกใบนั้นไว้ให้
-  }, [open, job?.id]);
+  }, [open, job?.id, kindCode]);
 
   const districts = province ? (DISTRICTS[province] ?? []) : [];
 

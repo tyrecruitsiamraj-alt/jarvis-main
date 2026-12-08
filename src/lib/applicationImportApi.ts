@@ -97,6 +97,9 @@ export async function runApplicationImport(input: {
   pdpaConsent?: boolean;
   /** ติ๊ก "ส่งให้ AI โทร" (24 พ.ย. 2569) — ไม่ติ๊ก = AI ไม่โทร รอคนกดส่งเองจากแท็บผู้สมัคร */
   sendAi?: boolean;
+  /** นำเข้าเข้ากล่องลอย (8 ธ.ค. 2569) — รหัสกล่อง + BU (บัญชีที่ดูทุก BU ต้องเลือก) · ผูกใบขอแล้วไม่ใช้ */
+  standaloneKind?: string | null;
+  departmentCode?: string | null;
 }): Promise<ApplicationImportResult> {
   const r = await apiFetch('/api/job-applications-import', {
     method: 'POST',
@@ -109,6 +112,7 @@ export async function runApplicationImport(input: {
       pdpa_consent: input.pdpaConsent === true,
       send_ai: input.sendAi === true,
       ...(input.job ? { job_id: input.job.id, job_title: input.job.title ?? null, unit_name: input.job.unitName ?? null } : {}),
+      ...(!input.job && input.standaloneKind ? { standalone_kind: input.standaloneKind, department_code: input.departmentCode ?? null } : {}),
     }),
   });
   if (!r.ok) throw new Error(await readError(r, input.dryRun ? 'อ่านไฟล์ไม่สำเร็จ' : 'นำเข้าไม่สำเร็จ'));

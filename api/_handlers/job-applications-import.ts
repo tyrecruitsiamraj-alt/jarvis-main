@@ -23,6 +23,8 @@
 import * as XLSX from 'xlsx';
 import { withRbac, sendError, handleApiError, type ApiRes, type AuthedReq } from '../_lib/http.js';
 import { readJsonBody } from '../_lib/body.js';
+import { APP_DEPARTMENT_CODES } from '../../src/lib/departmentCodes.js';
+import { NO_STANDALONE_POSTING_MESSAGE, parseStandaloneKind, pickStandaloneEntryPosting } from '../_lib/standaloneEntryPosting.js';
 import { dbQuery, dbTransaction } from '../_lib/postgres.js';
 import { readImportRows, type ImportFileKind } from '../_lib/importDocRows.js';
 import { tableInAppSchema } from '../_lib/schema.js';
@@ -188,6 +190,20 @@ async function handler(req: AuthedReq, res: ApiRes) {
       if (!job) return sendError(res, 404, 'Not found', 'ไม่เจอใบขอนี้ หรือใบปิดไปแล้ว');
     }
 
+    /**
+     * นำเข้าเข้ากล่องลอย (เจ้าของ 2 ธ.ค. 2569 Choice "เพิ่ม/นำเข้าผู้สมัครเข้ากล่อง") — กติกาเดียวกับเพิ่มผู้สมัครทีละคน
+     * ใบอยู่กล่องไหน = posting_id ของประกาศล่าสุดของกล่อง · BU: ล็อก BU = BU ตัวเอง · ดูทุก BU = ต้องเลือกเอง (ห้ามเดา BU)
+     * AI: นำเข้าไม่ผูกใบขอ = ไม่ส่งทันที (กติกาเดิม) · กล่องที่ตั้ง AI ไม่โทร ตัวส่งอัตโนมัติกรองจาก posting_id อยู่แล้ว
+     */
+    const standaloneKind = jobId ? null : parseStandaloneKind(raw?.standalone_kind);
+    const pickedBu = (text(raw?.department_code, 20) ?? '').toUpperCase();
+    const boxBu = standaloneKind ? (entryDept.code ?? ((APP_DEPARTMENT_CODES as readonly string[]).includes(pickedBu) ? pickedBu : null)) : null;
+    if (standaloneKind && !boxBu) return sendError(res, 400, 'Bad request', 'เลือก BU ของกล่องก่อน');
+    const boxPosting = standaloneKind
+      ? await pickStandaloneEntryPosting({ query: (sql: string, params?: unknown[]) => dbQuery(sql, params) } as never, standaloneKind, boxBu)
+      : null;
+    if (standaloneKind && !boxPosting) return sendError(res, 400, 'Bad request', NO_STANDALONE_POSTING_MESSAGE);
+
     const shared = {
       responsible_name: text(raw?.responsible_name),
       channel_id: text(raw?.channel_id, 64),
@@ -283,6 +299,16 @@ async function handler(req: AuthedReq, res: ApiRes) {
           `insert into ${tbl} (${STAFF_INSERT_COLUMNS}) values (${STAFF_INSERT_VALUES}) returning id`,
           staffInsertParams(p.value, staffName, await deptOf(p.value.job_id)),
         );
+        if (ins[0]?.id && boxPosting) {
+          // ใบอยู่กล่องไหน = posting_id · BU = BU ของประกาศกล่อง (ตัวเดียวกับเพิ่มทีละคน · job-applications.ts)
+          await client.query(
+            `update ${tbl} as a
+                set posting_id = $2, department_code = coalesce(nullif(btrim($3), ''), a.department_code),
+                    position_interest = coalesce(nullif(btrim(a.position_interest), ''), $4), updated_at = now()
+              where a.id = $1`,
+            [ins[0].id, boxPosting.id, boxPosting.department_code, boxPosting.label],
+          );
+        }
         if (ins[0]?.id && !wantAi) {
           await client.query(
             `update ${tbl} set call_choice = 'manual', call_choice_at = now(), call_choice_by_name = $2 where id = $1`,
@@ -360,6 +386,7 @@ async function handler(req: AuthedReq, res: ApiRes) {
         inserted: insertedIds.length,
         skipped: result.filter((r) => !r.ok).length,
         ...(jobId ? { job_id: jobId } : {}),
+        ...(standaloneKind ? { standalone_kind: standaloneKind } : {}),
         ...(ai ? { ai_queued: ai.queued, ai_skipped: ai.skipped.length } : {}),
       },
     });
