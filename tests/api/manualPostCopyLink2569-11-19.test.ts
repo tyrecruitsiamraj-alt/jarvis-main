@@ -9,7 +9,7 @@ describe('ปุ่มคัดลอกลิงก์ในแถวเตร�
     const src = readFileSync('src/components/jobs/ManualPostPanel.tsx', 'utf8');
     expect(src).toContain('data-testid="manual-post-copy-link"');
     expect(src).toContain("const urlOf = (r: Row) => `${window.location.origin}${applyLinkPath(r.link.code)}`;");
-    expect(src).toContain('await copyText(onlyLink ? urlOf(r) : textOf(r));');
+    expect(src).toContain("await copyText(what === 'link' ? urlOf(r) : what === 'comment' || !short ? textOf(r) : shortText);");
     expect(src).toContain("{linkCopied.has(r.key) ? 'คัดลอกลิงก์แล้ว' : 'คัดลอกลิงก์'}");
     const fn = src.slice(src.indexOf('const copy = async'), src.indexOf('/** บันทึกลิงก์โพสต์ของแถว'));
     expect(fn).toContain('markManualPosted(r.link.id)');

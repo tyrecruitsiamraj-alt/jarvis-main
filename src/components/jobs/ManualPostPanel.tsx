@@ -14,7 +14,8 @@ import { jobPostingBody } from '@/lib/recruitPostingDraft';
 import { releaseJobsToPublic } from '@/lib/jobPublicReleaseApi';
 import { applyLinkPath, recruitChannelLabel, type RecruitChannelMatch, type RecruitPosting, type RecruitPostingLink } from '@/lib/recruitPostings';
 import { AUTOPOST_LINK_PLACEHOLDER } from '@/lib/postText';
-import { AUTOPOST_CAPTION_MAX, buildAutopostCaption } from '@/lib/autopostCaption';
+import { AUTOPOST_CAPTION_MAX, buildAutopostCaption, buildShortPostText, SHORT_POST_MAX } from '@/lib/autopostCaption';
+import { FieldSelect } from '@/components/shared/FieldSelect';
 import { saveUnitFieldOverridesPatch, unitRequestNoteKey } from '@/lib/siamrajUnitRequestsApi';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
@@ -85,6 +86,19 @@ export default function ManualPostPanel({ job, onChanged }: { job: JobRequest; o
   React.useEffect(() => {
     if (!edited) setCaption(draft);
   }, [draft, edited]);
+  /**
+   * แบบโพสต์ (เจ้าของ 8 ธ.ค. 2569 Choice "โพสต์เองแบบสั้น + คอมเมนต์") — ข้อความสั้น ≤130 ตัว (โพสต์พื้นหลังสี)
+   * แล้วข้อความเต็ม + ลิงก์สมัครไปวางเป็นคอมเมนต์แรก · ข้อความสั้นแก้ได้ ไม่บันทึกกับใบขอ (ร่างใหม่ทุกครั้งที่เปิด)
+   */
+  const [postStyle, setPostStyle] = React.useState<'full' | 'short'>('full');
+  const short = postStyle === 'short';
+  const shortDraft = React.useMemo(() => buildShortPostText(job, { contact }), [job, contact]);
+  const [shortText, setShortText] = React.useState('');
+  const [shortEdited, setShortEdited] = React.useState(false);
+  React.useEffect(() => {
+    if (!shortEdited) setShortText(shortDraft);
+  }, [shortDraft, shortEdited]);
+  const shortBad = short && (!shortText.trim() || shortText.length > SHORT_POST_MAX);
   // คีย์เดียวกับที่ API อ่านกลับ — ใบขอล่วงหน้าใช้ siamraj-pre:<เลข> (13 พ.ย. 2569 แคปชั่น Bitkub เด้งกลับเพราะเคยบันทึกด้วยเลขเปล่า)
   const noteKey = unitRequestNoteKey(job);
   React.useEffect(() => {
@@ -115,6 +129,8 @@ export default function ManualPostPanel({ job, onChanged }: { job: JobRequest; o
   const [copied, setCopied] = React.useState<ReadonlySet<string>>(new Set());
   /** แถวที่คัดลอกลิงก์สมัครเปล่า ๆ แล้ว (ส่งให้ผู้สมัครกรอกเอง · 19 พ.ย. 2569) */
   const [linkCopied, setLinkCopied] = React.useState<ReadonlySet<string>>(new Set());
+  /** แถวที่คัดลอกคอมเมนต์แล้ว (แบบสั้น + คอมเมนต์) */
+  const [commentCopied, setCommentCopied] = React.useState<ReadonlySet<string>>(new Set());
   /** ลิงก์โพสต์ที่วางกลับมา (เจ้าของ 13 พ.ย. 2569 Choice "ทำ ไม่บังคับ") — แถวละช่อง อยู่ตั้งแต่เตรียมโพสต์ (ไม่โผล่ทีหลังให้ของขยับ) */
   const [postUrls, setPostUrls] = React.useState<Record<string, string>>({});
   /** บัญชีที่ล็อกอิน — ลิงก์โพสต์บันทึกในชื่อนี้ (เจ้าของ 20 พ.ย. 2569 "บันทึกแล้วต้อง Stamp ทันทีเลย") */
@@ -178,6 +194,7 @@ export default function ManualPostPanel({ job, onChanged }: { job: JobRequest; o
       if (made.length > 0) onChanged?.();
       setCopied(new Set());
       setLinkCopied(new Set());
+      setCommentCopied(new Set());
     } catch (e) {
       setError(e instanceof Error ? e.message : 'เตรียมโพสต์ไม่สำเร็จ');
     } finally {
@@ -190,11 +207,13 @@ export default function ManualPostPanel({ job, onChanged }: { job: JobRequest; o
   // ตัวก๊อปปี้กลางของระบบ — clipboard ถูกกัน (หน้าต่างฝัง/บางเบราว์เซอร์) ถอยไปวิธีเดิมเอง (ทดสอบผ่านหน้าจอ 9 พ.ย. 2569 เคยขึ้นคัดลอกไม่ได้)
   // `onlyLink` = คัดลอกลิงก์สมัครอย่างเดียว ส่งให้ผู้สมัครกรอกเข้ามา (เจ้าของ 19 พ.ย. 2569 "เพิ่มให้ copy link ได้หน่อยเพื่อให้ผู้สมัครกรอกเข้ามา")
   //   นับเป็นการโพสต์ของวันนี้เหมือนคัดลอกข้อความ — ลิงก์ถูกส่งออกไปแล้วเหมือนกัน
-  const copy = async (r: Row, onlyLink = false) => {
+  //   แบบสั้น: `post` = ข้อความสั้น (นับเป็นการโพสต์) · `comment` = ข้อความเต็มที่มีลิงก์สมัคร (วางเป็นคอมเมนต์แรก)
+  const copy = async (r: Row, what: 'post' | 'link' | 'comment' = 'post') => {
     try {
-      await copyText(onlyLink ? urlOf(r) : textOf(r));
+      await copyText(what === 'link' ? urlOf(r) : what === 'comment' || !short ? textOf(r) : shortText);
       setCopied((prev) => new Set(prev).add(r.key));
-      if (onlyLink) setLinkCopied((prev) => new Set(prev).add(r.key));
+      if (what === 'link') setLinkCopied((prev) => new Set(prev).add(r.key));
+      if (what === 'comment') setCommentCopied((prev) => new Set(prev).add(r.key));
       setError(null);
     } catch {
       setError('คัดลอกไม่ได้ — ลองกดอีกครั้ง');
@@ -264,9 +283,15 @@ export default function ManualPostPanel({ job, onChanged }: { job: JobRequest; o
                 </span>
                 <Button type="button" size="sm" variant={done ? 'outline' : 'default'} onClick={() => void copy(r)} data-testid="manual-post-copy">
                   <Copy aria-hidden />
-                  {done && !linkCopied.has(r.key) ? 'คัดลอกแล้ว' : 'คัดลอกข้อความ'}
+                  {done && !linkCopied.has(r.key) && !commentCopied.has(r.key) ? 'คัดลอกแล้ว' : short ? 'คัดลอกข้อความโพสต์' : 'คัดลอกข้อความ'}
                 </Button>
-                <Button type="button" size="sm" variant="outline" onClick={() => void copy(r, true)} data-testid="manual-post-copy-link">
+                {short ? (
+                  <Button type="button" size="sm" variant="outline" onClick={() => void copy(r, 'comment')} data-testid="manual-post-copy-comment">
+                    <Copy aria-hidden />
+                    {commentCopied.has(r.key) ? 'คัดลอกคอมเมนต์แล้ว' : 'คัดลอกคอมเมนต์'}
+                  </Button>
+                ) : null}
+                <Button type="button" size="sm" variant="outline" onClick={() => void copy(r, 'link')} data-testid="manual-post-copy-link">
                   <Link2 aria-hidden />
                   {linkCopied.has(r.key) ? 'คัดลอกลิงก์แล้ว' : 'คัดลอกลิงก์'}
                 </Button>
@@ -319,10 +344,60 @@ export default function ManualPostPanel({ job, onChanged }: { job: JobRequest; o
     <div className="space-y-3" data-testid="manual-post">
       <MultiChannelPicker value={channels} onChange={setChannels} />
       {fbGroupChannel ? <SoGroupPicker groups={groups} jobBu={jobBuOf(job)} jobSector={jobUnitSectorOf(job)} value={picked} onChange={setPicked} sortByClicks /> : null}
+      <div className="max-w-xs space-y-1.5">
+        <Label className="text-sm font-medium">แบบโพสต์</Label>
+        <FieldSelect
+          ariaLabel="แบบโพสต์"
+          value={postStyle}
+          onChange={(v) => setPostStyle(v === 'short' ? 'short' : 'full')}
+          options={[
+            { value: 'full', label: 'ข้อความเต็ม' },
+            { value: 'short', label: 'ข้อความสั้น + คอมเมนต์' },
+          ]}
+          testId="manual-post-style"
+        />
+      </div>
+      {short ? (
+        <section className="space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <Label htmlFor={`manual-short-${job.id}`} className="text-sm font-medium">
+              ข้อความโพสต์
+            </Label>
+            {shortEdited ? (
+              <Button
+                type="button"
+                size="xs"
+                variant="ghost"
+                onClick={() => {
+                  setShortEdited(false);
+                  setShortText(shortDraft);
+                }}
+              >
+                ใช้ข้อความที่ระบบร่าง
+              </Button>
+            ) : null}
+          </div>
+          <Textarea
+            id={`manual-short-${job.id}`}
+            value={shortText}
+            onChange={(e) => {
+              setShortText(e.target.value);
+              setShortEdited(true);
+            }}
+            rows={3}
+            data-testid="manual-post-short"
+          />
+          <p className={cn('flex justify-end text-xs tabular-nums', DASH.muted)}>
+            <span className={shortText.length > SHORT_POST_MAX ? TONE.danger.value : undefined} data-testid="manual-post-short-count">
+              {shortText.length.toLocaleString('th-TH')}/{SHORT_POST_MAX}
+            </span>
+          </p>
+        </section>
+      ) : null}
       <section className="space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <Label htmlFor={`manual-caption-${job.id}`} className="text-sm font-medium">
-            ข้อความประกาศ
+            {short ? 'คอมเมนต์แรก' : 'ข้อความประกาศ'}
           </Label>
           {edited ? (
             <Button
@@ -347,7 +422,7 @@ export default function ManualPostPanel({ job, onChanged }: { job: JobRequest; o
             setEdited(true);
             setDirty({ text: e.target.value });
           }}
-          rows={12}
+          rows={short ? 8 : 12}
           data-testid="manual-post-caption"
         />
         <p className={cn('flex justify-between gap-2 text-xs tabular-nums', DASH.muted)}>
@@ -371,7 +446,7 @@ export default function ManualPostPanel({ job, onChanged }: { job: JobRequest; o
       {error ? <p className={cn('text-sm', TONE.danger.value)}>{error}</p> : null}
       <Button
         type="button"
-        disabled={busy || linkCount === 0 || missingGroup || !caption.includes(AUTOPOST_LINK_PLACEHOLDER) || caption.length > AUTOPOST_CAPTION_MAX}
+        disabled={busy || linkCount === 0 || missingGroup || shortBad || !caption.includes(AUTOPOST_LINK_PLACEHOLDER) || caption.length > AUTOPOST_CAPTION_MAX}
         onClick={() => void prepare()}
         data-testid="manual-post-prepare"
       >

@@ -15091,3 +15091,9 @@ Choice: ข้อ 5 "เหลือแค่ที่ยังไม่จบ" 
 | `api/_handlers/public/apply-link.ts` | `lineOaUrl` ใช้ `lineApplyTargetUrl` (ยังต้องเปิดสวิตช์ของ BU) |
 | `src/pages/settings/LineIdsTab.tsx` | ช่อง LIFF ใต้ ID LINE ของแต่ละ BU |
 | `tests/api/applyViaLiff2569-12-08.test.ts` | เทสต์ |
+
+### โพสต์เองแบบสั้น + คอมเมนต์ · สมัครผ่าน LIFF บนคอม (8 ธ.ค. 2569)
+- `src/lib/autopostCaption.ts` `buildShortPostText` + `SHORT_POST_MAX` (130) — ตำแหน่ง · รายได้ · โซน · เบอร์คนสรรหา · ยาวเกินตัดโซนก่อน แล้วตัดตำแหน่ง
+- `src/components/jobs/ManualPostPanel.tsx` — ช่อง "แบบโพสต์" (ข้อความเต็ม / ข้อความสั้น + คอมเมนต์) · แบบสั้น: ปุ่ม "คัดลอกข้อความโพสต์" (นับการโพสต์) + "คัดลอกคอมเมนต์" (ข้อความเต็มที่มีลิงก์สมัคร) · ข้อความสั้นไม่บันทึกกับใบขอ
+- `src/pages/public/PublicPostingApplyPage.tsx` — คอม + BU ตั้ง LIFF = ปุ่ม "สมัครทาง LINE" ไป liff.line.me ตรง (แทน QR) · ไม่ได้ตั้ง LIFF = QR เดิม
+- เทสต์ `tests/api/manualPostShortComment2569-12-08.test.ts` · `tests/api/applyViaLiff2569-12-08.test.ts`

@@ -39,6 +39,7 @@ const PublicPostingApplyPage: React.FC = () => {
   /**
    * คอมพิวเตอร์ไม่มีแอป LINE — เด้งไป line.me แล้วไปตกหน้าแรกของ LINE สมัครต่อไม่ได้ (เจ้าของ 7 ธ.ค. 2569)
    * ⇒ คอม: QR ให้สแกนด้วยมือถือ + ปุ่มกรอกบนเว็บแทน · มือถือเด้งเข้า LINE เหมือนเดิม
+   * BU ที่ตั้ง LIFF (8 ธ.ค. 2569) = ปุ่ม "สมัครทาง LINE" ไป LIFF แทน QR (LIFF ล็อกอิน LINE ในเว็บได้)
    */
   const [desktopLineUrl, setDesktopLineUrl] = useState<string | null>(null);
 
@@ -95,13 +96,19 @@ const PublicPostingApplyPage: React.FC = () => {
       <div className="flex min-h-[70dvh] flex-col items-center justify-center gap-4 px-6 text-center" data-testid="apply-line-desktop">
         <p className="text-lg font-medium text-foreground">สมัครงานทาง LINE</p>
         <p className="text-sm text-muted-foreground">{info.title}</p>
-        <div className="rounded-2xl border border-border bg-white p-3">
-          <QRCodeCanvas value={desktopLineUrl} size={480} level="M" marginSize={1} style={{ width: 208, height: 208 }} aria-label="QR เปิด LINE" />
-        </div>
-        {/* LIFF (8 ธ.ค. 2569) เปิดหน้าสมัครใน LINE เลย ไม่มีขั้นส่งข้อความ */}
-        <p className="text-sm text-foreground">
-          {desktopLineUrl.startsWith('https://liff.line.me/') ? 'สแกนด้วยกล้องมือถือ แล้วสมัครต่อใน LINE' : 'สแกนด้วยกล้องมือถือ แล้วกดส่งข้อความในแชต'}
-        </p>
+        {desktopLineUrl.startsWith('https://liff.line.me/') ? (
+          /* LIFF ใช้บนคอมได้ (8 ธ.ค. 2569 เจ้าของ Choice "คอมพาไป LIFF ตรง แทน QR") — ล็อกอิน LINE ในเว็บแล้วบอทส่งงานเข้าแชท */
+          <Button asChild size="lg" data-testid="apply-line-desktop-liff">
+            <a href={desktopLineUrl}>สมัครทาง LINE</a>
+          </Button>
+        ) : (
+          <>
+            <div className="rounded-2xl border border-border bg-white p-3">
+              <QRCodeCanvas value={desktopLineUrl} size={480} level="M" marginSize={1} style={{ width: 208, height: 208 }} aria-label="QR เปิด LINE" />
+            </div>
+            <p className="text-sm text-foreground">สแกนด้วยกล้องมือถือ แล้วกดส่งข้อความในแชต</p>
+          </>
+        )}
         <Button
           type="button"
           variant="outline"

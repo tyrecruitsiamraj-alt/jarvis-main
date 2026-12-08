@@ -212,6 +212,32 @@ export function buildAutopostCaption(job: JobRequest, opts: { contact: AutopostC
   return out.join('\n').slice(0, AUTOPOST_CAPTION_MAX);
 }
 
+/** ข้อความโพสต์แบบสั้น (โพสต์พื้นหลังสีของ Facebook รับได้ไม่เกิน 130 ตัว) */
+export const SHORT_POST_MAX = 130;
+
+/**
+ * ═══ โพสต์แบบสั้น + คอมเมนต์ (เจ้าของ 8 ธ.ค. 2569 "แคปชั่นไม่เกิน 130 ตัวอักษร" · Choice "ตำแหน่ง รายได้ โซน เบอร์") ═══
+ * ตัวโพสต์ = ตำแหน่ง · รายได้ · โซน · เบอร์คนสรรหา · รายละเอียดเต็ม + ลิงก์สมัครไปอยู่คอมเมนต์แรก (`buildAutopostCaption`)
+ * ยาวเกิน = ตัดโซนก่อน แล้วค่อยตัดชื่อตำแหน่ง · รายได้กับเบอร์ห้ามหาย
+ */
+export function buildShortPostText(job: JobRequest, opts: { contact: AutopostContact }): string {
+  const head = `รับสมัคร${publicJobTitle(job).trim()}`;
+  const income = autopostIncome(job);
+  const money = income && income.total ? `รายได้ ${NUM.format(income.total)}++ บาท/${income.unit}` : '';
+  const place = workplaceText(job);
+  const phone = opts.contact ? phoneDigits(opts.contact.phone) : '';
+  const name = opts.contact?.name?.trim();
+  const call = phone ? `โทร ${phone}${name ? ` (คุณ${name})` : ''}` : '';
+  const join = (parts: string[]) => parts.filter(Boolean).join(' ');
+  const full = join([head, money, place ? `โซน${place}` : '', call]);
+  if (full.length <= SHORT_POST_MAX) return full;
+  const noZone = join([head, money, call]);
+  if (noZone.length <= SHORT_POST_MAX) return noZone;
+  const rest = join([money, call]);
+  const room = SHORT_POST_MAX - rest.length - 1;
+  return (room > 0 ? join([head.slice(0, room).trim(), rest]) : rest).slice(0, SHORT_POST_MAX);
+}
+
 /**
  * ขาดอะไรถึงกด Autopost ไม่ได้ (เจ้าของ 20 ต.ค. 2569: ขาดแล้วกดส่งไม่ได้ · ไม่มีก็ส่งได้ = บรรทัดนั้นไม่ขึ้น)
  * บังคับ: ตำแหน่ง · สถานที่ · รายได้ (ฐานเงินเดือนหรือรายได้อื่น · 28 ต.ค. 2569) · วันเวลาทำงาน · ลิงก์สมัคร (ทุกโพสต์ต้องมีลิงก์)
