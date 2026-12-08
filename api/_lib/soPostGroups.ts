@@ -5,7 +5,7 @@
 import { loadSoKey } from './soScrapingOptions.js';
 import { dbQuery } from './postgres.js';
 import { tableInAppSchema } from './schema.js';
-import { parseSoPostGroups, SO_POST_GROUPS_PAGE_SIZE, type PhoneBoxOrderRef, type SoPostGroupRow, type SoPostGroupStatus, type SoPostGroups } from '../../src/lib/soPostGroups.js';
+import { markPhoneBoxRows, parseSoPostGroups, SO_POST_GROUPS_PAGE_SIZE, type PhoneBoxOrderRef, type SoPostGroupRow, type SoPostGroupStatus, type SoPostGroups } from '../../src/lib/soPostGroups.js';
 import type { PhoneBoxTrackedPost } from '../../src/lib/phoneBoxPosts.js';
 
 export const SO_POST_GROUPS_PATH = '/api/integrations/jarvis/post-groups';
@@ -122,4 +122,15 @@ export async function loadPhoneBoxOrders(from: string, to: string): Promise<Phon
   } catch {
     return [];
   }
+}
+
+/**
+ * แถวโพสต์ต่อกลุ่มของช่วง + แทนผลของใบที่ส่งผ่าน phone-box (ทางเดียวที่ทุกจอใช้ · 8 ธ.ค. 2569)
+ * เดิมป๊อป "ทำอะไรไปแล้ว" อ่านแถว So Scraping ตรง ๆ — รอบที่ส่ง phone-box ขึ้น "ไม่ทราบสาเหตุ" ทั้งที่การ์ดใบเดียวกันนับเผยแพร่แล้ว
+ */
+export async function fetchPostGroupRowsWithPhoneBox(q: { from: string; to: string; bu: string | null }) {
+  const [all, phoneBox] = await Promise.all([fetchAllSoPostGroupRows(q), loadPhoneBoxOrders(q.from, q.to)]);
+  const label = (k: string) => all.statuses.find((x) => x.key === k)?.label;
+  const rows = markPhoneBoxRows(all.rows, phoneBox, label('posted') ?? 'เผยแพร่แล้ว', { failed: label('failed'), waiting: label('waiting') });
+  return { ...all, rows };
 }

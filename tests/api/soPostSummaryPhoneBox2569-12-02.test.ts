@@ -12,8 +12,9 @@ const read = (p: string) => readFileSync(p, 'utf8');
 describe('ยอดต่อใบนับ phone-box เป็นเผยแพร่แล้ว', () => {
   it('🔴 so-post-summary ใช้ตัวโหลด phone-box ตัวเดียวกับรายการโพสต์ ก่อนสรุปยอด', () => {
     const sum = read('api/_handlers/so-post-summary.ts');
-    expect(sum).toContain('loadPhoneBoxOrders(SO_POST_SUMMARY_FROM, to)');
-    expect(sum.indexOf('markPhoneBoxRows(all.rows, phoneBox, postedLabel)')).toBeLessThan(sum.indexOf('summarizeSoPostGroups('));
+    // 8 ธ.ค. 2569 รวมเป็นตัวเดียว `fetchPostGroupRowsWithPhoneBox` (ป๊อป/การ์ด/รายการใช้ร่วม)
+    expect(sum).toContain('fetchPostGroupRowsWithPhoneBox({ from: SO_POST_SUMMARY_FROM, to, bu: null })');
+    expect(sum.indexOf('fetchPostGroupRowsWithPhoneBox(')).toBeLessThan(sum.indexOf('summarizeSoPostGroups('));
     // ตัวโหลดอยู่ที่เดียว — รายการโพสต์ใช้ตัวเดียวกัน ไม่มีสำเนาในไฟล์ handler
     expect(read('api/_handlers/so-post-groups.ts')).not.toContain('async function loadPhoneBoxOrders');
     expect(read('api/_lib/soPostGroups.ts')).toContain('export async function loadPhoneBoxOrders');

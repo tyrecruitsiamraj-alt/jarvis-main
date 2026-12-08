@@ -15104,3 +15104,8 @@ Choice: ข้อ 5 "เหลือแค่ที่ยังไม่จบ" 
 - เจ้าของ "lba เอาแบบเดิม กด link แล้วไปหน้าฟอร์มใบสมัคร" → ปิดสวิตช์ "ลิงก์สมัครไป LINE" ของ LBA ที่ ตั้งค่า › แอดไลน์ประจำ BU (ค่าในฐาน ไม่ใช่โค้ด)
 - "lba ก็ให้เลือกแนบเอกสารได้ด้วย" → `api/_handlers/public/apply-link.ts` `ALWAYS_ATTACH_DOC_BUS` (LBA) ⇒ `attachDocuments` true ทุกลิงก์ของ LBA ไม่บังคับแนบ · ฟอร์มกล่องที่มีคำถามเองยังใช้ข้อไฟล์ของกล่อง · เทสต์ `tests/api/lbaApplyAttachDocs2569-12-08.test.ts`
 - ⚠️ เปิดสวิตช์ LINE แล้วใบสมัครจาก Gen link ไม่มี link_id เลย (7 ธ.ค. 21:59 → 8 ธ.ค. 0 ใบ) — บอทยังไม่ส่ง link_id กลับมา ใบที่ผ่าน LINE นับเป็น Tiktok · Tiktok Live
+
+### ป๊อป "ทำอะไรไปแล้ว" เห็นผล phone-box (8 ธ.ค. 2569)
+- เดิมป๊อป (`api/_lib/jobPostActions.ts` getJobPostActions) อ่านแถว So Scraping ตรง ๆ ⇒ รอบที่ส่ง phone-box ขึ้น "ไม่ทราบสาเหตุ · ระบบไม่ได้เริ่มรอบโพสต์" (สมิติเวช 32 กลุ่ม) ทั้งที่การ์ดนับเผยแพร่แล้ว
+- ตัวรวมเดียว `fetchPostGroupRowsWithPhoneBox` ใน `api/_lib/soPostGroups.ts` = แถว So Scraping + `markPhoneBoxRows` · ป๊อป/การ์ด (`so-post-summary`)/รายการ (`so-post-groups`) ใช้ตัวนี้ · เทสต์ `tests/api/postActionsPhoneBoxRows2569-12-08.test.ts`
+- ยังไม่ครอบ: กล่องลอยที่สั่ง Autopost ผ่าน phone-box (ไม่มีเลขใบขอ ⇒ ไม่มีแถวจาก So Scraping ให้แทน)

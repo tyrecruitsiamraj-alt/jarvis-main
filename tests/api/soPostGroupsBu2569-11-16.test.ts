@@ -22,6 +22,8 @@ vi.mock('../../api/_lib/departmentScope.js', async (orig) => ({
 vi.mock('../../api/_lib/soPostGroups.js', () => ({
   fetchSoPostGroups: (...a: unknown[]) => fetchSoPostGroups(...a),
   fetchAllSoPostGroupRows: (...a: unknown[]) => fetchAllSoPostGroupRows(...a),
+  // 8 ธ.ค. 2569 handler อ่านผ่านตัวรวม phone-box — เทสต์นี้ไม่มีใบ phone-box ⇒ แถวเท่ากับ So Scraping
+  fetchPostGroupRowsWithPhoneBox: (...a: unknown[]) => fetchAllSoPostGroupRows(...a),
   // 2 ธ.ค. 2569 ตัวโหลด phone-box ย้ายมาอยู่ที่ lib (ใช้ร่วมกับยอดต่อใบ) — เทสต์นี้ไม่มีใบ phone-box
   loadPhoneBoxOrders: async () => [],
   SoPostGroupsError: class extends Error {},

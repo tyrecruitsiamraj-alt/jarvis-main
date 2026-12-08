@@ -11,8 +11,8 @@
  * `status=not_tried` (12 พ.ย. 2569 "กดแล้วดูเหตุได้ไหม") = เฉพาะสถานะนั้น + เหตุจัดกลุ่มนับ (อ่านทุกแถวของช่วงแล้วกรองฝั่งเรา)
  */
 import { withRbac, sendError, handleApiError, type ApiRes, type AuthedReq } from '../_lib/http.js';
-import { fetchAllSoPostGroupRows, fetchSoPostGroups, loadPhoneBoxOrders, SoPostGroupsError } from '../_lib/soPostGroups.js';
-import { filterSoPostGroups, markPhoneBoxRows, soPostJobCounts, soPostPeople, soPostRowsBy } from '../../src/lib/soPostGroups.js';
+import { fetchPostGroupRowsWithPhoneBox, fetchSoPostGroups, SoPostGroupsError } from '../_lib/soPostGroups.js';
+import { filterSoPostGroups, soPostJobCounts, soPostPeople, soPostRowsBy } from '../../src/lib/soPostGroups.js';
 
 import { APP_DEPARTMENT_CODES, loadMatchingBuScope, type DepartmentScope } from '../_lib/departmentScope.js';
 import { loadManualLinks } from '../_lib/jobPostActions.js';
@@ -84,12 +84,8 @@ export async function soPostGroupsHandler(req: AuthedReq, res: ApiRes) {
      * (เดิมไม่กดสถานะ = หน้าเดียวจาก So Scraping) · fetchAll จำผลไว้ 3 นาที
      */
     const by = String(one(req.query?.by) ?? '').trim().slice(0, 100) || null;
-    const all = await fetchAllSoPostGroupRows(q);
-    const postedLabel = all.statuses.find((x) => x.key === 'posted')?.label ?? 'เผยแพร่แล้ว';
-    const rows = markPhoneBoxRows(all.rows, await loadPhoneBoxOrders(from, to), postedLabel, {
-      failed: all.statuses.find((x) => x.key === 'failed')?.label,
-      waiting: all.statuses.find((x) => x.key === 'waiting')?.label,
-    });
+    const all = await fetchPostGroupRowsWithPhoneBox(q);
+    const rows = all.rows;
     const mine = soPostRowsBy(rows, by);
     const body = filterSoPostGroups({ ...all, rows: mine }, q, status, page);
     return res.status(200).json({ ...body, by, people: soPostPeople(rows), ...soPostJobCounts(mine), meta });

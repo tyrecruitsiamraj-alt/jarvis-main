@@ -5,7 +5,7 @@
  */
 import { dbQuery } from './postgres.js';
 import { tableInAppSchema } from './schema.js';
-import { fetchAllSoPostGroupRows } from './soPostGroups.js';
+import { fetchPostGroupRowsWithPhoneBox } from './soPostGroups.js';
 import { toBangkokYmd } from './businessDate.js';
 import { buMatchSql, type BuSet } from './homeBuSql.js';
 import { linkBuSql } from './postingLinkHits.js';
@@ -116,7 +116,7 @@ export async function getJobPostActions(jobId: string, requestNo: string): Promi
   let groups: JobPostActionsDetail['groups'] = { statuses: [], rows: [], error: null };
   // กล่องลอยไม่มีเลขใบขอ = ไม่มีผลรายกลุ่มจาก So Scraping
   if (!standalone) try {
-    const all = await fetchAllSoPostGroupRows({ from: SO_POST_FROM, to: toBangkokYmd(new Date()), bu: null });
+    const all = await fetchPostGroupRowsWithPhoneBox({ from: SO_POST_FROM, to: toBangkokYmd(new Date()), bu: null });
     groups = { statuses: all.statuses, rows: all.rows.filter((r) => r.requestNo === requestNo), error: null };
   } catch (e) {
     groups = { statuses: [], rows: [], error: e instanceof Error ? e.message : 'อ่านผลจาก So Scraping ไม่ได้' };
