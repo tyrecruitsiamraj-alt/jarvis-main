@@ -22,6 +22,7 @@ import { ensureSoGroupLinks } from '@/lib/soGroupLinks';
 import { isFacebookGroupChannel, jobBuOf, SO_LINK_NOTE, soGroupLinkName, type SoOptGroup } from '@/lib/soScraping';
 import SoGroupPicker from '@/components/jobs/SoGroupPicker';
 import PostImageField from '@/components/jobs/PostImageField';
+import { postImagePng } from '@/lib/postImagesApi';
 import MultiChannelPicker from '@/components/shared/MultiChannelPicker';
 import { syncCaptionLink } from '@/components/jobs/AutopostDialog';
 import { copyText } from '@/lib/copyText';
@@ -54,6 +55,27 @@ export default function ManualPostPanel({ job, onChanged }: { job: JobRequest; o
   const lineId = useBuLineId(jobBuOf(job));
   /** แนบรูปไหม — เลือกก่อน (ค่าเริ่ม ไม่แนบ · 17 พ.ย. 2569) · ถือไว้ที่นี่ ตอนเลือกกับหลังเตรียมโพสต์จึงตรงกัน */
   const [attachImage, setAttachImage] = React.useState(false);
+  /**
+   * กดเปิดกลุ่ม = คัดลอกรูปไว้ให้ด้วย (เจ้าของ 8 ธ.ค. 2569 "พอกดก็พาไปหน้าโพสต์พร้อมกับวางรูปไว้รอ")
+   * Facebook ไม่ให้เว็บอื่นใส่รูปในช่องโพสต์ ⇒ คัดลอกรูปลงคลิปบอร์ด คนกด Ctrl+V ในช่องโพสต์ (คอม · แอปมือถือส่วนใหญ่วางรูปไม่ได้)
+   * เตรียม PNG ไว้ก่อน (คลิปบอร์ดรับรูปแบบ PNG) ตอนกดจะได้คัดลอกทันทีแล้วเปิดกลุ่มได้ ไม่ถูกเบราว์เซอร์กันป๊อปอัป
+   */
+  const [postImageId, setPostImageId] = React.useState<string | null>(null);
+  const pngRef = React.useRef<Blob | null>(null);
+  const [imageNote, setImageNote] = React.useState<string | null>(null);
+  React.useEffect(() => {
+    pngRef.current = null;
+    if (!attachImage || !postImageId) return;
+    let alive = true;
+    void postImagePng(postImageId)
+      .then((b) => {
+        if (alive) pngRef.current = b;
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [attachImage, postImageId]);
   const draft = React.useMemo(() => buildAutopostCaption(job, { contact, link: AUTOPOST_LINK_PLACEHOLDER, lineId }), [job, contact, lineId]);
   const saved = job.public_post_text?.trim() || null;
   const [caption, setCaption] = React.useState(saved ?? '');
@@ -182,6 +204,19 @@ export default function ManualPostPanel({ job, onChanged }: { job: JobRequest; o
     markManualPosted(r.link.id).catch((e: unknown) => setError(`คัดลอกแล้ว แต่ระบบนับการโพสต์ไม่ได้ (${e instanceof Error ? e.message : 'ลองกดอีกครั้ง'})`));
   };
 
+  const openGroup = async (url: string) => {
+    if (attachImage && postImageId) {
+      try {
+        const png = pngRef.current ?? (await postImagePng(postImageId));
+        await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]);
+        setImageNote('คัดลอกรูปแล้ว กด Ctrl+V ในช่องโพสต์ของกลุ่ม');
+      } catch {
+        setImageNote('คัดลอกรูปไม่ได้ กด "โหลดรูป" แล้วแนบเอง');
+      }
+    }
+    window.open(url, '_blank', 'noopener,noreferrer');
+  };
+
   /** บันทึกลิงก์โพสต์ของแถว — ตอนออกจากช่อง/กด Enter · ค่าเดิม = ไม่ยิงซ้ำ · ผิดรูปแบบบอกใต้ช่อง */
   const savePostUrl = async (r: Row) => {
     const raw = (postUrls[r.key] ?? '').trim();
@@ -212,7 +247,8 @@ export default function ManualPostPanel({ job, onChanged }: { job: JobRequest; o
             เลือกใหม่
           </Button>
         </div>
-        <PostImageField job={job} attach={attachImage} onAttachChange={setAttachImage} />
+        <PostImageField job={job} attach={attachImage} onAttachChange={setAttachImage} onImageId={setPostImageId} />
+        {attachImage && imageNote ? <p className="text-sm text-muted-foreground" data-testid="manual-post-image-note">{imageNote}</p> : null}
         <ul className="divide-y divide-border rounded-xl border border-border">
           {rows.map((r) => {
             const done = copied.has(r.key);
@@ -231,11 +267,9 @@ export default function ManualPostPanel({ job, onChanged }: { job: JobRequest; o
                   {linkCopied.has(r.key) ? 'คัดลอกลิงก์แล้ว' : 'คัดลอกลิงก์'}
                 </Button>
                 {!r.group ? null : r.group.url ? (
-                  <Button asChild size="sm" variant="outline">
-                    <a href={r.group.url} target="_blank" rel="noopener noreferrer" data-testid="manual-post-open">
-                      <ExternalLink aria-hidden />
-                      เปิดกลุ่ม
-                    </a>
+                  <Button type="button" size="sm" variant="outline" onClick={() => void openGroup(r.group!.url!)} data-testid="manual-post-open">
+                    <ExternalLink aria-hidden />
+                    {attachImage && postImageId ? 'เปิดกลุ่ม + คัดลอกรูป' : 'เปิดกลุ่ม'}
                   </Button>
                 ) : (
                   <Button type="button" size="sm" variant="outline" disabled>
@@ -329,7 +363,7 @@ export default function ManualPostPanel({ job, onChanged }: { job: JobRequest; o
           </span>
         </p>
       </section>
-      <PostImageField job={job} attach={attachImage} onAttachChange={setAttachImage} />
+      <PostImageField job={job} attach={attachImage} onAttachChange={setAttachImage} onImageId={setPostImageId} />
       {error ? <p className={cn('text-sm', TONE.danger.value)}>{error}</p> : null}
       <Button
         type="button"

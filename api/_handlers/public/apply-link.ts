@@ -78,6 +78,14 @@ export default async function handler(req: ApiReq, res: ApiRes) {
     const lineTargets = status !== 'closed' && posting.departmentCode ? await getApplyLineTargets() : {};
     const lineId = posting.departmentCode ? lineTargets[posting.departmentCode.trim().toUpperCase()] : undefined;
     const botFields = botKey === 'valid' ? await botLinkFields(link.id, posting.id, link.channelLabel) : {};
+    /**
+     * ผู้ติดต่อของลิงก์ไม่มีเบอร์ = ใช้เจ้าหน้าที่สรรหาของใบขอ (ชื่อ + เบอร์คู่กัน) — เจ้าของ 8 ธ.ค. 2569 "การ์ดมันไม่ได้ส่งเบอร์ไปด้วย"
+     * การ์ดบอท LINE อ่านสองช่องนี้ · ลิงก์ที่ใส่เบอร์ไว้ตอน Gen link ใช้ของเดิม
+     */
+    const recruiter = job && typeof job === 'object' ? (job as { recruiter_contact?: { name?: string; phone?: string } }).recruiter_contact : undefined;
+    const useRecruiter = !posting.contactPhone?.trim() && !!recruiter?.phone?.trim();
+    const contactName = useRecruiter ? recruiter?.name?.trim() || posting.contactName : posting.contactName;
+    const contactPhone = useRecruiter ? recruiter!.phone!.trim() : posting.contactPhone;
     return res.status(200).json({
       ...botFields,
       lineOaUrl: lineId ? lineApplyUrl(lineId, link.code) : null,
@@ -89,8 +97,8 @@ export default async function handler(req: ApiReq, res: ApiRes) {
       detail: posting.detail,
       locationText: posting.locationText,
       salaryText: posting.salaryText,
-      contactName: posting.contactName,
-      contactPhone: posting.contactPhone,
+      contactName,
+      contactPhone,
       status,
       channelLabel: link.channelLabel,
       // ฟอร์มมีช่องแนบเอกสาร — เลือกตอน Gen link (เจ้าของ 23 พ.ย. 2569 "ต้องมีให้เลือกตอน Gen ว่าแนบเอกสารไหม")

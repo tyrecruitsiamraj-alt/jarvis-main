@@ -17,8 +17,22 @@ const ATTACH_CHOICES = [
   ['yes', 'แนบรูป'],
 ] as const;
 
-export default function PostImageField({ job, attach, onAttachChange }: { job: JobRequest; attach: boolean; onAttachChange: (attach: boolean) => void }) {
+export default function PostImageField({
+  job,
+  attach,
+  onAttachChange,
+  onImageId,
+}: {
+  job: JobRequest;
+  attach: boolean;
+  onAttachChange: (attach: boolean) => void;
+  /** รูปปัจจุบันของใบขอ — ป๊อปโพสต์เองใช้คัดลอกรูปตอนกดเปิดกลุ่ม (8 ธ.ค. 2569) */
+  onImageId?: (id: string | null) => void;
+}) {
   const [imageId, setImageId] = React.useState<string | null>(null);
+  React.useEffect(() => {
+    onImageId?.(imageId);
+  }, [imageId, onImageId]);
   const [busy, setBusy] = React.useState<null | 'upload' | 'download'>(null);
   const [notice, setNotice] = React.useState<string | null>(null);
   const fileRef = React.useRef<HTMLInputElement>(null);

@@ -54,3 +54,19 @@ export function postImageIdFromUrl(url: unknown): string | null {
   const m = /\/api\/public\/post-image\?id=([0-9a-f-]{36})/i.exec(url);
   return m ? m[1] : null;
 }
+
+/**
+ * รูปโพสต์เป็น PNG สำหรับคัดลอกลงคลิปบอร์ด (คลิปบอร์ดของเบราว์เซอร์รับรูปแบบ PNG อย่างเดียว) — 8 ธ.ค. 2569
+ */
+export async function postImagePng(imageId: string): Promise<Blob> {
+  const r = await fetch(postImagePath(imageId), { credentials: 'include' });
+  if (!r.ok) throw new Error(`โหลดรูปไม่ได้ (HTTP ${r.status})`);
+  const blob = await r.blob();
+  if (blob.type === 'image/png') return blob;
+  const bmp = await createImageBitmap(blob);
+  const canvas = document.createElement('canvas');
+  canvas.width = bmp.width;
+  canvas.height = bmp.height;
+  canvas.getContext('2d')?.drawImage(bmp, 0, 0);
+  return await new Promise<Blob>((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('แปลงรูปไม่ได้'))), 'image/png'));
+}
