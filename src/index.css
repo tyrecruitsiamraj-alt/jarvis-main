@@ -91,6 +91,10 @@
     --gradient-primary: linear-gradient(135deg, hsl(340 57% 42%), hsl(340 57% 32%));
     --gradient-card: linear-gradient(145deg, hsl(0 0% 100% / 0.92), hsl(60 9% 97% / 0.74));
     --gradient-hero: linear-gradient(135deg, hsl(60 9% 97%), hsl(40 8% 94%));
+    /* หน้าหลักโฉมเดโม (เจ้าของ 8 ธ.ค. 2569 "ไล่สีแบบ Gradient สี Burgundy–Mauve") — การ์ดหลัก + แท่งกราฟของหน้าหลัก */
+    --gradient-mauve: radial-gradient(ellipse at 102% 4%, hsl(337 35% 55%) 0, transparent 48%), linear-gradient(112deg, hsl(325 51% 17%) 0%, hsl(334 56% 28%) 65%, hsl(340 35% 42%));
+    --mauve: 331 25% 66%;
+    --mauve-soft: 333 24% 91%;
 
     --shadow-glow: 0 0 40px hsl(340 57% 36% / 0.18);
     --shadow-card: 0 8px 24px hsl(204 15% 16% / 0.08);
@@ -175,6 +179,9 @@
 
     --gradient-card: linear-gradient(145deg, hsl(233 15% 12.5% / 0.96), hsl(233 15% 10.5% / 0.88));
     --gradient-hero: linear-gradient(135deg, hsl(233 15% 11.5%), hsl(230 16% 7.5%));
+    --gradient-mauve: radial-gradient(ellipse at 102% 4%, hsl(337 35% 45%) 0, transparent 48%), linear-gradient(112deg, hsl(325 51% 14%) 0%, hsl(334 56% 24%) 65%, hsl(340 35% 36%));
+    --mauve: 331 30% 58%;
+    --mauve-soft: 333 14% 22%;
 
     --shadow-glow: 0 0 40px hsl(351 100% 64% / 0.22);
     --shadow-card: 0 8px 24px hsl(240 30% 2% / 0.5);

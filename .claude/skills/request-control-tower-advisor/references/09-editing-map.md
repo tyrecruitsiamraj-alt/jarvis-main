@@ -15135,3 +15135,22 @@ Choice: ข้อ 5 "เหลือแค่ที่ยังไม่จบ" 
 - `image_comment` ต้องมีรูป · ข้อความเต็มเป็นคอมเมนต์แรก · phone-box ไม่รับ (ป๊อป + `matching-job-postings.ts`)
 - So Scraping (api-scraper 4bb21b1) เก็บ `jobs.caption_to_comment` · เครื่องโพสต์ต้องอัปเดตโค้ดก่อน ไม่งั้นแบบรูป + คอมเมนต์จะโพสต์รูปพร้อมข้อความเต็ม
 - เทสต์ `tests/api/postModesShortOnlyImageComment2569-12-08.test.ts`
+
+## หน้าหลักโฉมเดโม 5 แท็บ (เจ้าของ 8 ธ.ค. 2569 · `HomeOverviewPage layout="v6"`)
+
+> "ช่วยแก้เฉพาะหน้าหลักใน Jarvis ตามเดโมที่แนบ … ข้อมูล กราฟ และฟังก์ชันเดิมต้องอยู่ครบ ห้ามหาย" + "ไล่สีแบบ Gradient สี Burgundy–Mauve"
+
+| ไฟล์ | ทำอะไร |
+|---|---|
+| `src/lib/homeV3.ts` · `src/pages/HomePage.tsx` | ค่าตั้งต้นของ `/` = `v6` · โฉม Codex เดิม = `?home=v5` (ทางถอย ไม่จำ) · ทางถอยเก่าทุกตัวยังอยู่ |
+| `src/pages/HomeOverviewPage.tsx` | `layout="v6"` ใช้ state/ตัวดึง/ป๊อปของ v5 ทั้งหมด — ก้อน JSX ของ v5 ถูกยกเป็นตัวแปร (`kpiMoney` `ledgerCard` `funnelCard` ฯลฯ) แล้วส่งเข้า `HomeStandardView` · ห้ามเพิ่ม `<TabsTrigger value=` ในไฟล์นี้ (เทสต์นับ 4 ตัว) แท็บใหม่อยู่ในไฟล์ view |
+| `src/components/home-standard/HomeStandardView.tsx` | หัวไล่สี (ใบสมัคร + AI โทรแล้ว) · งานที่ต้องตาม · ช่องทาง 4 อันดับ · แท็บ `?tab=` req/order/channel/follow/area |
+| `src/components/home-standard/HsRequestsTab.tsx` | แท็บใบขอ + แท็บพื้นที่ (`HsAreaTab`) · ยอดเหลือหาย้อนหลัง = ยอดที่จดทุกคืน (`recruit-stuck` part=daily) ก่อนเริ่มจด = ขีด |
+| `src/components/home-standard/HsOrdersTab.tsx` | แท็บการสั่งงาน — `staff-activity` 6 เดือน · สถานะ Autopost = `so-post-groups` (แบ่งหน้าฝั่ง server) · รายใบขอ = `job-post-actions` ยอดสะสม |
+| `src/components/home-standard/HsChannelsTab.tsx` | แท็บช่องทาง — กราฟ 12 เดือน = `home-drill` applicants · ผลตามช่องทาง/ช่องทางย่อย (ข้อมูลผู้สมัครไม่มีจังหวัด ไม่เดา) |
+| `src/components/home-standard/HsFollowTab.tsx` | แท็บติดตาม — ช่อง "รอเชื่อมประวัติ" ของเดโมต่อตัวตัดสินแผงสรรหา (`prescreenItemOf` · `afterPrescreenItemOf` · `appointmentItemOf`) + `callWithin24h` · สลับ "แนวโน้มการโทร" = `ProportionTab` เดิม |
+| `src/components/home-standard/HsParts.tsx` | การ์ด · เลขกดได้ · `MonthDayBars` (กดเดือน → วัน) · `ShareBars` · `PagedTable` 10 แถว |
+| `src/lib/homeStandard.ts` | ตัวรวมเลข pure ทั้งหน้า — ต่อยอด `buildApplicantFunnel` / `funnelChannelOf` ไม่มีนิยามขั้นใหม่ |
+| `src/index.css` · `src/lib/designTokens.ts` | ตัวแปรธีม `--gradient-mauve` `--mauve` `--mauve-soft` (+ `.dark`) · คลาส `HOME_MAUVE` — ไม่มีคลาส CSS ใหม่ |
+
+- เทสต์ `tests/api/homeStandard2569-12-08.test.ts` (ทุกก้อนบวกลงตัว: BU = ช่องทาง = ใบสมัคร · 4 ถังโทรทัน = สนใจ · พื้นที่ = แยก BU)

@@ -46,6 +46,7 @@ import { fetchHomeMoney, type HomeMoneyPayload } from '@/lib/homeMoneyApi';
 import { fetchHomeAiShare } from '@/lib/homeAiShareApi';
 import AiShareListDialog from '@/components/home-ai-share/AiShareListDialog';
 import RequestListPanel from '@/components/home-overview/RequestListPanel';
+import HomeStandardView from '@/components/home-standard/HomeStandardView';
 import { AI_SHARE_UNIT, type AiShareResponse, type AiShareWindow } from '@/lib/homeAiShare';
 import { costliest, perDayOf, reasonsOf, thisMonthWindow } from '@/lib/homeExec';
 import type { MoneyRequest } from '@/lib/homeMoney';
@@ -109,10 +110,12 @@ const shortTimeOf = (iso: string) => TIME_TH.format(new Date(iso));
 
 const HomeOverviewPage: React.FC<{
   /** `v5` = โฉมต้นแบบ SO Recruit (เจ้าของ 10 พ.ย. 2569 ชุดส่งต่อ · `?home=v5`) — ข้อมูล/การกดชุดเดียวกัน ต่างแค่หน้าตา */
-  layout?: 'overview' | 'v5';
+  layout?: 'overview' | 'v5' | 'v6';
 }> = ({ layout = 'overview' }) => {
   usePageTitle('หน้าหลัก');
-  const v5 = layout === 'v5';
+  /** `v6` = โฉมเดโม 5 แท็บ (เจ้าของ 8 ธ.ค. 2569) — ใช้ state/ข้อมูลชุดเดียวกับ v5 ทุกตัว */
+  const v6 = layout === 'v6';
+  const v5 = layout === 'v5' || v6;
   const v5Style = useV5ThemeStyle();
   const navigate = useNavigate();
   const today = toYmdBangkok(new Date());
@@ -803,9 +806,7 @@ const HomeOverviewPage: React.FC<{
 
   if (v5) {
     const ready = Boolean(moneyNow && roNow);
-    return (
-      <div className="-mx-4 -my-4 min-h-screen bg-background px-4 py-6 text-foreground sm:-mx-6 sm:px-6 sm:py-8" style={v5Style} data-testid="home-v5">
-        <div className="mx-auto max-w-7xl space-y-6">
+    const hsHeader = (
           <header className="flex flex-wrap items-start justify-between gap-4">
             <h1 className="text-3xl font-medium tracking-tight">หน้าหลัก</h1>
             <div className="flex items-center gap-2">
@@ -831,13 +832,17 @@ const HomeOverviewPage: React.FC<{
               )}
             </div>
           </header>
+    );
+    const hsStatus = (
+      <>
           {/* ช่วงวันที่อยู่ที่ปุ่มปฏิทินแล้ว · ประโยคสอนวิธีกดถอดออก (เจ้าของ 10 พ.ย. 2569 แก้ข้อ 1–4 "อะไรทำให้ระบบดูเป็น AI") */}
           <p className="text-xs text-muted-foreground" data-testid="v5-period">
             {ready ? (roNow?.generatedAt ? `อ่านเมื่อ ${shortTimeOf(roNow.generatedAt)} น.` : '') : 'กำลังโหลด'}
           </p>
           {moneyError || roError ? <p className={cn('text-sm', TONE.danger.value)}>{moneyError ?? roError}</p> : null}
-
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5" data-testid="v5-kpis">
+      </>
+    );
+    const kpiMoney = (
             <V5Kpi
               wine
               label="ผลกระทบตามสัญญา"
@@ -850,6 +855,8 @@ const HomeOverviewPage: React.FC<{
               onClick={moneyNow ? openMoney : undefined}
               testId="v5-kpi-money"
             />
+    );
+    const kpiRemain = (
             <V5Kpi
               label="ใบขอที่เหลือหา"
               icon={FileText}
@@ -860,6 +867,8 @@ const HomeOverviewPage: React.FC<{
               onClick={flow ? openRemaining : undefined}
               testId="v5-kpi-remain"
             />
+    );
+    const kpiApps = (
             <V5Kpi
               label="ผู้สมัคร"
               icon={Users}
@@ -870,6 +879,8 @@ const HomeOverviewPage: React.FC<{
               onClick={applied ? () => openStep(applied) : undefined}
               testId="v5-kpi-apps"
             />
+    );
+    const kpiFollow = (
             <V5Kpi
               label="ติดตามก่อนเริ่มงาน"
               icon={Phone}
@@ -880,6 +891,8 @@ const HomeOverviewPage: React.FC<{
               onClick={cells ? openFollow : undefined}
               testId="v5-kpi-follow"
             />
+    );
+    const kpiReplace = (
             <V5Kpi
               label="ส่งคนแทน"
               icon={Repeat}
@@ -890,22 +903,8 @@ const HomeOverviewPage: React.FC<{
               onClick={slips ? () => navigate(withRange('/follow?view=replace', range)) : undefined}
               testId="v5-kpi-replace"
             />
-          </div>
-
-          <Tabs value={tab} onValueChange={(v) => setTab(v === 'proportion' ? 'proportion' : 'overview')}>
-            <TabsList variant="line" aria-label="เลือกมุมมอง">
-              <TabsTrigger value="overview">ภาพรวม</TabsTrigger>
-              <TabsTrigger value="proportion" data-testid="home-tab-proportion">
-                แนวโน้มการโทร
-              </TabsTrigger>
-            </TabsList>
-          </Tabs>
-
-          {tab === 'proportion' ? (
-            <ProportionTab win={win} bu={bu} apps={apps} appsError={roError} openJobIds={openJobIds} />
-          ) : (
-            <>
-              <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+    );
+    const ledgerCard = (
                 <V5Card className="lg:col-span-2" title="ใบขอเข้า-ปิด" sub="รวมใบขอชั่วคราว" testId="v5-ledger">
                   <div className="grid grid-cols-2 gap-1 sm:grid-cols-5">
                     <V5EqCell label="ยกมา" value={flow?.carryInRequests} onClick={flow ? () => openList('ยกมา', flowRows((f) => f.carry)) : undefined} testId="v5-eq-carry" />
@@ -943,7 +942,8 @@ const HomeOverviewPage: React.FC<{
                     </Button>
                   </div>
                 </V5Card>
-
+    );
+    const releaseCard = (
                 <V5Card title="สถานะประกาศใบขอใหม่" testId="v5-release">
                   <div className="flex items-baseline justify-between gap-2">
                     <span className="flex items-baseline gap-2 text-sm text-muted-foreground">
@@ -972,8 +972,8 @@ const HomeOverviewPage: React.FC<{
                     ))}
                   </ul>
                 </V5Card>
-              </div>
-
+    );
+    const funnelCard = (
               <V5Card title="ผู้สมัครถึงวันนัด" testId="v5-funnel">
                 <div className="grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-6">
                   {(funnel ?? buildApplicantFunnel([])).map((st, i) => (
@@ -1001,9 +1001,8 @@ const HomeOverviewPage: React.FC<{
                   ))}
                 </div>
               </V5Card>
-
-              <V5Divider label="หลังได้คน" />
-              <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+    );
+    const followCard = (
                 <V5Card className="lg:col-span-2" title="ติดตามก่อนเริ่มงาน / ส่งคนแทน (สาย)" testId="v5-follow">
                   <div className="space-y-1">
                     {followResults.map((r) => (
@@ -1030,6 +1029,8 @@ const HomeOverviewPage: React.FC<{
                     </Button>
                   </div>
                 </V5Card>
+    );
+    const callersCard = (
                 <V5Card title="AI และคนโทร" testId="v5-callers">
                   <table className="w-full text-sm">
                     <thead>
@@ -1079,6 +1080,74 @@ const HomeOverviewPage: React.FC<{
                   </div>
                   {aiV5Error && !aiV5 ? <p className="text-xs text-muted-foreground">{aiV5Error}</p> : null}
                 </V5Card>
+    );
+ 
+    // ═══ หน้าหลักโฉมเดโม (เจ้าของ 8 ธ.ค. 2569 · ค่าเริ่ม) — ก้อน/การ์ด/แผงชุดเดียวกับโฉม v5 วางใหม่เป็น 5 แท็บ (`HomeStandardView`) ═══
+    if (v6) {
+      return (
+        <HomeStandardView
+          header={hsHeader}
+          status={hsStatus}
+          overlays={overlays}
+          style={v5Style}
+          win={win}
+          range={range}
+          bu={bu}
+          today={today}
+          dataKey={dataKey}
+          apps={apps}
+          funnel={funnel}
+          staff={roNow?.staff ?? null}
+          openJobIds={openJobIds}
+          openNames={openNames}
+          openStep={openStep}
+          kpis={{ money: kpiMoney, remain: kpiRemain, apps: kpiApps, follow: kpiFollow, replace: kpiReplace }}
+          blocks={{ ledger: ledgerCard, release: releaseCard, funnel: funnelCard, follow: followCard, callers: callersCard }}
+          fines={moneyNow ? { total: moneyNow.customerFines.total, receipts: moneyNow.customerFines.receipts } : null}
+          onOpenMoney={moneyNow ? openMoney : undefined}
+          proportion={() => <ProportionTab win={win} bu={bu} apps={apps} appsError={roError} openJobIds={openJobIds} />}
+        />
+      );
+    }
+    return (
+      <div className="-mx-4 -my-4 min-h-screen bg-background px-4 py-6 text-foreground sm:-mx-6 sm:px-6 sm:py-8" style={v5Style} data-testid="home-v5">
+        <div className="mx-auto max-w-7xl space-y-6">
+          {hsHeader}
+          {hsStatus}
+
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5" data-testid="v5-kpis">
+            {kpiMoney}
+            {kpiRemain}
+            {kpiApps}
+            {kpiFollow}
+            {kpiReplace}
+          </div>
+
+          <Tabs value={tab} onValueChange={(v) => setTab(v === 'proportion' ? 'proportion' : 'overview')}>
+            <TabsList variant="line" aria-label="เลือกมุมมอง">
+              <TabsTrigger value="overview">ภาพรวม</TabsTrigger>
+              <TabsTrigger value="proportion" data-testid="home-tab-proportion">
+                แนวโน้มการโทร
+              </TabsTrigger>
+            </TabsList>
+          </Tabs>
+
+          {tab === 'proportion' ? (
+            <ProportionTab win={win} bu={bu} apps={apps} appsError={roError} openJobIds={openJobIds} />
+          ) : (
+            <>
+              <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+                {ledgerCard}
+
+                {releaseCard}
+              </div>
+
+              {funnelCard}
+
+              <V5Divider label="หลังได้คน" />
+              <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+                {followCard}
+                {callersCard}
               </div>
             </>
           )}

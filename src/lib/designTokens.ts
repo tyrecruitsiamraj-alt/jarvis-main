@@ -674,3 +674,16 @@ export const SO_RECRUIT_V5_THEME: Record<string, string> = {
   '--input': '40 6% 88%',
   '--ring': '340 57% 36%',
 };
+
+/**
+ * หน้าหลักโฉมเดโม (เจ้าของ 8 ธ.ค. 2569 "ไล่สีแบบ Gradient สี Burgundy–Mauve") — ตัวแปรสีอยู่ `src/index.css` ที่เดียว
+ * `hero` = การ์ดหลักบนสุด (พื้นไล่เบอร์กันดี → มอฟ ตัวหนังสือขาว) · `bar`/`track` = แท่งกราฟ/แถบสัดส่วนของหน้าหลัก
+ */
+export const HOME_MAUVE = {
+  hero: 'bg-[image:var(--gradient-mauve)] text-primary-foreground',
+  heroSub: 'text-primary-foreground/80',
+  heroTrack: 'bg-primary-foreground/25',
+  heroFill: 'bg-primary-foreground/80',
+  bar: 'bg-[hsl(var(--mauve))]',
+  track: 'bg-[hsl(var(--mauve-soft))]',
+} as const;
