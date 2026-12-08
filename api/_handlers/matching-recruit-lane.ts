@@ -23,6 +23,7 @@ import { matchRecruitLaneCandidatesForJob } from '../_lib/recruitLaneMatcher.js'
 import { matchBlockedText, matchBlockersOf } from '../../src/lib/matchProximity.js';
 import { enqueueLumosInterviewForRecruitLane } from '../_lib/lumosDispatch.js';
 import { boxKindOf, loadBoxJob } from '../_lib/boxJob.js';
+import { LANE_WAIT_MS, laneSearch, settleWithin } from '../_lib/recruitLaneSearchJobs.js';
 
 export const BOX_LANE_NO_SEND = 'กล่องลอยค้นดูได้อย่างเดียว — เลือกคนแล้วกดเข้ากล่อง AI จะโทรทักทายให้';
 export const BOX_LANE_NO_PLACE = 'ประกาศของกล่องนี้ยังไม่มีจังหวัด — ใส่จังหวัดตอน Gen link ก่อน';
@@ -83,10 +84,21 @@ async function handler(req: AuthedReq, res: ApiRes) {
       return sendError(res, 422, 'Unprocessable', blockedText);
     }
 
-    const result = await matchRecruitLaneCandidatesForJob(jobId, job as Record<string, unknown>, {
-      owner: getQuery(req, 'owner') || undefined,
-      refresh: getQuery(req, 'refresh') === '1',
-    });
+    // AI จัดอันดับนานเกิน 60 วิที่ nginx ตัด (8 ธ.ค. 2569) — ค้นต่อเบื้องหลัง ตอบ 202 ให้หน้าเว็บถามซ้ำ
+    // ส่ง AI โทร (send) ทำเฉพาะคำขอที่ได้ผลแล้วเท่านั้น · คำขอที่ตอบ 202 ไม่แตะคิว
+    const owner = getQuery(req, 'owner') || undefined;
+    const refresh = getQuery(req, 'refresh') === '1';
+    const search = laneSearch(
+      `${jobId}|${owner ?? ''}`,
+      () => matchRecruitLaneCandidatesForJob(jobId, job as Record<string, unknown>, { owner, refresh }),
+      { refresh },
+    );
+    const settled = await settleWithin(search, LANE_WAIT_MS);
+    if (settled.pending) {
+      res.setHeader?.('Cache-Control', 'no-store');
+      return res.status(202).json({ pending: true });
+    }
+    const result = settled.value;
 
     const dispatch =
       wantsSend

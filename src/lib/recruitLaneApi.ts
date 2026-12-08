@@ -63,6 +63,9 @@ export type RecruitLaneResult = {
   dispatch: RecruitLaneDispatch | null;
 };
 
+const LANE_POLL_MS = 4_000;
+const LANE_POLL_LIMIT_MS = 6 * 60_000;
+
 export async function fetchRecruitLaneCandidates(
   jobId: string,
   options?: { send?: boolean; refresh?: boolean },
@@ -71,7 +74,16 @@ export async function fetchRecruitLaneCandidates(
   if (options?.send) params.set('send', '1');
   if (options?.refresh) params.set('refresh', '1');
   // สั่ง AI โทร = POST (เซิร์ฟเวอร์ไม่รับ send ผ่าน GET แล้ว · 10 พ.ย. 2569)
-  const r = await apiFetch(`/api/matching/recruit-lane?${params.toString()}`, options?.send ? { method: 'POST' } : undefined);
+  const init: RequestInit | undefined = options?.send ? { method: 'POST' } : undefined;
+  let r = await apiFetch(`/api/matching/recruit-lane?${params.toString()}`, init);
+  // 202 = server ยังค้นอยู่เบื้องหลัง (AI นานเกินที่เว็บตัด 60 วิ · 8 ธ.ค. 2569) — ถามซ้ำ ไม่ส่ง refresh ซ้ำ (จะเริ่มใหม่)
+  params.delete('refresh');
+  const deadline = Date.now() + LANE_POLL_LIMIT_MS;
+  while (r.status === 202) {
+    if (Date.now() > deadline) throw new Error('ค้นนานเกิน 6 นาที ลองใหม่อีกครั้ง');
+    await new Promise((ok) => setTimeout(ok, LANE_POLL_MS));
+    r = await apiFetch(`/api/matching/recruit-lane?${params.toString()}`, init);
+  }
   if (!r.ok) {
     const data = (await r.json().catch(() => ({}))) as {
       message?: string;
