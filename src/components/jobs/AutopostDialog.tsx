@@ -34,8 +34,6 @@ import {
 } from '@/lib/jobPostingRequestsApi';
 import {
   SO_ACCOUNT_STATUS_LABEL,
-  SO_POST_MODES,
-  SO_POST_MODE_LABEL,
   SO_POST_REASON,
   soAccountOnWorker,
   soPostConfirmWarnings,
@@ -170,7 +168,15 @@ export function AutopostBody({
   const [state, setState] = React.useState<{ latest: JobPostingRequest[]; recentGroups: string[] } | null>(null);
   const [loadError, setLoadError] = React.useState<string | null>(null);
 
-  const [mode, setMode] = React.useState<SoPostMode>('caption_only');
+  /**
+   * แบบโพสต์ (เจ้าของ 8 ธ.ค. 2569 "มันควรให้เลือกว่าเอาข้อความแบบเต็ม หรือ แบบไม่เกิน 130 ตัวอักษร" · "แบบ โพสต์เอง อะ")
+   * หน้าตาเดียวกับป๊อปโพสต์เอง: ช่องแบบโพสต์ (ข้อความเต็ม / ข้อความสั้น + คอมเมนต์ / รูปอย่างเดียว) + รูป (ไม่แนบรูป / แนบรูป)
+   * ส่งไป So Scraping เป็น post_mode เดิม 4 ค่า (`mode`) · ข้อความสั้นมีหรือไม่มีรูปก็ได้
+   */
+  const [postStyle, setPostStyle] = React.useState<'full' | 'short' | 'image_only'>('full');
+  const [attachImage, setAttachImage] = React.useState(false);
+  const mode: SoPostMode =
+    postStyle === 'image_only' ? 'image_only' : postStyle === 'short' ? 'short_comment' : attachImage ? 'caption_image' : 'caption_only';
   /** รูปแนบโพสต์ (17 พ.ย. 2569 "คนอยากโพสต์พร้อมรูป") — ใช้เมื่อเลือก ข้อความ + รูป / รูปอย่างเดียว */
   const [imageId, setImageId] = React.useState<string | null>(null);
   // รูปล่าสุดของใบขอ (ใส่จากป๊อปโพสต์เองหรือรอบก่อน · 17 พ.ย. 2569) — ยังไม่มีรูปในป๊อปนี้ค่อยหยิบมา
@@ -186,7 +192,7 @@ export function AutopostBody({
   const [imageBusy, setImageBusy] = React.useState(false);
   const [imageError, setImageError] = React.useState<string | null>(null);
   const imageInputRef = React.useRef<HTMLInputElement>(null);
-  const withImage = mode !== 'caption_only';
+  const withImage = postStyle === 'image_only' || attachImage;
   const [accountId, setAccountId] = React.useState('');
   const [picked, setPicked] = React.useState<string[]>([]);
   /** กล่องเตือนในป๊อป — block = บัญชีที่เลือกไม่ได้ · info = เครื่องหลักออฟไลน์ · confirm = ถามก่อนส่ง */
@@ -331,7 +337,7 @@ export function AutopostBody({
     ...(picked.length === 0 ? ['เลือกกลุ่มอย่างน้อย 1 กลุ่ม'] : []),
     ...(cap !== null && picked.length > cap ? [`เลือกกลุ่มได้ไม่เกิน ${NUM.format(cap)} กลุ่ม (โพสต์ที่บัญชีนี้เหลือวันนี้)`] : []),
     ...(withImage && !imageId ? ['แนบรูป'] : []),
-    ...(shortMode && (box || account?.phoneBox) ? ['phone-box ยังโพสต์แบบรูป + ข้อความสั้นไม่ได้ — เลือกบัญชีที่ไม่ใช่ phone-box'] : []),
+    ...(shortMode && (box || account?.phoneBox) ? ['phone-box ยังโพสต์แบบข้อความสั้น + คอมเมนต์ไม่ได้ — เลือกบัญชีที่ไม่ใช่ phone-box'] : []),
     ...(shortMode && !shortText.trim() ? ['ใส่ข้อความสั้น'] : []),
     ...(shortMode && shortText.trim().length > SHORT_POST_MAX ? [`ข้อความสั้นเกิน ${SHORT_POST_MAX} ตัว`] : []),
     ...(mode !== 'image_only' && !caption.trim() ? ['ใส่ข้อความประกาศ'] : []),
@@ -380,7 +386,10 @@ export function AutopostBody({
       setCaption(syncCaptionLink(snap.caption, AUTOPOST_LINK_PLACEHOLDER));
       setCaptionEdited(true);
     }
-    if (snap.post_mode === 'caption_only' || snap.post_mode === 'caption_image' || snap.post_mode === 'image_only' || snap.post_mode === 'short_comment') setMode(snap.post_mode);
+    if (snap.post_mode === 'caption_only' || snap.post_mode === 'caption_image') setPostStyle('full');
+    if (snap.post_mode === 'image_only') setPostStyle('image_only');
+    if (snap.post_mode === 'short_comment') setPostStyle('short');
+    setAttachImage(snap.post_mode === 'caption_image' || (snap.post_mode === 'short_comment' && Boolean(snap.image_url)));
     if (snap.post_mode === 'short_comment' && typeof snap.short_text === 'string' && snap.short_text.trim()) {
       setShortText(snap.short_text.trim());
       setShortEdited(true);
@@ -695,6 +704,60 @@ export function AutopostBody({
           </section>
 
           <section className="space-y-2">
+            <div className="max-w-xs space-y-1.5">
+              <Label className="text-sm font-medium">แบบโพสต์</Label>
+              <FieldSelect
+                ariaLabel="แบบโพสต์"
+                value={postStyle}
+                onChange={(v) => setPostStyle(v === 'short' ? 'short' : v === 'image_only' ? 'image_only' : 'full')}
+                options={[
+                  { value: 'full', label: 'ข้อความเต็ม' },
+                  { value: 'short', label: 'ข้อความสั้น + คอมเมนต์' },
+                  { value: 'image_only', label: 'รูปอย่างเดียว' },
+                ]}
+                testId="autopost-style"
+              />
+            </div>
+            {shortMode ? (
+              <div className="space-y-1.5" data-testid="autopost-short">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <Label htmlFor={`autopost-short-${job.id}`} className="text-sm font-medium">
+                    ข้อความโพสต์
+                  </Label>
+                  {shortEdited ? (
+                    <Button
+                      type="button"
+                      size="xs"
+                      variant="ghost"
+                      onClick={() => {
+                        setShortEdited(false);
+                        setShortText(shortDraft);
+                      }}
+                    >
+                      ใช้ข้อความที่ระบบร่าง
+                    </Button>
+                  ) : null}
+                </div>
+                <Textarea
+                  id={`autopost-short-${job.id}`}
+                  value={shortText}
+                  onChange={(e) => {
+                    setShortText(e.target.value);
+                    setShortEdited(true);
+                  }}
+                  rows={3}
+                  data-testid="autopost-short-text"
+                />
+                <p className={cn('flex justify-end text-xs tabular-nums', DASH.muted)}>
+                  <span className={shortText.trim().length > SHORT_POST_MAX ? TONE.danger.value : undefined}>
+                    {NUM.format(shortText.trim().length)}/{SHORT_POST_MAX}
+                  </span>
+                </p>
+              </div>
+            ) : null}
+          </section>
+
+          <section className="space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <Label htmlFor={`autopost-caption-${job.id}`} className="text-sm font-medium">
                 {shortMode ? 'คอมเมนต์แรก' : 'ข้อความประกาศ'}
@@ -733,53 +796,31 @@ export function AutopostBody({
                 {NUM.format(caption.length)}/{NUM.format(AUTOPOST_CAPTION_MAX)}
               </span>
             </p>
-            <RadioGroup value={mode} onValueChange={(v) => setMode(v as SoPostMode)} className="flex flex-wrap gap-x-4 gap-y-2">
-              {SO_POST_MODES.map((m) => (
-                <div key={m} className="flex items-center gap-2">
-                  <RadioGroupItem value={m} id={`autopost-mode-${job.id}-${m}`} />
-                  <Label htmlFor={`autopost-mode-${job.id}-${m}`} className="text-sm font-normal">
-                    {SO_POST_MODE_LABEL[m]}
-                  </Label>
-                </div>
-              ))}
-            </RadioGroup>
-            {shortMode ? (
-              <div className="space-y-1.5" data-testid="autopost-short">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <Label htmlFor={`autopost-short-${job.id}`} className="text-sm font-medium">
-                    ข้อความโพสต์
-                  </Label>
-                  {shortEdited ? (
-                    <Button
-                      type="button"
-                      size="xs"
-                      variant="ghost"
-                      onClick={() => {
-                        setShortEdited(false);
-                        setShortText(shortDraft);
-                      }}
-                    >
-                      ใช้ข้อความที่ระบบร่าง
-                    </Button>
-                  ) : null}
-                </div>
-                <Textarea
-                  id={`autopost-short-${job.id}`}
-                  value={shortText}
-                  onChange={(e) => {
-                    setShortText(e.target.value);
-                    setShortEdited(true);
-                  }}
-                  rows={3}
-                  data-testid="autopost-short-text"
-                />
-                <p className={cn('flex justify-end text-xs tabular-nums', DASH.muted)}>
-                  <span className={shortText.trim().length > SHORT_POST_MAX ? TONE.danger.value : undefined}>
-                    {NUM.format(shortText.trim().length)}/{SHORT_POST_MAX}
-                  </span>
-                </p>
+            {postStyle === 'image_only' ? null : (
+              <div className="space-y-1.5">
+                <Label className="text-sm font-medium">รูป</Label>
+                <RadioGroup
+                  value={attachImage ? 'yes' : 'no'}
+                  onValueChange={(v) => setAttachImage(v === 'yes')}
+                  className="flex flex-wrap gap-x-4 gap-y-2"
+                  data-testid="autopost-attach"
+                >
+                  {(
+                    [
+                      ['no', 'ไม่แนบรูป'],
+                      ['yes', 'แนบรูป'],
+                    ] as const
+                  ).map(([v, label]) => (
+                    <div key={v} className="flex items-center gap-2">
+                      <RadioGroupItem value={v} id={`autopost-attach-${job.id}-${v}`} />
+                      <Label htmlFor={`autopost-attach-${job.id}-${v}`} className="text-sm font-normal">
+                        {label}
+                      </Label>
+                    </div>
+                  ))}
+                </RadioGroup>
               </div>
-            ) : null}
+            )}
             {withImage ? (
               <div className="flex flex-wrap items-end gap-3" data-testid="autopost-image">
                 {imageId ? (

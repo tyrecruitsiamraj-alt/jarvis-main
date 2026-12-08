@@ -369,9 +369,9 @@ async function handler(req: AuthedReq, res: ApiRes) {
         if (route) {
           const [baseUrl, key] = [(await getPhoneBoxKeyView()).base_url, await savedPhoneBoxKey()];
           if (!key) return sendError(res, 400, 'phone-box', 'ยังไม่ได้ใส่กุญแจ phone-box ที่ ตั้งค่า › เชื่อมระบบภายนอก');
-          // รูป + ข้อความสั้น (8 ธ.ค. 2569) — phone-box ยังแนบรูป/คอมเมนต์ไม่ได้ ส่งไปจะได้โพสต์ข้อความเต็มไม่มีรูป ⇒ ไม่รับ
+          // ข้อความสั้น + คอมเมนต์ (8 ธ.ค. 2569) — phone-box ยังคอมเมนต์ไม่ได้ ส่งไปลิงก์สมัครจะหาย ⇒ ไม่รับ
           if (jobSnapshot.post_mode === 'short_comment') {
-            return sendError(res, 400, 'phone-box', 'phone-box ยังโพสต์แบบรูป + ข้อความสั้นไม่ได้ — เลือกบัญชีที่ไม่ใช่ phone-box');
+            return sendError(res, 400, 'phone-box', 'phone-box ยังโพสต์แบบข้อความสั้น + คอมเมนต์ไม่ได้ — เลือกบัญชีที่ไม่ใช่ phone-box');
           }
           const posts = phoneBoxPostsOf(jobSnapshot, options.groups);
           if (posts.length === 0) return sendError(res, 400, 'Bad request', 'ไม่พบชื่อกลุ่มที่เลือก — ปิดแล้วเลือกกลุ่มใหม่');

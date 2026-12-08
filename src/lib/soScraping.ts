@@ -17,8 +17,8 @@ import { UNIT_SECTOR_LABEL, UNIT_SECTOR_UNSET_LABEL, type UnitSector } from '@/l
 
 /**
  * `short_comment` (เจ้าของ 8 ธ.ค. 2569 "Autopost ก็ต้องการจะโพสต์เป็นรูปแล้วแคปชั่นไปใส่ไว้ในคอมเมนต์แทน" · Choice "เลือกตอนสั่ง")
- * = รูป + ข้อความสั้น (`short_text` ≤130) ในตัวโพสต์ · ข้อความเต็ม + ลิงก์สมัครเป็นคอมเมนต์แรก (So Scraping คอมเมนต์ให้ ·
- * โพสต์รอแอดมินอนุมัติ = รอบเก็บคอมเมนต์มาคอมเมนต์ให้ทีหลัง) · phone-box ยังทำไม่ได้
+ * = ข้อความสั้น (`short_text` ≤130) ในตัวโพสต์ (แนบรูปหรือไม่ก็ได้ · "แบบ โพสต์เอง อะ") · ข้อความเต็ม + ลิงก์สมัครเป็นคอมเมนต์แรก
+ * (So Scraping คอมเมนต์ให้ · โพสต์รอแอดมินอนุมัติ = รอบเก็บคอมเมนต์มาคอมเมนต์ให้ทีหลัง) · phone-box ยังทำไม่ได้
  */
 export type SoPostMode = 'caption_only' | 'caption_image' | 'image_only' | 'short_comment';
 export const SO_POST_MODES: readonly SoPostMode[] = ['caption_only', 'caption_image', 'image_only', 'short_comment'];
@@ -26,7 +26,7 @@ export const SO_POST_MODE_LABEL: Record<SoPostMode, string> = {
   caption_only: 'ข้อความอย่างเดียว',
   caption_image: 'ข้อความ + รูป',
   image_only: 'รูปอย่างเดียว',
-  short_comment: 'รูป + ข้อความสั้น · ข้อความเต็มในคอมเมนต์',
+  short_comment: 'ข้อความสั้น + คอมเมนต์',
 };
 /** ข้อความโพสต์แบบสั้น (โพสต์พื้นหลังสีของ Facebook รับได้ไม่เกิน 130 ตัว) — ที่เดียวทั้งโพสต์เองและ Autopost */
 export const SHORT_POST_MAX = 130;

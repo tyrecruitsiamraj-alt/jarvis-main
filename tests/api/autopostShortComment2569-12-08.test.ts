@@ -14,7 +14,7 @@ const SHORT = 'รับสมัครพนักงานรับรถจ�
 describe('แบบโพสต์ short_comment', () => {
   it('มีในรายการแบบโพสต์ · ความยาวข้อความสั้นนิยามที่เดียว (130)', () => {
     expect(SO_POST_MODES).toContain('short_comment');
-    expect(SO_POST_MODE_LABEL.short_comment).toBe('รูป + ข้อความสั้น · ข้อความเต็มในคอมเมนต์');
+    expect(SO_POST_MODE_LABEL.short_comment).toBe('ข้อความสั้น + คอมเมนต์');
     expect(SHORT_POST_MAX).toBe(130);
     expect(CAPTION_SHORT_MAX).toBe(SHORT_POST_MAX);
   });
@@ -42,6 +42,13 @@ describe('ป๊อป Autopost + เส้นส่ง', () => {
     expect(dialog).toContain('data-testid="autopost-short-text"');
     expect(dialog).toContain("{shortMode ? 'คอมเมนต์แรก' : 'ข้อความประกาศ'}");
     expect(dialog).toContain('{ mode, caption: finalCaption, groupIds: picked, shortText }');
+  });
+  it('หน้าตาแบบโพสต์เอง: ช่องแบบโพสต์ (เต็ม / สั้น + คอมเมนต์ / รูปอย่างเดียว) + รูป (ไม่แนบ / แนบ) · ข้อความสั้นไม่บังคับรูป', () => {
+    expect(dialog).toContain("{ value: 'short', label: 'ข้อความสั้น + คอมเมนต์' }");
+    expect(dialog).toContain('testId="autopost-style"');
+    expect(dialog).toContain('data-testid="autopost-attach"');
+    expect(dialog).toContain("postStyle === 'image_only' ? 'image_only' : postStyle === 'short' ? 'short_comment' : attachImage ? 'caption_image' : 'caption_only'");
+    expect(dialog).toContain("const withImage = postStyle === 'image_only' || attachImage;");
   });
   it('phone-box ไม่รับแบบนี้ ทั้งในป๊อปและที่ server', () => {
     expect(dialog).toContain("shortMode && (box || account?.phoneBox)");
