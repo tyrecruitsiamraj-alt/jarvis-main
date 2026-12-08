@@ -443,7 +443,7 @@ const RmTable: React.FC<{
                 <th className="px-1.5 py-2 font-medium">โทรล่าสุด</th>
               ) : null}
               {/* มือถือ: คอลัมน์ปุ่มติดขวา ไม่ต้องปัดหา (QA รอบ 2 ข้อ 30) */}
-              <th className="px-1.5 py-2 text-right font-medium max-lg:sticky max-lg:right-0 max-lg:bg-card">{ownerColumns ? 'ตัวเลือก' : 'ทำงาน'}</th>
+              <th className="px-1.5 py-2 text-right font-medium max-lg:sticky max-lg:right-0 max-lg:bg-card">จัดการ</th>
             </tr>
           </thead>
           <tbody>

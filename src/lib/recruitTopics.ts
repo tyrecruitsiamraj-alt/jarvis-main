@@ -139,7 +139,7 @@ export function peopleSteps(list: readonly RecruitAppFact[], now: Date = new Dat
     parts: [
       factPart('showed', 'มา', 'success', booked.filter((f) => f.attendance === 'showed')),
       factPart('noShow', 'ไม่มา', 'danger', booked.filter((f) => f.attendance === 'no_show')),
-      factPart('pending', 'ยังไม่ลงผล', 'warn', booked.filter((f) => f.attendance !== 'showed' && f.attendance !== 'no_show')),
+      factPart('pending', 'รอผล', 'warn', booked.filter((f) => f.attendance !== 'showed' && f.attendance !== 'no_show')),
     ],
   };
   // ลำดับอ่านไล่ลง: กรอกเข้ามา → (ยังไม่มีใครโทร แตกเหตุ) → AI โทรแล้ว → สนใจ → ติดต่อได้ → นัดได้ (สาย AI) → นัดได้ทุกทาง → มาไหม

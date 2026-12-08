@@ -52,7 +52,9 @@ describe('ตาราง', () => {
     expect(t).toContain('{r.created_at ? formatDateTimeTh(r.created_at) : EM_DASH}');
     expect(t).toContain('>หน่วยงาน · ใบขอ</th>');
     expect(t).toContain('สมัคร · ช่องทาง');
-    expect(t).toContain("{ownerColumns ? 'ตัวเลือก' : 'ทำงาน'}");
+    // เจ้าของ 8 ธ.ค. 2569 Choice "จัดการ" — คอลัมน์ปุ่มท้ายตารางชื่อเดียวทุกหน้า
+    expect(t).toContain('>จัดการ</th>');
+    expect(t).not.toContain("'ตัวเลือก' : 'ทำงาน'");
   });
   it('นัดหมายไม่มีคอลัมน์ที่อยู่/สมัคร · เลยวันนัดบอกด้วยคำ', () => {
     expect(t).toContain('{apptColumns ? null : addressCell}');

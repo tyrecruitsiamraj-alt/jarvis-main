@@ -30,7 +30,7 @@ export const CALLER_TODO_KEYS: ReadonlySet<CallerCellKey> = new Set(['notLogged'
 export const CALLER_GROUPS: ReadonlyArray<{ label: string; cells: ReadonlyArray<{ key: CallerCellKey; label: string }> }> = [
   { label: 'โทร', cells: [{ key: 'notLogged', label: 'ยังไม่ทำ' }, { key: 'notOk', label: 'ติดต่อไม่ได้' }, { key: 'ok', label: 'ติดต่อได้' }] },
   { label: 'นัด (จากติดต่อได้)', cells: [{ key: 'notBooked', label: 'ยังไม่นัด' }, { key: 'booked', label: 'นัดได้' }] },
-  { label: 'ผลนัด (จากนัดได้)', cells: [{ key: 'attPending', label: 'ยังไม่ลงผล' }, { key: 'noShow', label: 'ไม่มา' }, { key: 'showed', label: 'มา' }] },
+  { label: 'ผลนัด (จากนัดได้)', cells: [{ key: 'attPending', label: 'รอผล' }, { key: 'noShow', label: 'ไม่มา' }, { key: 'showed', label: 'มา' }] },
   { label: 'แจ้งเข้า (จากมา)', cells: [{ key: 'notInformed', label: 'ยังไม่แจ้ง' }, { key: 'informed', label: 'แจ้งแล้ว' }] },
 ];
 

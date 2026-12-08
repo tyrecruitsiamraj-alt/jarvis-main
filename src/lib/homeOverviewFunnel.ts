@@ -140,7 +140,9 @@ export function buildApplicantFunnel(apps: readonly RecruitAppFact[]): FunnelSte
       value: aiCalled.length,
       rows: [
         row('yes', 'สนใจ', interested, 'success'),
-        row('noPickup', 'ไม่รับสาย · รับแล้ววาง', noPickup, 'neutral'),
+        // เจ้าของ 8 ธ.ค. 2569 Choice "แยกทั้ง 2 หน้า" — แยกเหมือนหน้าภาพรวม (`recruitIntakeFlow` AI_ROWS) รู้ว่ารับแต่วางเท่าไหร่
+        row('noPickup', 'ไม่รับสาย', noPickup.filter((f) => f.aiAnswer !== 'picked_silent'), 'neutral'),
+        row('silent', 'รับแล้ววาง', noPickup.filter((f) => f.aiAnswer === 'picked_silent'), 'neutral'),
         row('no', 'ไม่สนใจ · ไม่ใช่เจ้าตัว', no, 'neutral'),
         row('outOfArea', 'คนละพื้นที่', outOfArea, 'neutral'),
         row('other', 'คุยแล้วสรุปไม่ได้', aiOther, 'neutral'),
@@ -181,7 +183,7 @@ export function buildApplicantFunnel(apps: readonly RecruitAppFact[]): FunnelSte
         row('showed', 'มา', showed, 'success'),
         row('noShow', 'ไม่มา', noShow, 'danger'),
         ...(moved.length > 0 ? [row('moved', 'เลื่อนนัด', moved, 'neutral')] : []),
-        row('pending', 'ยังไม่ลงผล', pending, 'warn'),
+        row('pending', 'รอผล', pending, 'warn'),
       ],
       channels: channelsOf(booked),
       ids: idsOf(booked),

@@ -76,7 +76,9 @@ export function buildPersonJourney(list: readonly RecruitAppFact[], now: Date = 
     ]),
     stage('ai', 'AI โทรแล้ว', aiCalled, [
       part('yes', 'สนใจ', 'success', yes, { next: true }),
-      part('noPickup', 'ไม่รับสาย', 'neutral', ai('noPickup')),
+      // เจ้าของ 8 ธ.ค. 2569 Choice "แยกทั้ง 2 หน้า" — ไม่รับสาย กับ รับแล้ววาง คนละแถว (คำเดียวกับ `recruitIntakeFlow`)
+      part('noPickup', 'ไม่รับสาย', 'neutral', ai('noPickup').filter((f) => f.aiAnswer !== 'picked_silent')),
+      part('silent', 'รับแล้ววาง', 'neutral', ai('noPickup').filter((f) => f.aiAnswer === 'picked_silent')),
       part('no', 'ไม่สนใจ', 'danger', ai('no')),
       part('outOfArea', 'คนละพื้นที่', 'orange', ai('outOfArea')),
       part('other', 'ยังสรุปไม่ได้', 'warn', ai('other')),
