@@ -119,6 +119,34 @@ export async function runApplicationImport(input: {
   return (await r.json()) as ApplicationImportResult;
 }
 
+/**
+ * เข้ากล่องลอยจากปุ่ม "หาผู้สมัครเพิ่ม" (8 ธ.ค. 2569) — รายชื่อเป็นแถว JSON แทนไฟล์ · กติกาเดียวกับนำเข้าไฟล์ทุกข้อ
+ * `sendAi` = ตัวส่งอัตโนมัติโทรบททักทาย (ใบไม่ผูกใบขอ) · ไม่ติ๊ก = รอคนโทรเอง
+ */
+export async function importRowsToBox(input: {
+  rows: ReadonlyArray<Record<string, string | number>>;
+  standaloneKind: string;
+  departmentCode: string | null;
+  channelLabel: string;
+  pdpaConsent: boolean;
+  sendAi: boolean;
+}): Promise<ApplicationImportResult> {
+  const r = await apiFetch('/api/job-applications-import', {
+    method: 'POST',
+    body: JSON.stringify({
+      rows: input.rows,
+      dry_run: false,
+      channel_label: input.channelLabel,
+      pdpa_consent: input.pdpaConsent === true,
+      send_ai: input.sendAi === true,
+      standalone_kind: input.standaloneKind,
+      department_code: input.departmentCode,
+    }),
+  });
+  if (!r.ok) throw new Error(await readError(r, 'เข้ากล่องไม่สำเร็จ'));
+  return (await r.json()) as ApplicationImportResult;
+}
+
 /** ตรวจไฟล์แนบก่อนส่ง — กติกาเดียวกับ server (`normalizeDocument`: PDF/JPG/PNG ≤ 3MB) · null = ใช้ได้ */
 export function applicationDocumentProblem(f: File): string | null {
   if (!['application/pdf', 'image/jpeg', 'image/png'].includes(f.type)) return 'รองรับเฉพาะไฟล์ PDF, JPG หรือ PNG';

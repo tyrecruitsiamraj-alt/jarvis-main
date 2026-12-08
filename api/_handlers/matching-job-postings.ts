@@ -24,8 +24,7 @@ import { isSiamrajRequestInScope, loadScopedRequestNoSet } from '../_lib/siamraj
 import { listSoGroups } from '../_lib/soScrapingGroups.js';
 import { fetchSoOptions, fetchSoRunMessage, fetchSoStatusOf, SoOptionsError, startSoRequest } from '../_lib/soScrapingOptions.js';
 import { dbQuery } from '../_lib/postgres.js';
-import { parseStandaloneKind } from '../_lib/standaloneEntryPosting.js';
-import { viewerBuSet } from '../_lib/homeBuSql.js';
+import { BOX_PREFIX, boxInScope, boxKindOf } from '../_lib/boxJob.js';
 import { tableInAppSchema } from '../_lib/schema.js';
 
 const POSTINGS = tableInAppSchema('recruit_postings');
@@ -36,21 +35,12 @@ const REQUESTS = tableInAppSchema('job_posting_requests');
  * กล่องลอย (`standalone:<ประเภท>`) สั่ง Autopost ได้ (เจ้าของ 2 ธ.ค. 2569 Choice "สั่ง Autopost ได้") — เฉพาะผ่าน phone-box
  * (So Scraping หยิบงานด้วยเลขใบขอ · งาน phone-box เป็น in_progress So Scraping ไม่หยิบ) · สิทธิ์ = มีประกาศเปิดของกล่องใน BU ของคนสั่ง
  */
-const BOX_PREFIX = 'standalone:';
 export const BOX_AUTOPOST_ONLY_PHONE_BOX = 'กล่องลอยสั่งได้เฉพาะ Autopost ผ่านบัญชีที่ส่งทาง phone-box';
-const boxKindOf = (jobId: string) => (jobId.startsWith(BOX_PREFIX) ? parseStandaloneKind(jobId.slice(BOX_PREFIX.length)) : null);
+/** ใบขอ = สิทธิ์ตาม BU ของใบ · กล่องลอย = มีประกาศเปิดอยู่ใน BU ที่เห็น (`boxJob.ts`) */
 async function jobInScope(user: AuthedReq['user'], jobId: string): Promise<boolean> {
   if (!jobId.startsWith(BOX_PREFIX)) return isSiamrajRequestInScope(user, jobId);
   const kind = boxKindOf(jobId);
-  if (!kind) return false;
-  const buSet = await viewerBuSet(user);
-  const { rows } = await dbQuery<{ ok: number }>(
-    `select 1 as ok from ${POSTINGS}
-      where job_id is null and standalone_kind = $1 and status = 'open'
-        and ($2::text[] is null or upper(btrim(department_code)) = any($2::text[])) limit 1`,
-    [kind, buSet],
-  );
-  return rows.length > 0;
+  return kind ? boxInScope(user, kind) : false;
 }
 
 /** โค้ดลิงก์ในแคปชั่นต้องเป็นลิงก์ของประกาศที่เปิดอยู่ของใบนี้จริง (ทุกโพสต์ต้องมีลิงก์สมัครที่เปิดได้ · 20 ต.ค. 2569) · กล่องลอย = ประกาศของกล่องนั้น */

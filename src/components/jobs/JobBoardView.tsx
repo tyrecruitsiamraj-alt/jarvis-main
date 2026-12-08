@@ -157,6 +157,7 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { soAccountProblems } from '@/lib/soScraping';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 const RecruitLaneDialog = lazyPage(() => import('@/components/jobs/RecruitLaneDialog'));
+const BoxRecruitLaneDialog = lazyPage(() => import('@/components/jobs/BoxRecruitLaneDialog'));
 import {
   isUnitRequestWorkStatus,
   UNIT_REQUEST_WORK_STATUS_LABELS,
@@ -165,6 +166,7 @@ import { isHiddenFromPublicByWorkStatus } from '@/lib/publicJobVisibility';
 import { cn } from '@/lib/utils';
 import { fetchBoardJobPostings, type JobPostingRequest } from '@/lib/jobPostingRequestsApi';
 import AutopostDialog, { type AutopostBox } from '@/components/jobs/AutopostDialog';
+import type { BoxRecruitLaneTarget } from '@/components/jobs/BoxRecruitLaneDialog';
 import JobPostActionsDialog from '@/components/jobs/JobPostActionsDialog';
 import BoardCardActions, { type BoardActionTab } from '@/components/jobs/BoardCardActions';
 import { fetchJobPostActions } from '@/lib/jobPostActionsApi';
@@ -1224,6 +1226,8 @@ const JobBoardView: React.FC<JobBoardViewProps> = ({
   /** ใบที่เปิดป๊อป Autopost อยู่ (20 ต.ค. 2569) — เปิดจากปุ่มบนการ์ด · ป๊อปอยู่นอกการ์ด (คลิกในป๊อปไม่ทะลุไปเปิดการ์ด) */
   const [autopostJob, setAutopostJob] = useState<JobRequest | null>(null);
   const [autopostBox, setAutopostBox] = useState<AutopostBox | null>(null);
+  /** หาผู้สมัครเพิ่มของกล่องลอย (8 ธ.ค. 2569) */
+  const [laneBox, setLaneBox] = useState<BoxRecruitLaneTarget | null>(null);
   // เจ้าหน้าที่: สร้างลิงก์รับสมัครของงาน (Gen Link)
   /** ใบขอที่กำลังกด "หาคนเพิ่ม + ส่ง AI โทร" ของเลนสรรหา (R2b) */
   /** สร้างลิงก์ของกล่องลอย — กดจากการ์ดกล่องลอยตรง ๆ ไม่ต้องผ่านตัวเลือกประเภทอีกชั้น */
@@ -2386,6 +2390,24 @@ const JobBoardView: React.FC<JobBoardViewProps> = ({
                           </span>{' '}
                           คน
                         </span>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                        {/* หาผู้สมัครเพิ่มของกล่อง (เจ้าของ 8 ธ.ค. 2569) — ค้นตามชื่อกล่อง + จังหวัด เลือกคนเข้ากล่อง AI โทรทักทาย */}
+                        {s.postings > 0 ? (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setLaneBox({ kind: k.code, label: k.label, bus: s.bus, noAiCall: k.noAiCall === true });
+                            }}
+                            className={cn('min-h-9 sm:min-h-0 h-7 rounded-lg px-2 text-xs', TONE.success.outline)}
+                            data-testid="standalone-find-more"
+                          >
+                            <Search aria-hidden />
+                            หาผู้สมัครเพิ่ม
+                          </Button>
+                        ) : null}
                         <Button
                           type="button"
                           size="sm"
@@ -2400,6 +2422,7 @@ const JobBoardView: React.FC<JobBoardViewProps> = ({
                           <Users aria-hidden />
                           ดูรายชื่อ
                         </Button>
+                        </div>
                       </div>
                     </CardFooter>
                   </Card>
@@ -2547,6 +2570,11 @@ const JobBoardView: React.FC<JobBoardViewProps> = ({
       />
 
       {/* เลนสรรหา (R2b) — โหลดเมื่อกดเท่านั้น ไม่ให้ติดไปกับ bundle ของ /apply */}
+      {laneBox ? (
+        <React.Suspense fallback={null}>
+          <BoxRecruitLaneDialog box={laneBox} onClose={() => setLaneBox(null)} />
+        </React.Suspense>
+      ) : null}
       {laneJob ? (
         <React.Suspense fallback={null}>
           <RecruitLaneDialog open job={laneJob} onClose={() => setLaneJob(null)} />

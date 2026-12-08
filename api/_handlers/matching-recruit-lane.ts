@@ -22,6 +22,10 @@ import { AI_NOT_CONFIGURED_MESSAGE, isAiConfigured } from '../_lib/aiClient.js';
 import { matchRecruitLaneCandidatesForJob } from '../_lib/recruitLaneMatcher.js';
 import { matchBlockedText, matchBlockersOf } from '../../src/lib/matchProximity.js';
 import { enqueueLumosInterviewForRecruitLane } from '../_lib/lumosDispatch.js';
+import { boxKindOf, loadBoxJob } from '../_lib/boxJob.js';
+
+export const BOX_LANE_NO_SEND = 'กล่องลอยค้นดูได้อย่างเดียว — เลือกคนแล้วกดเข้ากล่อง AI จะโทรทักทายให้';
+export const BOX_LANE_NO_PLACE = 'ประกาศของกล่องนี้ยังไม่มีจังหวัด — ใส่จังหวัดตอน Gen link ก่อน';
 
 function getQuery(req: AuthedReq, key: string): string {
   const v = req.query?.[key];
@@ -54,14 +58,27 @@ async function handler(req: AuthedReq, res: ApiRes) {
       return sendError(res, 400, 'Bad request', 'jobId is required');
     }
 
+    /**
+     * กล่องลอย (เจ้าของ 8 ธ.ค. 2569 Choice "ทำ" + "ก็ส่งให้โทรแบบ ทักทายไง") — ค้นดูอย่างเดียว ไม่ส่งคิวสัมภาษณ์
+     * คนที่เลือกเข้ากล่องผ่านการนำเข้า (`job-applications-import` rows) แล้วตัวส่งอัตโนมัติโทรบททักทายเอง
+     * ใบงานแทน = ประกาศล่าสุดของกล่อง (`boxJob.ts`) · ต้องมีจังหวัด (ใช้วัดระยะคน) · อายุ/เพศ/รายได้ไม่มีในกล่อง = ไม่กัน
+     */
+    const boxKind = boxKindOf(jobId);
+    if (boxKind && wantsSend) {
+      return sendError(res, 400, 'Bad request', BOX_LANE_NO_SEND);
+    }
     // จำกัดตามแผนก — ห้ามอ้าง jobId ข้ามแผนกเพื่อดึงกองผู้สมัครของใบขออื่น
-    const job = await getSiamrajUnitRequestById(jobId, await loadMatchingBuScope(req.user));
+    const job = boxKind ? await loadBoxJob(req.user, boxKind) : await getSiamrajUnitRequestById(jobId, await loadMatchingBuScope(req.user));
     if (!job) {
-      return sendError(res, 404, 'Not found', 'ไม่พบใบขอ ERP');
+      return sendError(res, 404, 'Not found', boxKind ? 'กล่องนี้ไม่มีประกาศที่เปิดอยู่ใน BU ของคุณ' : 'ไม่พบใบขอ ERP');
     }
 
-    // 🔴 ใบขอ ERP ไม่ครบ = ไม่ค้น ไม่ส่งโทร — กติกาเดียวกับจับคู่หลัก (26 พ.ย. 2569)
-    const blockedText = matchBlockedText(matchBlockersOf(job as Record<string, unknown>));
+    // 🔴 ใบขอ ERP ไม่ครบ = ไม่ค้น ไม่ส่งโทร — กติกาเดียวกับจับคู่หลัก (26 พ.ย. 2569) · กล่องลอยกันเฉพาะไม่มีจังหวัด
+    const blockers = matchBlockersOf(job as Record<string, unknown>);
+    if (boxKind && blockers.includes('place')) {
+      return sendError(res, 422, 'Unprocessable', BOX_LANE_NO_PLACE);
+    }
+    const blockedText = boxKind ? null : matchBlockedText(blockers);
     if (blockedText) {
       return sendError(res, 422, 'Unprocessable', blockedText);
     }

@@ -87,6 +87,21 @@ export function mapImportHeader(row: readonly unknown[]): {
 }
 
 /**
+ * แถว JSON (คีย์ = `IMPORT_COLUMNS[].key`) → ตารางแบบไฟล์ (หัวคอลัมน์ + แถวข้อมูล) — ปุ่ม "หาผู้สมัครเพิ่ม" ของกล่องลอย (8 ธ.ค. 2569)
+ * ส่งต่อให้ `mapImportHeader` + `planImportRows` ตัวเดียวกับไฟล์ ⇒ กติกาต่อแถวชุดเดียว · แถวที่ไม่ใช่ object = แถวว่าง (ไม่ผ่านเอง)
+ */
+export function importRowsFromJson(list: readonly unknown[]): unknown[][] {
+  const header = IMPORT_COLUMNS.map((c) => c.header);
+  const data = list.map((r) =>
+    IMPORT_COLUMNS.map((c) => {
+      const v = r && typeof r === 'object' ? (r as Record<string, unknown>)[c.key] : null;
+      return typeof v === 'string' || typeof v === 'number' ? v : '';
+    }),
+  );
+  return [header, ...data];
+}
+
+/**
  * เบอร์จากเซลล์ Excel — 🔴 Excel ตัดเลข 0 หน้าเบอร์ทิ้งเมื่อเซลล์เป็นตัวเลข (812345678)
  * ⇒ 9 หลักขึ้นต้น 6/8/9 เติม 0 · ขึ้นต้น 66 (11 หลัก) แปลงเป็น 0 · ที่เหลือส่งตามที่เห็น (ตัวตรวจกลางตัดสิน)
  */

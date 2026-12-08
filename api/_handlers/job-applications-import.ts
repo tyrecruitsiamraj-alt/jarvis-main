@@ -35,6 +35,7 @@ import { toE164Thai } from '../_lib/thaiPhone.js';
 import {
   IMPORT_COLUMNS,
   IMPORT_MAX_ROWS,
+  importRowsFromJson,
   IMPORT_SHEET_NAME,
   IMPORT_TEMPLATE_FILENAME,
   mapImportHeader,
@@ -130,7 +131,12 @@ async function handler(req: AuthedReq, res: ApiRes) {
 
     const raw = (await readJsonBody(req)) as Record<string, unknown> | null;
     const fileBase64 = typeof raw?.file_base64 === 'string' ? raw.file_base64.trim() : '';
-    if (!fileBase64) return sendError(res, 400, 'Bad request', 'ยังไม่ได้เลือกไฟล์');
+    /**
+     * รายชื่อจากปุ่ม "หาผู้สมัครเพิ่ม" ของกล่องลอย (8 ธ.ค. 2569) — แถวเป็น JSON แทนไฟล์ แล้วเดินกติกาเดียวกับไฟล์ทุกข้อ
+     * (สมัครซ้ำ 14 วัน · BU · ประกาศของกล่อง · PDPA · วิธีโทร) · คีย์ของแถว = `IMPORT_COLUMNS[].key`
+     */
+    const jsonRows = Array.isArray(raw?.rows) ? (raw!.rows as unknown[]) : null;
+    if (!fileBase64 && !jsonRows) return sendError(res, 400, 'Bad request', 'ยังไม่ได้เลือกไฟล์');
     if (fileBase64.length > MAX_BASE64_CHARS) return sendError(res, 400, 'Bad request', 'ไฟล์ใหญ่เกินไป');
     const dryRun = raw?.dry_run === true;
 
@@ -148,7 +154,10 @@ async function handler(req: AuthedReq, res: ApiRes) {
     let rows: unknown[][];
     let rawRows: unknown[][];
     let fileKind: ImportFileKind = 'excel';
-    try {
+    if (jsonRows) {
+      rows = importRowsFromJson(jsonRows);
+      rawRows = rows;
+    } else try {
       // Excel · Word · PDF (28 ต.ค. 2569) — ตารางหัวคอลัมน์ตามแบบฟอร์ม · รู้ชนิดจากเนื้อไฟล์
       ({ rows, raw: rawRows, kind: fileKind } = await readImportRows(
         Buffer.from(fileBase64, 'base64'),
@@ -387,6 +396,7 @@ async function handler(req: AuthedReq, res: ApiRes) {
         skipped: result.filter((r) => !r.ok).length,
         ...(jobId ? { job_id: jobId } : {}),
         ...(standaloneKind ? { standalone_kind: standaloneKind } : {}),
+        ...(jsonRows ? { source: 'box_search' } : {}),
         ...(ai ? { ai_queued: ai.queued, ai_skipped: ai.skipped.length } : {}),
       },
     });
