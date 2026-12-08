@@ -45,7 +45,7 @@ describe('หัวข้อกรอง "พร้อมประกาศไ�
 
   it('🔴 นับด้วยตัวเดียวกับชิปบนการ์ด · ทะเบียนยังไม่พร้อม = ไม่มีหัวข้อ/ไม่มีชิป · ใบปิดไม่มีชิป', () => {
     expect(BOARD).toContain('readinessOf: ledgerReady ? (j) => publishReadinessOf(j, readinessFacts) : null');
-    expect(BOARD).toContain('readiness={ledgerReady && !closedBox ? publishReadinessOf(job, readinessFacts) : null}');
+    expect(BOARD).toContain('readiness: ledgerReady && !closedBox ? publishReadinessOf(job, readinessFacts) : null,');
   });
 
   it('🔴 ลิงก์เก่า ?step= ถูกล้างทิ้ง (replace) · ไม่กรองด้วยขั้นอีก', () => {

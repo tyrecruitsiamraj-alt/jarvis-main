@@ -27,7 +27,10 @@ import { resolveApplyPositionPreset } from '@/lib/jobBoardPositionPreset';
 import JobBoardTopFilters from '@/components/jobs/JobBoardTopFilters';
 import { publicJobTitle } from '@/lib/publicJobTitle';
 import PrequestBadge from '@/components/jobs/PrequestBadge';
-import BoardJobCard from '@/components/jobs/BoardJobCard';
+import BoardJobCard, { type BoardJobCardProps } from '@/components/jobs/BoardJobCard';
+import { BOARD_TABLE_HEADS, BoardJobCompactCard, BoardJobRow } from '@/components/jobs/BoardJobLite';
+import { BOARD_LOOKS, BOARD_LOOK_LABEL, parseBoardLook, type BoardLook } from '@/lib/boardTodo';
+import { Table, TableBody, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import JobPublicFacts from '@/components/jobs/JobPublicFacts';
 import SearchField from '@/components/shared/SearchField';
 import PublicApplyDialog from '@/components/jobs/PublicApplyDialog';
@@ -534,6 +537,22 @@ const JobBoardView: React.FC<JobBoardViewProps> = ({
       { replace: true },
     );
   }, [stepParam, setSearchParams]);
+
+  /**
+   * หน้าตารายการใบขอ (เจ้าของ 8 ธ.ค. 2569 "ขอแบบกดเล่นดูได้ ที่ถ้าเลือกแล้วระบบจะได้แบบนั้นเลย") —
+   * การ์ดเต็ม (เดิม) / ตาราง / การ์ดสั้น · เก็บใน URL `?look=` · เลือกแล้วเหลือแบบเดียว ถอดปุ่มสลับ
+   */
+  const look = parseBoardLook(searchParams.get('look'));
+  const setLook = React.useCallback(
+    (next: BoardLook) =>
+      setSearchParams((prev) => {
+        const params = new URLSearchParams(prev);
+        if (next === 'full') params.delete('look');
+        else params.set('look', next);
+        return params;
+      }),
+    [setSearchParams],
+  );
 
   /** เขียนเลนลง URL (ขั้นย้ายไปเป็นหัวข้อ "ติดขั้น" ในตัวกรองแล้ว — 30 ก.ย. 2569) */
   const setSelection = React.useCallback(
@@ -1520,6 +1539,25 @@ const JobBoardView: React.FC<JobBoardViewProps> = ({
       </div>
     ) : null;
 
+  /** props ชุดเดียวของทุกหน้าตา (การ์ดเต็ม / ตาราง / การ์ดสั้น) — ตัวเลขทุกแบบมาจากที่เดียวกัน */
+  const cardProps = (job: JobRequest): BoardJobCardProps => ({
+    job,
+    readiness: ledgerReady && !closedBox ? publishReadinessOf(job, readinessFacts) : null,
+    applicants: breakdownLoaded ? countFor(applicantIdx, job.id) : breakdownFailed ? 'error' : null,
+    ai: aiCounts[job.id] ?? null,
+    closed: Boolean(closedBox),
+    onOpen: setPostingJob,
+    onApplicants: openApplicantsOf,
+    skip: skipIdx.get(job.id) ?? null,
+    release: releaseByJob.get(job.id) ?? null,
+    onImport: onImportJob,
+    so: soByJob ? soByJob.get(job.id) ?? [] : null,
+    postGroups: soPostSummary ? { statuses: soPostSummary.statuses, mine: soPostSummary.byRequest[requestNoOf(job.id)] ?? null } : null,
+    onAutopost: setAutopostJob,
+    actions: jobActions ? jobActions[job.id] ?? EMPTY_JOB_POST_ACTIONS : null,
+    onActions: (j, tab) => setActionsOf({ job: { id: j.id, title: `${jobBoardCardTitle(j)} · ${requestNoOf(j.id)}` }, tab }),
+  });
+
   return (
     <div className={isStaff ? 'relative' : 'relative bg-gradient-to-b from-primary/10 via-primary/[0.04] to-transparent'}>
       {isStaff ? (
@@ -1693,6 +1731,22 @@ const JobBoardView: React.FC<JobBoardViewProps> = ({
               {/* 🔴 "แสดง N จาก M ใบขอ · ต้องหาคน X อัตรา" (เจ้าของเลือกคำเอง 27 ก.ย. 2569) · N/X = ชุดที่การ์ดโชว์จริง รวมเลนที่กด (`flowJobs` · 5 ต.ค. 2569) ·
                   ตัวเลขยังบอกไม่ได้ = ไม่พิมพ์ (ห้ามขึ้น "0 ใบขอ" ปลอม) · ล้างตัวกรองโผล่เฉพาะตอนมีตัวกรอง */}
               <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                {/* ปุ่มสลับหน้าตา — ชั่วคราวให้เจ้าของลองเล่น (8 ธ.ค. 2569) · เลือกแล้วถอด */}
+                <div className="inline-flex rounded-full border border-border bg-card p-0.5" role="group" aria-label="หน้าตา" data-testid="board-look">
+                  {BOARD_LOOKS.map((k) => (
+                    <Button
+                      key={k}
+                      type="button"
+                      size="xs"
+                      variant={look === k ? 'default' : 'ghost'}
+                      aria-pressed={look === k}
+                      onClick={() => setLook(k)}
+                      className="rounded-full"
+                    >
+                      {BOARD_LOOK_LABEL[k]}
+                    </Button>
+                  ))}
+                </div>
                 {closedBox ? (
                   <span className={cn('rounded-full px-2 py-0.5 font-medium', TONE.neutral.chip)}>
                     {JOB_BOX_LABEL[closedBox]}
@@ -1862,29 +1916,14 @@ const JobBoardView: React.FC<JobBoardViewProps> = ({
               <p className="mt-1 text-xs text-muted-foreground">ลองเอาบางค่าออก หรือกด "ล้าง" ในแถบตัวกรอง</p>
             </div>
           ) : null}
-          {visibleJobs.map((job) =>
+          {(isStaff && look === 'table' ? [] : visibleJobs).map((job) =>
             isStaff ? (
               /* 🔴 ฝั่งเจ้าหน้าที่ = การ์ดย่อ 5 บรรทัด (แบบ A · 27 ก.ย. 2569) — การ์ดข้างล่างเหลือของหน้าสมัครสาธารณะ */
-              <BoardJobCard
-                key={job.id}
-                job={job}
-                readiness={ledgerReady && !closedBox ? publishReadinessOf(job, readinessFacts) : null}
-                applicants={
-                  breakdownLoaded ? countFor(applicantIdx, job.id) : breakdownFailed ? 'error' : null
-                }
-                ai={aiCounts[job.id] ?? null}
-                closed={Boolean(closedBox)}
-                onOpen={setPostingJob}
-                onApplicants={openApplicantsOf}
-                skip={skipIdx.get(job.id) ?? null}
-                release={releaseByJob.get(job.id) ?? null}
-                onImport={onImportJob}
-                so={soByJob ? soByJob.get(job.id) ?? [] : null}
-                postGroups={soPostSummary ? { statuses: soPostSummary.statuses, mine: soPostSummary.byRequest[requestNoOf(job.id)] ?? null } : null}
-                onAutopost={setAutopostJob}
-                actions={jobActions ? jobActions[job.id] ?? EMPTY_JOB_POST_ACTIONS : null}
-                onActions={isStaff ? (j, tab) => setActionsOf({ job: { id: j.id, title: `${jobBoardCardTitle(j)} · ${requestNoOf(j.id)}` }, tab }) : undefined}
-              />
+              look === 'compact' ? (
+                <BoardJobCompactCard {...cardProps(job)} key={job.id} />
+              ) : (
+                <BoardJobCard {...cardProps(job)} key={job.id} />
+              )
             ) : (
             <Card
               key={job.id}
@@ -2229,6 +2268,26 @@ const JobBoardView: React.FC<JobBoardViewProps> = ({
             ),
           )}
         </div>
+        {isStaff && look === 'table' && visibleJobs.length > 0 ? (
+          <div className="overflow-hidden rounded-2xl border border-border bg-card shadow-sm" data-testid="board-lite-table">
+            <Table className="min-w-[60rem]">
+              <TableHeader>
+                <TableRow className="bg-muted/40 hover:bg-muted/40">
+                  {BOARD_TABLE_HEADS.map((h, i) => (
+                    <TableHead key={`${h}-${i}`} className="h-9 px-3 text-xs">
+                      {h}
+                    </TableHead>
+                  ))}
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {visibleJobs.map((job) => (
+                  <BoardJobRow {...cardProps(job)} key={job.id} />
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+        ) : null}
         </div>
 
         {/* แถบเลขหน้า — ตัวเดียวกับหน้าหน่วยงาน/ผู้สมัคร เลือกจำนวนต่อหน้าได้ (20/40/60/100) */}

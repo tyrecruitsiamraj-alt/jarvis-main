@@ -115,7 +115,7 @@ describe('ขาดแล้วกดส่งไม่ได้', () => {
     expect(dlg).toContain("disabled={busy !== null || problems.length > 0 || openOrder !== null}");
     expect(dlg).toContain('data-testid="autopost-problems"');
     expect(read('src/components/jobs/BoardJobCard.tsx')).toContain('data-testid="board-card-autopost"');
-    expect(read('src/components/jobs/JobBoardView.tsx')).toContain('onAutopost={setAutopostJob}');
+    expect(read('src/components/jobs/JobBoardView.tsx')).toContain('onAutopost: setAutopostJob,');
   });
 });
 

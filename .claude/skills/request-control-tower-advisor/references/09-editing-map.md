@@ -15098,3 +15098,16 @@ Choice: ข้อ 5 "เหลือแค่ที่ยังไม่จบ" 
 - `src/pages/public/PublicPostingApplyPage.tsx` — คอม + BU ตั้ง LIFF = ปุ่ม "สมัครทาง LINE" ไป liff.line.me ตรง (แทน QR) · ไม่ได้ตั้ง LIFF = QR เดิม
 - เทสต์ `tests/api/manualPostShortComment2569-12-08.test.ts` · `tests/api/applyViaLiff2569-12-08.test.ts`
 - Autopost แบบ `short_comment` (รูป + ข้อความสั้น · ข้อความเต็มในคอมเมนต์ · 8 ธ.ค. 2569): `src/lib/soScraping.ts` (`SHORT_POST_MAX` ที่เดียว · `short_text` ใน snapshot · ตรวจทั้งหน้าเว็บและ server) · `AutopostDialog.tsx` ช่อง "ข้อความโพสต์" · phone-box ไม่รับ (`matching-job-postings.ts`) · ฝั่ง So Scraping: `jobs.post_text` + `autopost/server/jarvis-post-image.js` `shortTextFor` + `caption-comment.js` `splitCaption(shortText)` · เทสต์ `tests/api/autopostShortComment2569-12-08.test.ts`
+
+## หน้าโพสต์ประกาศ: สลับหน้าตา การ์ดเต็ม / ตาราง / การ์ดสั้น (8 ธ.ค. 2569)
+
+เจ้าของ "ดูยากๆ ดูงงๆ" · "ขอแบบกดเล่นดูได้ ที่ถ้าเลือกแล้วระบบจะได้แบบนั้นเลย" — ปุ่มสลับชั่วคราว เลือกแล้วเหลือแบบเดียว ถอดปุ่ม
+
+| ไฟล์ | หน้าที่ |
+|---|---|
+| `src/lib/boardTodo.ts` | ป้าย "ต้องทำต่อ" (`boardTodoOf`: ขาด… · ไม่มีเบอร์เจ้าหน้าที่ · ยังไม่โพสต์ · Autopost ไม่สำเร็จ · รอส่ง AI) + `BOARD_LOOKS`/`parseBoardLook` (`?look=`) |
+| `src/components/jobs/BoardJobLite.tsx` | `BoardJobRow` (ตาราง) · `BoardJobCompactCard` (การ์ดสั้น) — props เดียวกับ `BoardJobCard` ไม่มีรายละเอียดงาน (ดูในป๊อปประกาศ) |
+| `src/components/jobs/JobBoardView.tsx` | `cardProps(job)` = props ชุดเดียวของทุกหน้าตา · ปุ่มสลับ `data-testid="board-look"` |
+| `tests/api/boardTodo2569-12-08.test.ts` | ตัวคิดป้าย + ล็อกว่าทุกหน้าตาใช้ `cardProps` |
+
+🔴 ตัวเลขทุกแบบมาจากตัวคิดเดิม (`publishReadiness` · `postGroupBuckets` · ยอดผู้สมัคร/ส่ง AI) — ห้ามคิดเลขใหม่ในไฟล์หน้าตา

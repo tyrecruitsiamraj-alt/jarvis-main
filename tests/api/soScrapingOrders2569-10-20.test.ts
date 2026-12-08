@@ -132,7 +132,7 @@ describe('ตามงานได้โดยไม่ต้องเปิด�
     const actions = read('src/components/jobs/BoardCardActions.tsx');
     expect(actions).toContain("a!.autopost.orders === 0 ? 'ยังไม่สั่ง'");
     expect(actions).toContain('testId="board-action-scrap"');
-    expect(read('src/components/jobs/JobBoardView.tsx')).toContain('so={soByJob ? soByJob.get(job.id) ?? [] : null}');
+    expect(read('src/components/jobs/JobBoardView.tsx')).toContain('so: soByJob ? soByJob.get(job.id) ?? [] : null,');
     expect(read('src/lib/boardFilters.ts')).toContain("key: 'so',");
   });
   it('แจ้งเตือนคนสั่งเมื่อ โพสต์แล้ว / เสร็จ / ไม่รับงาน — ครั้งเดียวต่อสถานะ · กดแล้วเปิดใบนั้น', () => {
