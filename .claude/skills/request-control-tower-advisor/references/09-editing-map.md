@@ -15121,3 +15121,8 @@ Choice: ข้อ 5 "เหลือแค่ที่ยังไม่จบ" 
 - แจ้ง admin/supervisor `call_script_bad` วันละครั้งต่อบท ลิงก์ `/settings?tab=callScripts` · เทสต์ `tests/api/spokenScriptCheck2569-12-08.test.ts`
 - ยังไม่ครอบ: ทางจัดแผนติดตามใหม่ (`refreshFollowReminderPayload` · resync) ที่ update payload แถวเดิม — แถวบทผิดไม่มีในคิวตั้งแต่แรก
 - บทคนจาก Scrap ไม่รู้เว็บ (8 ธ.ค. 2569 Choice เจ้าของ): `buildScrapQuestions` ยุบ "บนเว็บ เว็บหางาน" เป็น "บนเว็บหางาน" หลังแทนค่า (ครอบบทที่แก้เองด้วย) · ไม่พูด "เคยสมัครไว้กับเรา" · เทสต์ใน `tests/api/scrapApplicants2569-11-25.test.ts`
+
+### ป๊อปโพสต์เตือน "ติดต่อระบบ So Scraping ไม่ได้" ผิด (8 ธ.ค. 2569)
+- 30 วันเตือน 5 ครั้ง So Scraping เริ่มงานจริงทั้ง 5 (รอบเครื่องเกิด 0–14 วิหลังเตือน) · ต้นเหตุ start ตอบช้า แต่ Jarvis รอ 10 วิ
+- `api/_lib/soScrapingOptions.ts`: start รอ `START_TIMEOUT_MS` 30 วิ · ไม่ตอบ → `soRequestTaken` ถาม `/status` 2 รอบ (ใบออกจาก pending หรือมีรอบเครื่อง = เริ่มแล้ว) · ถามไม่ได้/ยัง pending = `SO_START_UNREACHABLE` เหมือนเดิม
+- เวลารวมต้องไม่เกิน proxy_read_timeout 60 วิของ `docker/nginx.conf` · เทสต์ `tests/api/soStartNoFalseAlarm2569-12-08.test.ts`

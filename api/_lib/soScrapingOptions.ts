@@ -21,6 +21,14 @@ export const SO_DEFAULT_BASE_URL = 'https://so-scraping.vercel.app';
 export const SO_OPTIONS_PATH = '/api/integrations/jarvis/options';
 export const SO_START_PATH = '/api/integrations/jarvis/start';
 const TIMEOUT_MS = 10_000;
+/**
+ * เริ่มงานรอนานกว่าอ่านข้อมูล (8 ธ.ค. 2569) — So Scraping ตอบ start ช้าได้ถึง ~18 วิ (วัดจากเวลาที่รอบเครื่องเกิดจริง) (ตรวจรายชื่อใบ + เข้าคิวเครื่อง)
+ * เดิมใช้ 10 วิเหมือนอ่าน ⇒ ป๊อปขึ้น "ติดต่อไม่ได้" 5 ครั้งใน 30 วัน ทั้งที่ So Scraping เริ่มงานจริงทุกครั้ง
+ */
+const START_TIMEOUT_MS = 30_000;
+/** ถามสถานะหลัง start ไม่ตอบ — รวมทั้งหมดต้องไม่เกิน proxy_read_timeout 60 วิของ nginx (30 + 5 + 3 + 5) */
+const TAKEN_TIMEOUT_MS = 5_000;
+export const SO_START_UNREACHABLE = 'ติดต่อระบบ So Scraping ไม่ได้ คำสั่งบันทึกแล้ว กดเริ่มงานอีกครั้งได้';
 
 type KeyRow = { base_url: string; key_enc: string | null; key_hint: string | null; updated_by: string | null; updated_at: Date | string | null };
 
@@ -218,9 +226,15 @@ export type SoStartResult =
   | { state: 'error'; message: string }
   | { state: 'skipped' };
 
-export async function callSoStart(baseUrl: string, key: string, requestNo: string, fetchImpl: typeof fetch = fetch): Promise<SoStartResult> {
+export async function callSoStart(
+  baseUrl: string,
+  key: string,
+  requestNo: string,
+  fetchImpl: typeof fetch = fetch,
+  timeoutMs: number = START_TIMEOUT_MS,
+): Promise<SoStartResult> {
   const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
   let res: Response;
   try {
     res = await fetchImpl(`${baseUrl}${SO_START_PATH}`, {
@@ -230,7 +244,7 @@ export async function callSoStart(baseUrl: string, key: string, requestNo: strin
       signal: ctrl.signal,
     });
   } catch {
-    return { state: 'error', message: 'ติดต่อระบบ So Scraping ไม่ได้ คำสั่งบันทึกแล้ว กดเริ่มงานอีกครั้งได้' };
+    return { state: 'error', message: SO_START_UNREACHABLE };
   } finally {
     clearTimeout(timer);
   }
@@ -298,9 +312,51 @@ export async function fetchSoStatusOf(
   }
 }
 
-/** เรียก start ด้วย key ที่บันทึกไว้ — ยังไม่ใส่ key = ข้าม (So Scraping หยิบคำขอ pending เองแบบเดิม) */
-export async function startSoRequest(requestNo: string | null): Promise<SoStartResult> {
-  const k = await loadSoKey();
+/**
+ * So Scraping รับใบนี้ไปแล้วหรือยัง (ถาม `/status`) — ใบออกจาก pending หรือมีรอบเครื่องแล้ว = รับแล้ว
+ * ถามไม่ได้/ไม่พบ = null (ไม่รู้) · ใช้หลังเรียก start แล้วไม่ได้คำตอบ ก่อนบอกคนว่าติดต่อไม่ได้
+ */
+export async function soRequestTaken(baseUrl: string, key: string, requestNo: string, fetchImpl: typeof fetch = fetch): Promise<boolean | null> {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), TAKEN_TIMEOUT_MS);
+  try {
+    const res = await fetchImpl(`${baseUrl}${SO_STATUS_PATH}?request_no=${encodeURIComponent(requestNo)}`, {
+      headers: { 'x-api-key': key, accept: 'application/json' },
+      signal: ctrl.signal,
+    });
+    if (!res.ok) return null;
+    const body = ((await res.json().catch(() => null)) ?? {}) as { requests?: unknown };
+    const list = Array.isArray(body.requests) ? (body.requests as Array<Record<string, unknown>>) : [];
+    const hit = list.find((r) => r && String(r.request_no ?? '').trim() === requestNo && r.type !== 'unknown');
+    if (!hit) return null;
+    const st = typeof hit.jarvis_status === 'string' ? hit.jarvis_status : '';
+    return (st !== '' && st !== 'pending') || (typeof hit.run_status === 'string' && hit.run_status !== '');
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * เรียก start ด้วย key ที่บันทึกไว้ — ยังไม่ใส่ key = ข้าม (So Scraping หยิบคำขอ pending เองแบบเดิม)
+ * 🔴 ไม่ได้คำตอบ ≠ ไม่ได้เริ่ม (8 ธ.ค. 2569 ป๊อปเตือนผิด 5/5 ครั้ง) — ถามสถานะซ้ำก่อน รับแล้ว = เริ่มแล้ว · ยังไม่รับจริงค่อยบอกติดต่อไม่ได้
+ */
+export async function startSoRequest(
+  requestNo: string | null,
+  deps: { fetchImpl?: typeof fetch; sleep?: (ms: number) => Promise<void>; key?: { baseUrl: string; key: string } | null } = {},
+): Promise<SoStartResult> {
+  const k = deps.key !== undefined ? deps.key : await loadSoKey();
   if (!k || !requestNo) return { state: 'skipped' };
-  return callSoStart(k.baseUrl, k.key, requestNo);
+  const fetchImpl = deps.fetchImpl ?? fetch;
+  const r = await callSoStart(k.baseUrl, k.key, requestNo, fetchImpl);
+  if (r.state !== 'error' || r.message !== SO_START_UNREACHABLE) return r;
+  const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((done) => setTimeout(done, ms)));
+  for (let i = 0; i < 2; i += 1) {
+    if (await soRequestTaken(k.baseUrl, k.key, requestNo, fetchImpl)) {
+      return { state: 'started', worker: null, preflightQueued: false, queued: null, message: null };
+    }
+    if (i < 1) await sleep(3_000);
+  }
+  return r;
 }
