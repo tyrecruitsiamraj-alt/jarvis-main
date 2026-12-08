@@ -128,7 +128,7 @@ const AddCandidatePage: React.FC = () => {
         setError(
           fromApi ||
             (r.status === 401
-              ? 'ไม่มี session (Missing auth cookie) — ล็อกอินด้วยอีเมล/รหัสผ่าน'
+              ? 'หลุดจากระบบแล้ว เข้าสู่ระบบใหม่อีกครั้ง'
               : `บันทึกไม่สำเร็จ (HTTP ${r.status}) — ตรวจสอบ PostgreSQL และตาราง jarvis_rm.candidates`),
         );
         return;

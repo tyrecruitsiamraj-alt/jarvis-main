@@ -81,6 +81,9 @@ function meetsRole(userRole: UserRole, allowed: UserRole[]): boolean {
   return allowed.some((r) => meetsMinimumRole(userRole, r));
 }
 
+/** ไม่มี/หมดอายุ session — ข้อความนี้ขึ้นบนจอของคนใช้ */
+export const SESSION_GONE_TEXT = 'หลุดจากระบบแล้ว เข้าสู่ระบบใหม่อีกครั้ง';
+
 /**
  * Wrap a handler that requires a valid JWT. Optionally require minimum role(s).
  */
@@ -94,7 +97,8 @@ export function withAuth<T extends ApiReq>(
     const token =
       getTokenFromReq(req) || (!isProductionRuntime() ? getTokenFromAuthHeader(req) : null);
     if (!token) {
-      return sendError(res, 401, 'Unauthorized', 'Missing auth cookie');
+      // คำนี้ขึ้นบนจอตรง ๆ (ป๊อปสั่งโพสต์ 8 ธ.ค. 2569 ขึ้นข้อความอังกฤษตอนหลุดระบบ) ⇒ เป็นคำไทยที่บอกว่าต้องทำอะไร
+      return sendError(res, 401, 'Unauthorized', SESSION_GONE_TEXT);
     }
     try {
       const user = verifyAuthToken(token);
@@ -108,13 +112,13 @@ export function withAuth<T extends ApiReq>(
         if (live !== 'unknown') user.role = live.role;
       }
       if (allowed && allowed.length > 0 && !meetsRole(user.role, allowed)) {
-        return sendError(res, 403, 'Forbidden', 'Insufficient role');
+        return sendError(res, 403, 'Forbidden', 'บัญชีนี้ไม่มีสิทธิ์ทำรายการนี้');
       }
       await handler({ ...req, user }, res);
     } catch (e) {
       const message = e instanceof Error ? e.message : String(e);
       if (message.includes('jwt') || message.includes('token') || message.includes('secret')) {
-        return sendError(res, 401, 'Unauthorized', 'Invalid or expired session');
+        return sendError(res, 401, 'Unauthorized', SESSION_GONE_TEXT);
       }
       return handleApiError(res, e, 'withAuth');
     }

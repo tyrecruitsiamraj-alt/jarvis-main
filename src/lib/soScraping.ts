@@ -259,11 +259,24 @@ export function soStatusView(r: { status: string; created_at: string; notes?: st
   return { label: SO_STATUS_LABEL[status], tone, open: status === 'pending' || status === 'in_progress', waitLong };
 }
 
+/** ข้อความดิบจากเครื่องโพสต์ (QA 5 ธ.ค. 2569 ข้อ 34) — คำสั่งเบราว์เซอร์/รหัสเครือข่าย = เปิด Facebook ไม่ได้ */
+const SO_MACHINE_ERROR = /page\.\w+|net::ERR_|Error:|ECONN|ETIMEDOUT/u;
+const SO_MACHINE_ERROR_TEXT = 'เครื่องโพสต์เปิด Facebook ไม่ได้';
+
+/**
+ * เหตุรายกลุ่มในตาราง "ทำอะไรไปแล้ว" (8 ธ.ค. 2569 ขึ้น "page.goto: net::ERR_CERT_AUTHORITY_INVALID at https://…")
+ * ข้อความดิบของเครื่อง → คำเดียวกับ "เหตุผล:" ของใบ · ข้อความอื่น (คำไทยจาก So Scraping) ขึ้นตามเดิม · ว่าง = null
+ */
+export function soPostErrorText(error: string | null | undefined): string | null {
+  const t = (error ?? '').trim();
+  if (!t) return null;
+  return SO_MACHINE_ERROR.test(t) ? SO_MACHINE_ERROR_TEXT : t;
+}
+
 /** เหตุที่ไม่สำเร็จจาก notes — ตัด "ตีกลับ: " ที่ So Scraping ใส่ข้างหน้า (4 พ.ย. 2569 ฉบับ 9) · ว่าง = null */
 export function soRejectReason(notes: string | null | undefined): string | null {
   let t = (notes ?? '').replace(/^\s*ตีกลับ\s*[:：]\s*/u, '').trim();
-  // ข้อความดิบจากเครื่องโพสต์ (QA 5 ธ.ค. 2569 ข้อ 34) — คำสั่งเบราว์เซอร์/รหัสเครือข่าย = เปิด Facebook ไม่ได้
-  t = t.replace(/\((?:[^()]*?)(?:page\.\w+|net::ERR_|Error:|ECONN|ETIMEDOUT)[^()]*\)/u, '(เครื่องโพสต์เปิด Facebook ไม่ได้)');
+  t = t.replace(/\((?:[^()]*?)(?:page\.\w+|net::ERR_|Error:|ECONN|ETIMEDOUT)[^()]*\)/u, `(${SO_MACHINE_ERROR_TEXT})`);
   // "Facebook ไม่รับโพสต์: … → กลุ่ม 123 — <ข้อความที่อ่านมาจากหน้า Facebook>" = ตัดส่วนหลังทิ้ง เหลือแค่ว่าไม่รับ
   t = t.replace(/(Facebook ไม่รับโพสต์)\s*[:：][\s\S]*$/u, '$1');
   return t || null;

@@ -159,12 +159,14 @@ export async function fetchSoRunMessage(requestNo: string): Promise<string | nul
 }
 
 /**
- * ข้อความรอบล่าสุดจาก So Scraping ที่ขึ้นจอ — "Worker run completed" ไม่โชว์ (เจ้าของ 13 พ.ย. 2569 Choice "ไม่โชว์":
+ * ข้อความรอบล่าสุดจาก So Scraping ที่ขึ้นจอ — ข้อความอังกฤษของเครื่อง ("Worker run completed/failed") ไม่โชว์ (เจ้าของ 13 พ.ย. 2569 Choice "ไม่โชว์":
  * ป้ายสถานะบอกว่าโพสต์แล้วอยู่แล้ว) · ข้อความอื่น (ข้ามกลุ่ม · เตือน) ขึ้นตามเดิม
  */
 export function soRunMessageShown(raw: string | null | undefined): string | null {
   const m = (raw ?? '').trim();
-  if (!m || /^worker run completed\.?$/i.test(m)) return null;
+  // 8 ธ.ค. 2569 จอขึ้น "Worker run failed" ใต้ป้าย "ไม่สำเร็จ" — ข้อความรอบงานที่ไม่มีคำไทย = บันทึกของเครื่อง ไม่ใช่คำบอกคน
+  // (Worker run completed/failed · preflight completed) ป้ายสถานะ + "เหตุผล:" บอกแทนอยู่แล้ว
+  if (!m || !/[\u0E00-\u0E7F]/u.test(m)) return null;
   return m;
 }
 

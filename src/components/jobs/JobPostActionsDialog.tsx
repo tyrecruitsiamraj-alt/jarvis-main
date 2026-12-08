@@ -12,7 +12,7 @@ import { SO_POST_STATUS_TONE } from '@/components/dashboard-trends/stuck/SoPostG
 import { cn } from '@/lib/utils';
 import { DASH, TONE } from '@/lib/designTokens';
 import { formatDateTimeTh } from '@/lib/dateTh';
-import { soStatusView, soStuckLine } from '@/lib/soScraping';
+import { soPostErrorText, soStatusView, soStuckLine } from '@/lib/soScraping';
 import { fetchJobPostActionsDetail, type JobPostActionsDetail } from '@/lib/jobPostActionsApi';
 import type { BoardActionTab } from './BoardCardActions';
 import { postGroupBuckets } from '@/lib/jobPostActions';
@@ -279,7 +279,7 @@ export function JobPostActionsPanel({
                                 </a>
                               </Button>
                             ) : (
-                              <span className={DASH.sub}>{r.error ?? '—'}</span>
+                              <span className={DASH.sub}>{soPostErrorText(r.error) ?? '—'}</span>
                             )}
                           </TableCell>
                         </TableRow>

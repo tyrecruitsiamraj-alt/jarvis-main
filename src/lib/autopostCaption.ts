@@ -242,7 +242,13 @@ export function buildShortPostText(job: JobRequest, opts: { contact: AutopostCon
     ? first.replace(/\s*\(หน่วยงาน[^)]*\)\s*$/, '').trim()
     : `รับสมัคร${publicJobTitle(job).trim()}`;
   const income = autopostIncome(job);
-  const money = income && income.total ? `รายได้ ${NUM.format(income.total)}++ บาท/${income.unit}` : '';
+  // บรรทัดรายได้ในข้อความเต็มชนะยอดจากใบขอ (เจ้าของ 8 ธ.ค. 2569 Choice "ใช้ตัวเลขจากข้อความเต็ม":
+  // ทดสอบเว็บจริง ใบ กฟภ. ข้อความสั้นขึ้น 16,304++ แต่ข้อความเต็มที่ทีมแก้เขียน 16,000-18,000 ⇒ โพสต์กับคอมเมนต์ต้องตรงกัน)
+  const captionMoney = (opts.caption ?? '')
+    .split('\n')
+    .map((l) => l.trim().replace(/^💰\s*/u, ''))
+    .find((l) => /^รายได้\s*\S/u.test(l));
+  const money = captionMoney ?? (income && income.total ? `รายได้ ${NUM.format(income.total)}++ บาท/${income.unit}` : '');
   const place = workplaceText(job);
   const phone = opts.contact ? phoneDigits(opts.contact.phone) : '';
   const name = opts.contact?.name?.trim();
