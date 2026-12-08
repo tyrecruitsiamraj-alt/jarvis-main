@@ -307,7 +307,7 @@ export function AutopostBody({
    * รูป + ข้อความสั้น (เจ้าของ 8 ธ.ค. 2569 Choice "เลือกตอนสั่ง") — ข้อความสั้นร่างเดียวกับโพสต์เอง (`buildShortPostText`) แก้ได้
    * ไม่บันทึกกับใบขอ (อยู่ในใบสั่งโพสต์) · กล่องลอยส่งได้แค่ phone-box ⇒ ไม่มีร่าง
    */
-  const shortDraft = React.useMemo(() => (box ? '' : buildShortPostText(job, { contact })), [box, job, contact]);
+  const shortDraft = React.useMemo(() => (box ? '' : buildShortPostText(job, { contact, caption })), [box, job, contact, caption]);
   const [shortText, setShortText] = React.useState('');
   const [shortEdited, setShortEdited] = React.useState(false);
   React.useEffect(() => {

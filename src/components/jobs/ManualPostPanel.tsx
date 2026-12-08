@@ -92,7 +92,7 @@ export default function ManualPostPanel({ job, onChanged }: { job: JobRequest; o
    */
   const [postStyle, setPostStyle] = React.useState<'full' | 'short'>('full');
   const short = postStyle === 'short';
-  const shortDraft = React.useMemo(() => buildShortPostText(job, { contact }), [job, contact]);
+  const shortDraft = React.useMemo(() => buildShortPostText(job, { contact, caption }), [job, contact, caption]);
   const [shortText, setShortText] = React.useState('');
   const [shortEdited, setShortEdited] = React.useState(false);
   React.useEffect(() => {

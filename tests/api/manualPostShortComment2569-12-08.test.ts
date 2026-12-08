@@ -52,6 +52,14 @@ describe('ข้อความโพสต์แบบสั้น', () => {
     expect(t2).toContain('รายได้ 18,200++ บาท/เดือน');
     expect(t2).toContain('โทร 0900000000 (คุณทดสอบ)');
   });
+  it('ทีมแก้แคปชั่นไว้ = ใช้บรรทัดแรก "รับสมัคร…" แทนชื่อตำแหน่งจากใบขอ · ตัด (หน่วยงาน …) · ไม่ขึ้นต้นรับสมัคร = ใช้ชื่อจากใบขอ', () => {
+    const edited = 'รับสมัครพนักงานรับรถจอด Valet parking (หน่วยงาน บริษัทตัวอย่าง)\n📍 กรุงเทพ\nสมัครงานได้ที่ : (ลิงก์)';
+    const t = buildShortPostText({ ...JOB, job_description_code_1: 'ทดแทนงาน' } as JobRequest, { contact: CONTACT, caption: edited });
+    expect(t.startsWith('รับสมัครพนักงานรับรถจอด Valet parking รายได้')).toBe(true);
+    expect(t).not.toContain('หน่วยงาน');
+    expect(t).not.toContain('ทดแทนงาน');
+    expect(buildShortPostText(JOB, { contact: CONTACT, caption: 'ด่วน! งานดี\nรายละเอียด' }).startsWith('รับสมัครพนักงานรับรถจอด')).toBe(true);
+  });
   it('ไม่มีคนสรรหา = ไม่มีส่วนโทร', () => {
     expect(buildShortPostText(JOB, { contact: null })).not.toContain('โทร');
   });
@@ -68,6 +76,7 @@ describe('ป๊อปโพสต์เอง: เลือกแบบโพ�
   it('แบบสั้น: ปุ่มคัดลอกข้อความโพสต์ (ข้อความสั้น) + คัดลอกคอมเมนต์ (ข้อความเต็มที่มีลิงก์) · เกิน 130 กดเตรียมโพสต์ไม่ได้', () => {
     expect(src).toContain('data-testid="manual-post-copy-comment"');
     expect(src).toContain("what === 'comment' || !short ? textOf(r) : shortText");
+    expect(src).toContain('buildShortPostText(job, { contact, caption })');
     expect(src).toContain('shortBad || !caption.includes');
     expect(src).toContain('shortText.length > SHORT_POST_MAX');
   });

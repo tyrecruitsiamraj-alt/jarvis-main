@@ -38,7 +38,7 @@ describe('ป๊อป Autopost + เส้นส่ง', () => {
   const dialog = readFileSync('src/components/jobs/AutopostDialog.tsx', 'utf8');
   const api = readFileSync('api/_handlers/matching-job-postings.ts', 'utf8');
   it('แบบสั้น: ช่องข้อความโพสต์ร่างจากตัวเดียวกับโพสต์เอง · ข้อความเต็มเป็นคอมเมนต์แรก · ส่ง shortText ไปในใบสั่ง', () => {
-    expect(dialog).toContain('buildShortPostText(job, { contact })');
+    expect(dialog).toContain('buildShortPostText(job, { contact, caption })');
     expect(dialog).toContain('data-testid="autopost-short-text"');
     expect(dialog).toContain("{shortMode ? 'คอมเมนต์แรก' : 'ข้อความประกาศ'}");
     expect(dialog).toContain('{ mode, caption: finalCaption, groupIds: picked, shortText }');

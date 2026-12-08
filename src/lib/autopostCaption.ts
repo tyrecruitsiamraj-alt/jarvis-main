@@ -219,9 +219,15 @@ export { SHORT_POST_MAX };
  * ═══ โพสต์แบบสั้น + คอมเมนต์ (เจ้าของ 8 ธ.ค. 2569 "แคปชั่นไม่เกิน 130 ตัวอักษร" · Choice "ตำแหน่ง รายได้ โซน เบอร์") ═══
  * ตัวโพสต์ = ตำแหน่ง · รายได้ · โซน · เบอร์คนสรรหา · รายละเอียดเต็ม + ลิงก์สมัครไปอยู่คอมเมนต์แรก (`buildAutopostCaption`)
  * ยาวเกิน = ตัดโซนก่อน แล้วค่อยตัดชื่อตำแหน่ง · รายได้กับเบอร์ห้ามหาย
+ * `caption` = ข้อความเต็มที่ทีมแก้ไว้ — บรรทัดแรก "รับสมัคร…" ชนะชื่อตำแหน่งจากใบขอ (ทดสอบเว็บจริง 8 ธ.ค. 2569:
+ *   สมิติเวช ใบขอ ERP เป็น "ทดแทนงาน" แต่ทีมแก้แคปชั่นเป็น "พนักงานรับรถจอด Valet parking") · ตัด "(หน่วยงาน …)" ท้ายบรรทัด
  */
-export function buildShortPostText(job: JobRequest, opts: { contact: AutopostContact }): string {
-  const head = `รับสมัคร${publicJobTitle(job).trim()}`;
+const CAPTION_HEAD = /^รับสมัคร\S/;
+export function buildShortPostText(job: JobRequest, opts: { contact: AutopostContact; caption?: string | null }): string {
+  const first = (opts.caption ?? '').split('\n')[0]?.trim() ?? '';
+  const head = CAPTION_HEAD.test(first)
+    ? first.replace(/\s*\(หน่วยงาน[^)]*\)\s*$/, '').trim()
+    : `รับสมัคร${publicJobTitle(job).trim()}`;
   const income = autopostIncome(job);
   const money = income && income.total ? `รายได้ ${NUM.format(income.total)}++ บาท/${income.unit}` : '';
   const place = workplaceText(job);
