@@ -20,7 +20,7 @@ describe('ประกาศล่าสุดบนการ์ดกล่อ�
 
   it('กล่องงานส่งแถวทะเบียนประกาศของใบให้การ์ด (จับคู่ด้วย buildJobKeyIndex)', () => {
     const view = read('src/components/jobs/JobBoardView.tsx');
-    expect(view).toContain('release: releaseByJob.get(job.id) ?? null,');
+    expect(view).toContain('release={releaseByJob.get(job.id) ?? null}');
     expect(view).toMatch(/releaseByJob = useMemo\(\s*\(\) => buildJobKeyIndex/);
   });
 
