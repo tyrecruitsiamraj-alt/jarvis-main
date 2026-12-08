@@ -63,9 +63,12 @@ export default function BoardCardActions({
   so,
   onOpen,
   manualOnly = false,
+  boxMode = false,
 }: {
-  /** กล่องลอย (16 พ.ย. 2569) — สั่ง Autopost/Scrap ไม่ได้ เหลือกล่องโพสต์เองกล่องเดียว */
+  /** กล่องโพสต์เองกล่องเดียว (ไม่มี Autopost/Scrap) */
   manualOnly?: boolean;
+  /** กล่องลอย (8 ธ.ค. 2569 สั่ง Autopost ผ่าน phone-box ได้แล้ว) — Autopost + โพสต์เอง · ไม่มี Scrap */
+  boxMode?: boolean;
   /** null = ยังโหลดไม่มา/โหลดไม่ได้ (ขึ้นขีด ไม่ขึ้น 0 ปลอม) */
   actions: JobPostActionsSummary | null;
   /** ผลรายกลุ่มจาก So Scraping ของใบนี้ (ตัวเดียวกับหน้าภาพรวม) · null = ยังไม่มี/อ่านไม่ได้ */
@@ -118,7 +121,7 @@ export default function BoardCardActions({
         />
         <Foot text={dash ? null : `คลิก ${th(a!.manual.clicks)}`} />
       </Box>
-      {manualOnly ? null : (
+      {manualOnly || boxMode ? null : (
       <Box testId="board-action-scrap" title="Scrap" right={dash ? '—' : a!.scrap.orders === 0 ? 'ยังไม่สั่ง' : `สั่ง ${th(a!.scrap.orders)} ครั้ง`} onClick={() => onOpen('scrap')}>
         {/* ตัวเลขแบบเดียวกับกล่องอื่น (เจ้าของ 20 พ.ย. 2569 "ทำไมไม่แจ้งเป็นตัวเลขเหมือนกับอันอื่นๆ") — เดิมช่องเดียวบอกสถานะล่าสุด */}
         <Cells

@@ -24,18 +24,45 @@ import { isSiamrajRequestInScope, loadScopedRequestNoSet } from '../_lib/siamraj
 import { listSoGroups } from '../_lib/soScrapingGroups.js';
 import { fetchSoOptions, fetchSoRunMessage, fetchSoStatusOf, SoOptionsError, startSoRequest } from '../_lib/soScrapingOptions.js';
 import { dbQuery } from '../_lib/postgres.js';
+import { parseStandaloneKind } from '../_lib/standaloneEntryPosting.js';
+import { viewerBuSet } from '../_lib/homeBuSql.js';
 import { tableInAppSchema } from '../_lib/schema.js';
 
 const POSTINGS = tableInAppSchema('recruit_postings');
 const LINKS = tableInAppSchema('recruit_posting_links');
 const REQUESTS = tableInAppSchema('job_posting_requests');
 
-/** โค้ดลิงก์ในแคปชั่นต้องเป็นลิงก์ของประกาศที่เปิดอยู่ของใบนี้จริง (ทุกโพสต์ต้องมีลิงก์สมัครที่เปิดได้ · 20 ต.ค. 2569) */
-async function linkCodeBelongsToJob(code: string, jobId: string): Promise<boolean> {
+/**
+ * กล่องลอย (`standalone:<ประเภท>`) สั่ง Autopost ได้ (เจ้าของ 2 ธ.ค. 2569 Choice "สั่ง Autopost ได้") — เฉพาะผ่าน phone-box
+ * (So Scraping หยิบงานด้วยเลขใบขอ · งาน phone-box เป็น in_progress So Scraping ไม่หยิบ) · สิทธิ์ = มีประกาศเปิดของกล่องใน BU ของคนสั่ง
+ */
+const BOX_PREFIX = 'standalone:';
+export const BOX_AUTOPOST_ONLY_PHONE_BOX = 'กล่องลอยสั่งได้เฉพาะ Autopost ผ่านบัญชีที่ส่งทาง phone-box';
+const boxKindOf = (jobId: string) => (jobId.startsWith(BOX_PREFIX) ? parseStandaloneKind(jobId.slice(BOX_PREFIX.length)) : null);
+async function jobInScope(user: AuthedReq['user'], jobId: string): Promise<boolean> {
+  if (!jobId.startsWith(BOX_PREFIX)) return isSiamrajRequestInScope(user, jobId);
+  const kind = boxKindOf(jobId);
+  if (!kind) return false;
+  const buSet = await viewerBuSet(user);
   const { rows } = await dbQuery<{ ok: number }>(
-    `select 1 as ok from ${LINKS} l join ${POSTINGS} p on p.id = l.posting_id
-      where l.code = $1 and p.job_id = $2 and p.status = 'open' limit 1`,
-    [code, jobId],
+    `select 1 as ok from ${POSTINGS}
+      where job_id is null and standalone_kind = $1 and status = 'open'
+        and ($2::text[] is null or upper(btrim(department_code)) = any($2::text[])) limit 1`,
+    [kind, buSet],
+  );
+  return rows.length > 0;
+}
+
+/** โค้ดลิงก์ในแคปชั่นต้องเป็นลิงก์ของประกาศที่เปิดอยู่ของใบนี้จริง (ทุกโพสต์ต้องมีลิงก์สมัครที่เปิดได้ · 20 ต.ค. 2569) · กล่องลอย = ประกาศของกล่องนั้น */
+async function linkCodeBelongsToJob(code: string, jobId: string): Promise<boolean> {
+  const kind = boxKindOf(jobId);
+  const { rows } = await dbQuery<{ ok: number }>(
+    kind
+      ? `select 1 as ok from ${LINKS} l join ${POSTINGS} p on p.id = l.posting_id
+          where l.code = $1 and p.job_id is null and p.standalone_kind = $2 and p.status = 'open' limit 1`
+      : `select 1 as ok from ${LINKS} l join ${POSTINGS} p on p.id = l.posting_id
+          where l.code = $1 and p.job_id = $2 and p.status = 'open' limit 1`,
+    [code, kind ?? jobId],
   );
   return rows.length > 0;
 }
@@ -150,7 +177,7 @@ async function handler(req: AuthedReq, res: ApiRes) {
     try {
       const jobId = getQuery(req, 'jobId') || getQuery(req, 'job_id');
       if (jobId.trim()) {
-        if (!(await isSiamrajRequestInScope(req.user, jobId))) {
+        if (!(await jobInScope(req.user, jobId))) {
           return sendError(res, 403, 'Forbidden', OUT_OF_SCOPE);
         }
         // `active` = คำขอ active ทุกประเภทของใบนี้ (ตั้งแต่ 080 มีได้ทั้ง Content และ Scraping)
@@ -169,7 +196,7 @@ async function handler(req: AuthedReq, res: ApiRes) {
       if (pbOf) {
         const order = await getJobPostingRequestById(pbOf);
         if (!order) return sendError(res, 404, 'Not found', 'ไม่พบคำขอนี้');
-        if (!(await isSiamrajRequestInScope(req.user, order.request_no || order.job_id))) return sendError(res, 403, 'Forbidden', OUT_OF_SCOPE);
+        if (!(await jobInScope(req.user, order.request_no || order.job_id))) return sendError(res, 403, 'Forbidden', OUT_OF_SCOPE);
         const key = await savedPhoneBoxKey();
         if (!key) return sendError(res, 400, 'phone-box', 'ยังไม่ได้ใส่กุญแจ phone-box');
         const baseUrl = (await getPhoneBoxKeyView()).base_url;
@@ -209,14 +236,14 @@ async function handler(req: AuthedReq, res: ApiRes) {
       if (getQuery(req, 'run_message') === '1') {
         const requestNo = (getQuery(req, 'request_no') ?? '').trim();
         if (!requestNo) return sendError(res, 400, 'Bad request', 'request_no is required');
-        if (!(await isSiamrajRequestInScope(req.user, requestNo))) return res.status(200).json({ run_message: null });
+        if (!(await jobInScope(req.user, requestNo))) return res.status(200).json({ run_message: null });
         return res.status(200).json({ run_message: await fetchSoRunMessage(requestNo) });
       }
       // เหตุที่ใบค้าง/ไม่สำเร็จ จาก So Scraping (เจ้าของ 4 พ.ย. 2569 ฉบับ 9) — `issues` เช่น "บัญชี Burkhart Debe ถูกพักอยู่"
       if (getQuery(req, 'so_status') === '1') {
         const requestNo = (getQuery(req, 'request_no') ?? '').trim();
         if (!requestNo) return sendError(res, 400, 'Bad request', 'request_no is required');
-        if (!(await isSiamrajRequestInScope(req.user, requestNo))) return res.status(200).json({ issues: [], run_message: null });
+        if (!(await jobInScope(req.user, requestNo))) return res.status(200).json({ issues: [], run_message: null });
         const type = getQuery(req, 'type') === 'scraping' ? 'scraping' : 'content';
         const info = await fetchSoStatusOf(requestNo, type);
         return res.status(200).json({ issues: info?.issues ?? [], run_message: info?.runMessage ?? null });
@@ -246,7 +273,7 @@ async function handler(req: AuthedReq, res: ApiRes) {
     try {
       const existing = await getJobPostingRequestById(getQuery(req, 'id'));
       if (!existing) return sendError(res, 404, 'Not found', 'ไม่พบคำขอนี้');
-      if (!(await isSiamrajRequestInScope(req.user, existing.request_no || existing.job_id))) {
+      if (!(await jobInScope(req.user, existing.request_no || existing.job_id))) {
         return sendError(res, 403, 'Forbidden', OUT_OF_SCOPE);
       }
       const r = await cancelPendingJobPostingRequest(existing.id, `ยกเลิกโดย ${req.user.email ?? req.user.sub}`);
@@ -271,7 +298,7 @@ async function handler(req: AuthedReq, res: ApiRes) {
     try {
       const existing = await getJobPostingRequestById(getQuery(req, 'id'));
       if (!existing) return sendError(res, 404, 'Not found', 'ไม่พบคำขอนี้');
-      if (!(await isSiamrajRequestInScope(req.user, existing.request_no || existing.job_id))) {
+      if (!(await jobInScope(req.user, existing.request_no || existing.job_id))) {
         return sendError(res, 403, 'Forbidden', OUT_OF_SCOPE);
       }
       const soStart = await startSoRequest(existing.request_no);
@@ -297,12 +324,14 @@ async function handler(req: AuthedReq, res: ApiRes) {
       const body = raw as Record<string, unknown>;
       const jobId = getString(body.job_id) || getString(body.jobId);
       if (!jobId) return sendError(res, 400, 'Bad request', 'job_id is required');
-      if (!(await isSiamrajRequestInScope(req.user, jobId))) {
+      if (!(await jobInScope(req.user, jobId))) {
         return sendError(res, 403, 'Forbidden', OUT_OF_SCOPE);
       }
 
       const rawSnapshot = body.job_snapshot ?? body.jobSnapshot;
       const requestType = normalizeJobPostingRequestType(body.request_type ?? body.requestType) ?? 'content';
+      const isBox = jobId.startsWith(BOX_PREFIX);
+      if (isBox && requestType !== 'content') return sendError(res, 400, 'Bad request', BOX_AUTOPOST_ONLY_PHONE_BOX);
       const jobSnapshot =
         rawSnapshot && typeof rawSnapshot === 'object' && !Array.isArray(rawSnapshot)
           ? (rawSnapshot as Record<string, unknown>)
@@ -401,6 +430,8 @@ async function handler(req: AuthedReq, res: ApiRes) {
         }
       }
 
+      // กล่องลอยไม่มีเลขใบขอให้ So Scraping หยิบ — ไม่ใช่บัญชี phone-box = สั่งไม่ได้
+      if (isBox) return sendError(res, 400, 'Bad request', BOX_AUTOPOST_ONLY_PHONE_BOX);
       const item = await createJobPostingRequest({
         jobId,
         requestNo: getString(body.request_no) ?? getString(body.requestNo),
@@ -448,7 +479,7 @@ async function handler(req: AuthedReq, res: ApiRes) {
       // จำกัดตาม BU — กันแก้/ปิดคำขอโพสของใบขอแผนกอื่นด้วยการเดา id
       const existing = await getJobPostingRequestById(id);
       if (!existing) return sendError(res, 404, 'Not found', 'ไม่พบคำขอนี้');
-      if (!(await isSiamrajRequestInScope(req.user, existing.request_no || existing.job_id))) {
+      if (!(await jobInScope(req.user, existing.request_no || existing.job_id))) {
         return sendError(res, 403, 'Forbidden', OUT_OF_SCOPE);
       }
 

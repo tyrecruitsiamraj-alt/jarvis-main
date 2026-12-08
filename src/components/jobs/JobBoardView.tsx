@@ -164,7 +164,7 @@ import {
 import { isHiddenFromPublicByWorkStatus } from '@/lib/publicJobVisibility';
 import { cn } from '@/lib/utils';
 import { fetchBoardJobPostings, type JobPostingRequest } from '@/lib/jobPostingRequestsApi';
-import AutopostDialog from '@/components/jobs/AutopostDialog';
+import AutopostDialog, { type AutopostBox } from '@/components/jobs/AutopostDialog';
 import JobPostActionsDialog from '@/components/jobs/JobPostActionsDialog';
 import BoardCardActions, { type BoardActionTab } from '@/components/jobs/BoardCardActions';
 import { fetchJobPostActions } from '@/lib/jobPostActionsApi';
@@ -1223,6 +1223,7 @@ const JobBoardView: React.FC<JobBoardViewProps> = ({
   const [postingJob, setPostingJob] = useState<JobRequest | null>(null);
   /** ใบที่เปิดป๊อป Autopost อยู่ (20 ต.ค. 2569) — เปิดจากปุ่มบนการ์ด · ป๊อปอยู่นอกการ์ด (คลิกในป๊อปไม่ทะลุไปเปิดการ์ด) */
   const [autopostJob, setAutopostJob] = useState<JobRequest | null>(null);
+  const [autopostBox, setAutopostBox] = useState<AutopostBox | null>(null);
   // เจ้าหน้าที่: สร้างลิงก์รับสมัครของงาน (Gen Link)
   /** ใบขอที่กำลังกด "หาคนเพิ่ม + ส่ง AI โทร" ของเลนสรรหา (R2b) */
   /** สร้างลิงก์ของกล่องลอย — กดจากการ์ดกล่องลอยตรง ๆ ไม่ต้องผ่านตัวเลือกประเภทอีกชั้น */
@@ -2361,11 +2362,19 @@ const JobBoardView: React.FC<JobBoardViewProps> = ({
                     <CardFooter className="mt-auto flex-col items-stretch gap-2 border-t border-border/60 bg-muted/20 pt-3">
                       {/* ทำอะไรไปแล้ว = กล่องโพสต์เองกล่องเดียว (กล่องลอยสั่ง Autopost/Scrap ไม่ได้) · กล่องเดียวกับการ์ดใบขอ */}
                       <BoardCardActions
-                        manualOnly
+                        boxMode
                         actions={kindActions ? kindActions[k.code] ?? EMPTY_JOB_POST_ACTIONS : null}
                         postGroups={null}
                         so={null}
-                        onOpen={(tab) => setActionsOf({ job: { id: `standalone:${k.code}`, title: `กล่องลอย ${k.label}` }, tab })}
+                        onOpen={(tab) => {
+                          // Autopost ของกล่อง = ป๊อปสั่งงาน (phone-box เท่านั้น · 8 ธ.ค. 2569) · โพสต์เอง = ป๊อปทำอะไรไปแล้วเดิม
+                          if (tab === 'autopost') {
+                            const own = postings.filter((p) => p.standaloneKind === k.code);
+                            setAutopostBox({ kind: k.code, label: k.label, bu: own.find((p) => p.status === 'open')?.departmentCode ?? s.bus[0] ?? null, postings: own });
+                            return;
+                          }
+                          setActionsOf({ job: { id: `standalone:${k.code}`, title: `กล่องลอย ${k.label}` }, tab });
+                        }}
                       />
                       {/* แถวล่างแบบเดียวกับการ์ดใบขอ: "ผู้สมัคร N คน" ซ้าย · "ดูรายชื่อ" ขวา */}
                       <div className="flex w-full flex-wrap items-center justify-between gap-1.5">
@@ -2440,7 +2449,11 @@ const JobBoardView: React.FC<JobBoardViewProps> = ({
       {isStaff ? (
         <AutopostDialog
           job={autopostJob}
-          onClose={() => setAutopostJob(null)}
+          box={autopostBox}
+          onClose={() => {
+            setAutopostJob(null);
+            setAutopostBox(null);
+          }}
           onSent={() => setPostingsRev((n) => n + 1)}
         />
       ) : null}

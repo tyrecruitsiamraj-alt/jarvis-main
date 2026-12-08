@@ -86,19 +86,39 @@ import { AUTOPOST_CAPTION_MAX, autopostMissing, buildAutopostCaption, captionLea
  */
 const NUM = new Intl.NumberFormat('th-TH');
 
+/**
+ * กล่องลอยสั่ง Autopost (เจ้าของ 2 ธ.ค. 2569 Choice "สั่ง Autopost ได้" · ทำ 8 ธ.ค. 2569)
+ * เฉพาะบัญชีที่ส่งผ่าน phone-box (So Scraping หยิบงานด้วยเลขใบขอ ซึ่งกล่องไม่มี) · ข้อความร่างจากประกาศของกล่อง · ลิงก์กลุ่มละอันจากประกาศล่าสุดของกล่อง
+ */
+export type AutopostBox = { kind: string; label: string; bu: string | null; postings: RecruitPosting[] };
+
+/** ใบขอเทียมของกล่อง — ใช้แค่ id/ชื่อ ส่วนที่ผูกใบขอจริง (ร่างข้อความ ประกาศใบขอ ข้อความที่บันทึก) ข้ามเมื่อเป็นกล่อง */
+export function boxPseudoJob(box: AutopostBox): JobRequest {
+  return { id: `standalone:${box.kind}`, title: box.label, request_no: null, public_post_text: null } as unknown as JobRequest;
+}
+
+/** ข้อความร่างของกล่อง = ชื่อ + รายละเอียดของประกาศล่าสุด + ลิงก์สมัคร */
+export function boxAutopostCaption(posting: RecruitPosting | null, label: string, link: string): string {
+  const parts = [posting?.title?.trim() || label, posting?.detail?.trim() || '', `สมัครงาน ${link}`].filter(Boolean);
+  return parts.join('\n\n');
+}
+
 export default function AutopostDialog({
   job,
+  box = null,
   onClose,
   onSent,
 }: {
   job: JobRequest | null;
+  box?: AutopostBox | null;
   onClose: () => void;
   onSent?: (item: JobPostingRequest) => void;
 }) {
   return (
-    <Dialog open={job !== null} onOpenChange={(o) => (!o ? onClose() : undefined)}>
+    <Dialog open={job !== null || box !== null} onOpenChange={(o) => (!o ? onClose() : undefined)}>
       <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto">
-        {job ? (
+        {box ? <AutopostBody job={boxPseudoJob(box)} box={box} onSent={onSent} onClose={onClose} /> : null}
+        {!box && job ? (
           <>
             <DialogHeader>
               <DialogTitle>Autopost / Scrap / โพสต์เอง · {jobBoardCardTitle(job)}</DialogTitle>
@@ -124,8 +144,11 @@ export function AutopostBody({
   embedded = false,
   onCaptionSaved,
   onOrderChanged,
+  box = null,
 }: {
   job: JobRequest;
+  /** กล่องลอย — ดู `AutopostBox` */
+  box?: AutopostBox | null;
   onSent?: (item: JobPostingRequest) => void;
   onClose: () => void;
   embedded?: boolean;
@@ -137,9 +160,9 @@ export function AutopostBody({
   const looked = useRecruiterContact(job.recruiter_contact ? null : job.recruiter_name);
   const contact = job.recruiter_contact ?? looked;
   /** ธุรกิจของใบขอ — หมวดกลุ่มที่กางไว้ (เจ้าของ 2 พ.ย. 2569) */
-  const jobBu = jobBuOf(job);
-  /** ราชการ/เอกชนของใบขอ — ติ๊กกลุ่มให้เฉพาะประเภทเดียวกัน (4 พ.ย. 2569) */
-  const jobSector = jobUnitSectorOf(job);
+  const jobBu = box ? box.bu : jobBuOf(job);
+  /** ราชการ/เอกชนของใบขอ — ติ๊กกลุ่มให้เฉพาะประเภทเดียวกัน (4 พ.ย. 2569) · กล่องลอยไม่มี */
+  const jobSector = box ? null : jobUnitSectorOf(job);
 
   const [postings, setPostings] = React.useState<RecruitPosting[] | null>(null);
   const actor = actorNameOf(useOptionalAuthUser());
@@ -181,7 +204,8 @@ export function AutopostBody({
   const onCaptionSavedRef = React.useRef(onCaptionSaved);
   onCaptionSavedRef.current = onCaptionSaved;
   // คีย์เดียวกับที่ API อ่านกลับ — ใบขอล่วงหน้าใช้ siamraj-pre:<เลข> (13 พ.ย. 2569 แคปชั่น Bitkub เด้งกลับเพราะเคยบันทึกด้วยเลขเปล่า)
-  const noteKey = unitRequestNoteKey(job);
+  // กล่องลอยไม่มีที่บันทึกข้อความต่อใบ — แก้ข้อความได้ แต่ไม่บันทึก
+  const noteKey = box ? null : unitRequestNoteKey(job);
   React.useEffect(() => {
     if (!captionDirty) return;
     if (!noteKey) return;
@@ -210,9 +234,11 @@ export function AutopostBody({
 
   React.useEffect(() => {
     let alive = true;
-    Promise.all([fetchRecruitPostings({ jobId: job.id }), fetchSoOptions(job.request_no), fetchJobPostingState(job.id)])
-      .then(([p, o, s]) => {
+    Promise.all([box ? Promise.resolve(box.postings) : fetchRecruitPostings({ jobId: job.id }), fetchSoOptions(job.request_no), fetchJobPostingState(job.id)])
+      .then(([p, oRaw, s]) => {
         if (!alive) return;
+        // กล่องลอย = บัญชีที่ส่งผ่าน phone-box เท่านั้น
+        const o = box ? { ...oRaw, accounts: oRaw.accounts.filter((a) => a.phoneBox) } : oRaw;
         setPostings(p);
         setOpts(o);
         setState(s);
@@ -272,7 +298,11 @@ export function AutopostBody({
 
   // แคปชั่นร่างใหม่ตามลิงก์ที่เลือก จนกว่าคนจะแก้เอง · แก้แล้ว = แทนเฉพาะลิงก์สมัครในข้อความ (syncCaptionLink)
   const lineId = useBuLineId(jobBuOf(job));
-  const draft = React.useMemo(() => buildAutopostCaption(job, { contact, link: captionLink, lineId }), [job, contact, captionLink, lineId]);
+  const boxPosting = box ? (postings?.find((p) => p.status === 'open') ?? null) : null;
+  const draft = React.useMemo(
+    () => (box ? boxAutopostCaption(boxPosting, box.label, captionLink) : buildAutopostCaption(job, { contact, link: captionLink, lineId })),
+    [box, boxPosting, job, contact, captionLink, lineId],
+  );
   React.useEffect(() => {
     if (!captionEdited) setCaption(draft);
     // ข้อความที่เคยแก้แล้วบันทึกไว้มีลิงก์ของรอบก่อน (3 พ.ย. 2569 รูปจากหน้างาน: ขึ้น "ข้อความต้องมีลิงก์สมัครที่เลือก" กดส่งไม่ได้)
@@ -281,7 +311,7 @@ export function AutopostBody({
   }, [draft, captionLink, captionEdited]);
 
   // ลิงก์ไม่ต้องมีก่อนแล้ว — กดส่งสร้างให้ (ใบที่ข้อมูลขาดยังกดส่งไม่ได้ · เจ้าของ 3 พ.ย. 2569 Choice)
-  const missing = autopostMissing(job, { hasLink: true });
+  const missing = box ? (openPosting ? [] : ['ประกาศของกล่อง — กด Gen link ของกล่องก่อน']) : autopostMissing(job, { hasLink: true });
   const leaks = captionLeaks(caption);
   const problems = [
     ...missing.map((m) => `ขาด${m}`),
@@ -367,6 +397,7 @@ export function AutopostBody({
     try {
       // ใบที่ยังไม่ประกาศ = ประกาศ (ขึ้นหน้าสมัคร) + สร้างประกาศลิงก์กลาง ด้วยค่าตั้งต้นชุดเดียวกับป๊อป Gen link
       let posting = openPosting;
+      if (!posting && box) throw new Error('กล่องนี้ยังไม่มีประกาศ — กด Gen link ของกล่องก่อน');
       if (!posting) {
         posting = await createRecruitPosting(jobPostingBody(job));
         await releaseJobsToPublic([job.id]);
@@ -382,11 +413,14 @@ export function AutopostBody({
       const link = posting.links.find((l) => l.code === code);
       const item = await createJobPostingRequest({
         jobId: job.id,
-        requestNo: job.request_no,
+        requestNo: box ? null : job.request_no,
         reason: SO_POST_REASON,
         requestType: 'content',
         jobSnapshot: {
-          ...soPostSnapshot({ ...composeJobSnapshot(job), position: publicJobTitle(job) }, { mode, caption: finalCaption, groupIds: picked }),
+          ...soPostSnapshot(
+            box ? { position: box.label, location: posting.province ?? null, standalone_kind: box.kind } : { ...composeJobSnapshot(job), position: publicJobTitle(job) },
+            { mode, caption: finalCaption, groupIds: picked },
+          ),
           account_id: account.id,
           account_name: account.name,
           // ไม่เปลี่ยนจากเครื่องหลัก = ไม่ส่ง ให้ So Scraping ใช้เครื่องหลักของบัญชี
@@ -415,8 +449,8 @@ export function AutopostBody({
     <div className="space-y-4" data-testid="autopost-dialog">
       {embedded ? null : (
         <DialogHeader>
-          <DialogTitle>Autopost · {jobBoardCardTitle(job)}</DialogTitle>
-          <DialogDescription>{publicJobTitle(job)}</DialogDescription>
+          <DialogTitle>Autopost · {box ? `กล่องลอย ${box.label}` : jobBoardCardTitle(job)}</DialogTitle>
+          <DialogDescription>{box ? 'ส่งผ่าน phone-box' : publicJobTitle(job)}</DialogDescription>
         </DialogHeader>
       )}
 

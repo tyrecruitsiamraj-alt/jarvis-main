@@ -47,7 +47,8 @@ describe('แคปชั่นบันทึกด้วยคีย์ที�
     it(`${f} บันทึก post_caption ด้วย unitRequestNoteKey`, () => {
       const src = read(f);
       expect(src).toMatch(/saveUnitFieldOverridesPatch\(noteKey, \{ post_caption/);
-      expect(src).toContain('const noteKey = unitRequestNoteKey(job);');
+      // กล่องลอย (8 ธ.ค. 2569) ไม่มีโน้ตใบขอ = null · ใบขอยังใช้คีย์เดิม
+      expect(src).toMatch(/const noteKey = (box \? null : )?unitRequestNoteKey\(job\);/);
     });
   }
 });

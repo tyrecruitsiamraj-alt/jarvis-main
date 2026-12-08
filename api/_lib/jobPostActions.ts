@@ -96,7 +96,8 @@ export async function listJobPostActions(allowJob: (jobId: string) => boolean): 
     orders.filter((o) => allowJob(o.job_id)),
   );
   const byKind: Record<string, JobPostActionsSummary> = {};
-  for (const [k, v] of Object.entries(summarizeJobPostActions(links.filter((l) => isKind(l.job_id)), []))) byKind[k.slice(STANDALONE_KEY_PREFIX.length)] = v;
+  // กล่องลอยสั่ง Autopost ผ่าน phone-box ได้แล้ว (8 ธ.ค. 2569) — นับคำสั่งของกล่องด้วย
+  for (const [k, v] of Object.entries(summarizeJobPostActions(links.filter((l) => isKind(l.job_id)), orders.filter((o) => isKind(o.job_id))))) byKind[k.slice(STANDALONE_KEY_PREFIX.length)] = v;
   return { byJob, byKind };
 }
 
