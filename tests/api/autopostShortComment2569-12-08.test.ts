@@ -4,7 +4,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { SHORT_POST_MAX, SO_POST_MODE_LABEL, SO_POST_MODES, soPostOrderError, soPostSnapshot, soSnapshotError } from '@/lib/soScraping';
+import { SHORT_POST_MAX, SO_POST_MODE_LABEL, SO_POST_MODES, soPostModeOf, soPostOrderError, soPostSnapshot, soSnapshotError } from '@/lib/soScraping';
 import { SHORT_POST_MAX as CAPTION_SHORT_MAX } from '@/lib/autopostCaption';
 
 const LINK = 'https://jarvis.example/apply/p/abc1234';
@@ -40,18 +40,23 @@ describe('ป๊อป Autopost + เส้นส่ง', () => {
   it('แบบสั้น: ช่องข้อความโพสต์ร่างจากตัวเดียวกับโพสต์เอง · ข้อความเต็มเป็นคอมเมนต์แรก · ส่ง shortText ไปในใบสั่ง', () => {
     expect(dialog).toContain('buildShortPostText(job, { contact, caption })');
     expect(dialog).toContain('data-testid="autopost-short-text"');
-    expect(dialog).toContain("{shortMode ? 'คอมเมนต์แรก' : 'ข้อความประกาศ'}");
+    expect(dialog).toContain("{parts.caption === 'comment' ? 'คอมเมนต์แรก' : 'ข้อความประกาศ'}");
     expect(dialog).toContain('{ mode, caption: finalCaption, groupIds: picked, shortText }');
   });
-  it('หน้าตาแบบโพสต์เอง: ช่องแบบโพสต์ (เต็ม / สั้น + คอมเมนต์ / รูปอย่างเดียว) + รูป (ไม่แนบ / แนบ) · ข้อความสั้นไม่บังคับรูป', () => {
-    expect(dialog).toContain("{ value: 'short', label: 'ข้อความสั้น + คอมเมนต์' }");
+  it('หน้าตาแบบโพสต์เอง: ช่องแบบโพสต์ชุดกลาง + รูป (ไม่แนบ / แนบ) · ข้อความสั้นไม่บังคับรูป', () => {
+    expect(dialog).toContain('options={SO_POST_STYLE_OPTIONS}');
     expect(dialog).toContain('testId="autopost-style"');
     expect(dialog).toContain('data-testid="autopost-attach"');
-    expect(dialog).toContain("postStyle === 'image_only' ? 'image_only' : postStyle === 'short' ? 'short_comment' : attachImage ? 'caption_image' : 'caption_only'");
-    expect(dialog).toContain("const withImage = postStyle === 'image_only' || attachImage;");
+    expect(dialog).toContain('const mode: SoPostMode = soPostModeOf(postStyle, attachImage);');
+    expect(dialog).toContain("const withImage = parts.image === 'required' || attachImage;");
+    expect(soPostModeOf('short', false)).toBe('short_comment');
+    expect(soPostModeOf('short', true)).toBe('short_comment');
+    expect(soPostModeOf('full', true)).toBe('caption_image');
+    expect(soPostModeOf('full', false)).toBe('caption_only');
+    expect(soPostModeOf('image_only', false)).toBe('image_only');
   });
   it('phone-box ไม่รับแบบนี้ ทั้งในป๊อปและที่ server', () => {
-    expect(dialog).toContain("shortMode && (box || account?.phoneBox)");
-    expect(api).toContain("if (jobSnapshot.post_mode === 'short_comment') {");
+    expect(dialog).toContain("parts.caption === 'comment' && (box || account?.phoneBox)");
+    expect(api).toContain("if (jobSnapshot.post_mode === 'short_comment' || jobSnapshot.post_mode === 'image_comment') {");
   });
 });

@@ -20,7 +20,17 @@ import { saveUnitFieldOverridesPatch, unitRequestNoteKey } from '@/lib/siamrajUn
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { ensureSoGroupLinks } from '@/lib/soGroupLinks';
-import { isFacebookGroupChannel, jobBuOf, SO_LINK_NOTE, soGroupLinkName, type SoOptGroup } from '@/lib/soScraping';
+import {
+  isFacebookGroupChannel,
+  jobBuOf,
+  SO_LINK_NOTE,
+  SO_POST_STYLE_OPTIONS,
+  SO_POST_STYLE_PARTS,
+  soGroupLinkName,
+  soPostStyleFromValue,
+  type SoOptGroup,
+  type SoPostStyle,
+} from '@/lib/soScraping';
 import SoGroupPicker from '@/components/jobs/SoGroupPicker';
 import PostImageField from '@/components/jobs/PostImageField';
 import { postImagePng } from '@/lib/postImagesApi';
@@ -56,11 +66,18 @@ export default function ManualPostPanel({ job, onChanged }: { job: JobRequest; o
   const lineId = useBuLineId(jobBuOf(job));
   /** แนบรูปไหม — เลือกก่อน (ค่าเริ่ม ไม่แนบ · 17 พ.ย. 2569) · ถือไว้ที่นี่ ตอนเลือกกับหลังเตรียมโพสต์จึงตรงกัน */
   const [attachImage, setAttachImage] = React.useState(false);
-  const [postStyle, setPostStyle] = React.useState<'full' | 'short' | 'image_only'>('full');
-  const short = postStyle === 'short';
-  /** รูปอย่างเดียว (8 ธ.ค. 2569 เจ้าของ "โพสต์เองก็ไม่ต่างกับ Autopost") — ตัวเลือกชุดเดียวกับป๊อป Autopost · ต้องมีรูป ไม่ใช้ข้อความ */
-  const imageOnly = postStyle === 'image_only';
-  const withImage = imageOnly || attachImage;
+  /**
+   * แบบโพสต์ชุดเดียวกับป๊อป Autopost (`SO_POST_STYLE_OPTIONS` · 8 ธ.ค. 2569 เจ้าของ "โพสต์เองก็ไม่ต่างกับ Autopost")
+   * `short` = ข้อความสั้นอยู่ในโพสต์ · `withComment` = ข้อความเต็มไปคอมเมนต์แรก · `imageFixed` = แบบที่ต้องมีรูป
+   * `noPostText` = ตัวโพสต์ไม่มีข้อความ (รูปอย่างเดียว / รูป + คอมเมนต์) ไม่มีปุ่มคัดลอกข้อความโพสต์ · เปิดกลุ่ม = นับว่าโพสต์
+   */
+  const [postStyle, setPostStyle] = React.useState<SoPostStyle>('full');
+  const parts = SO_POST_STYLE_PARTS[postStyle];
+  const short = parts.shortText;
+  const withComment = parts.caption === 'comment';
+  const imageFixed = parts.image === 'required';
+  const noPostText = imageFixed;
+  const withImage = imageFixed || attachImage;
   /**
    * กดเปิดกลุ่ม = คัดลอกรูปไว้ให้ด้วย (เจ้าของ 8 ธ.ค. 2569 "พอกดก็พาไปหน้าโพสต์พร้อมกับวางรูปไว้รอ")
    * Facebook ไม่ให้เว็บอื่นใส่รูปในช่องโพสต์ ⇒ คัดลอกรูปลงคลิปบอร์ด คนกด Ctrl+V ในช่องโพสต์ (คอม · แอปมือถือส่วนใหญ่วางรูปไม่ได้)
@@ -103,8 +120,8 @@ export default function ManualPostPanel({ job, onChanged }: { job: JobRequest; o
     if (!shortEdited) setShortText(shortDraft);
   }, [shortDraft, shortEdited]);
   const shortBad = short && (!shortText.trim() || shortText.length > SHORT_POST_MAX);
-  /** รูปอย่างเดียวไม่ใช้ข้อความ — ไม่ต้องตรวจลิงก์/ความยาว (กติกาเดียวกับป๊อป Autopost) */
-  const captionBad = !imageOnly && (!caption.includes(AUTOPOST_LINK_PLACEHOLDER) || caption.length > AUTOPOST_CAPTION_MAX);
+  /** แบบที่ไม่ใช้ข้อความเต็ม (รูปอย่างเดียว / ข้อความสั้นอย่างเดียว) — ไม่ต้องตรวจลิงก์/ความยาว (กติกาเดียวกับป๊อป Autopost) */
+  const captionBad = parts.caption !== null && (!caption.includes(AUTOPOST_LINK_PLACEHOLDER) || caption.length > AUTOPOST_CAPTION_MAX);
   // คีย์เดียวกับที่ API อ่านกลับ — ใบขอล่วงหน้าใช้ siamraj-pre:<เลข> (13 พ.ย. 2569 แคปชั่น Bitkub เด้งกลับเพราะเคยบันทึกด้วยเลขเปล่า)
   const noteKey = unitRequestNoteKey(job);
   React.useEffect(() => {
@@ -230,8 +247,8 @@ export default function ManualPostPanel({ job, onChanged }: { job: JobRequest; o
   };
 
   const openGroup = async (url: string, r?: Row) => {
-    // รูปอย่างเดียว = กดเปิดกลุ่มคือการโพสต์ของแถวนี้ (ไม่มีข้อความให้คัดลอก) — นับเหมือนคัดลอกข้อความ
-    if (imageOnly && r) {
+    // ตัวโพสต์ไม่มีข้อความ (รูปอย่างเดียว / รูป + คอมเมนต์) = กดเปิดกลุ่มคือการโพสต์ของแถวนี้ — นับเหมือนคัดลอกข้อความ
+    if (noPostText && r) {
       setCopied((prev) => new Set(prev).add(r.key));
       markManualPosted(r.link.id).catch((e: unknown) => setError(`ระบบนับการโพสต์ไม่ได้ (${e instanceof Error ? e.message : 'ลองกดอีกครั้ง'})`));
     }
@@ -281,7 +298,7 @@ export default function ManualPostPanel({ job, onChanged }: { job: JobRequest; o
             เลือกใหม่
           </Button>
         </div>
-        <PostImageField job={job} attach={withImage} fixed={imageOnly} onAttachChange={setAttachImage} onImageId={setPostImageId} />
+        <PostImageField job={job} attach={withImage} fixed={imageFixed} onAttachChange={setAttachImage} onImageId={setPostImageId} />
         {withImage && imageNote ? <p className="text-sm text-muted-foreground" data-testid="manual-post-image-note">{imageNote}</p> : null}
         <ul className="divide-y divide-border rounded-xl border border-border">
           {rows.map((r) => {
@@ -292,13 +309,13 @@ export default function ManualPostPanel({ job, onChanged }: { job: JobRequest; o
                   {done ? <Check className={cn('h-4 w-4 shrink-0', TONE.success.value)} aria-hidden /> : null}
                   <span className="min-w-0 break-words">{r.name}</span>
                 </span>
-                {imageOnly ? null : (
+                {noPostText ? null : (
                   <Button type="button" size="sm" variant={done ? 'outline' : 'default'} onClick={() => void copy(r)} data-testid="manual-post-copy">
                     <Copy aria-hidden />
                     {done && !linkCopied.has(r.key) && !commentCopied.has(r.key) ? 'คัดลอกแล้ว' : short ? 'คัดลอกข้อความโพสต์' : 'คัดลอกข้อความ'}
                   </Button>
                 )}
-                {short ? (
+                {withComment ? (
                   <Button type="button" size="sm" variant="outline" onClick={() => void copy(r, 'comment')} data-testid="manual-post-copy-comment">
                     <Copy aria-hidden />
                     {commentCopied.has(r.key) ? 'คัดลอกคอมเมนต์แล้ว' : 'คัดลอกคอมเมนต์'}
@@ -309,7 +326,7 @@ export default function ManualPostPanel({ job, onChanged }: { job: JobRequest; o
                   {linkCopied.has(r.key) ? 'คัดลอกลิงก์แล้ว' : 'คัดลอกลิงก์'}
                 </Button>
                 {!r.group ? null : r.group.url ? (
-                  <Button type="button" size="sm" variant={imageOnly && !done ? 'default' : 'outline'} onClick={() => void openGroup(r.group!.url!, r)} data-testid="manual-post-open">
+                  <Button type="button" size="sm" variant={noPostText && !done ? 'default' : 'outline'} onClick={() => void openGroup(r.group!.url!, r)} data-testid="manual-post-open">
                     <ExternalLink aria-hidden />
                     {withImage && postImageId ? 'เปิดกลุ่ม + คัดลอกรูป' : 'เปิดกลุ่ม'}
                   </Button>
@@ -362,12 +379,8 @@ export default function ManualPostPanel({ job, onChanged }: { job: JobRequest; o
         <FieldSelect
           ariaLabel="แบบโพสต์"
           value={postStyle}
-          onChange={(v) => setPostStyle(v === 'short' ? 'short' : v === 'image_only' ? 'image_only' : 'full')}
-          options={[
-            { value: 'full', label: 'ข้อความเต็ม' },
-            { value: 'short', label: 'ข้อความสั้น + คอมเมนต์' },
-            { value: 'image_only', label: 'รูปอย่างเดียว' },
-          ]}
+          onChange={(v) => setPostStyle(soPostStyleFromValue(v))}
+          options={SO_POST_STYLE_OPTIONS}
           testId="manual-post-style"
         />
       </div>
@@ -411,7 +424,7 @@ export default function ManualPostPanel({ job, onChanged }: { job: JobRequest; o
       <section className="space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <Label htmlFor={`manual-caption-${job.id}`} className="text-sm font-medium">
-            {short ? 'คอมเมนต์แรก' : 'ข้อความประกาศ'}
+            {withComment ? 'คอมเมนต์แรก' : 'ข้อความประกาศ'}
           </Label>
           {edited ? (
             <Button
@@ -436,12 +449,12 @@ export default function ManualPostPanel({ job, onChanged }: { job: JobRequest; o
             setEdited(true);
             setDirty({ text: e.target.value });
           }}
-          rows={short ? 8 : 12}
+          rows={withComment ? 8 : 12}
           data-testid="manual-post-caption"
         />
         <p className={cn('flex justify-between gap-2 text-xs tabular-nums', DASH.muted)}>
-          <span className={captionSave === 'error' || !caption.includes(AUTOPOST_LINK_PLACEHOLDER) ? TONE.danger.value : undefined}>
-            {!caption.includes(AUTOPOST_LINK_PLACEHOLDER)
+          <span className={captionSave === 'error' || (parts.caption && !caption.includes(AUTOPOST_LINK_PLACEHOLDER)) ? TONE.danger.value : undefined}>
+            {parts.caption && !caption.includes(AUTOPOST_LINK_PLACEHOLDER)
               ? `ข้อความต้องมี ${AUTOPOST_LINK_PLACEHOLDER} ตรงที่จะใส่ลิงก์สมัคร`
               : captionSave === 'saving'
                 ? 'กำลังบันทึก…'
@@ -456,7 +469,7 @@ export default function ManualPostPanel({ job, onChanged }: { job: JobRequest; o
           </span>
         </p>
       </section>
-      <PostImageField job={job} attach={withImage} fixed={imageOnly} onAttachChange={setAttachImage} onImageId={setPostImageId} />
+      <PostImageField job={job} attach={withImage} fixed={imageFixed} onAttachChange={setAttachImage} onImageId={setPostImageId} />
       {error ? <p className={cn('text-sm', TONE.danger.value)}>{error}</p> : null}
       <Button
         type="button"

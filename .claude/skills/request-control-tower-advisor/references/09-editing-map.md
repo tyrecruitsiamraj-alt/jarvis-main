@@ -15126,3 +15126,10 @@ Choice: ข้อ 5 "เหลือแค่ที่ยังไม่จบ" 
 - 30 วันเตือน 5 ครั้ง So Scraping เริ่มงานจริงทั้ง 5 (รอบเครื่องเกิด 0–14 วิหลังเตือน) · ต้นเหตุ start ตอบช้า แต่ Jarvis รอ 10 วิ
 - `api/_lib/soScrapingOptions.ts`: start รอ `START_TIMEOUT_MS` 30 วิ · ไม่ตอบ → `soRequestTaken` ถาม `/status` 2 รอบ (ใบออกจาก pending หรือมีรอบเครื่อง = เริ่มแล้ว) · ถามไม่ได้/ยัง pending = `SO_START_UNREACHABLE` เหมือนเดิม
 - เวลารวมต้องไม่เกิน proxy_read_timeout 60 วิของ `docker/nginx.conf` · เทสต์ `tests/api/soStartNoFalseAlarm2569-12-08.test.ts`
+
+### แบบโพสต์ 5 แบบ: เพิ่ม ข้อความสั้นอย่างเดียว · รูป + คอมเมนต์ (8 ธ.ค. 2569)
+- ตัวเลือกช่อง "แบบโพสต์" อยู่ที่เดียว `SO_POST_STYLE_OPTIONS` + `SO_POST_STYLE_PARTS` + `soPostModeOf`/`soPostStyleOf` ใน `src/lib/soScraping.ts` — `AutopostDialog` กับ `ManualPostPanel` ใช้ชุดเดียวกัน ห้ามเขียนรายการตัวเลือกในไฟล์จอ
+- `short_only` ส่ง `caption` = ข้อความสั้น (ไม่มีลิงก์สมัคร ไม่มีคอมเมนต์) · phone-box ส่งได้เมื่อไม่แนบรูป
+- `image_comment` ต้องมีรูป · ข้อความเต็มเป็นคอมเมนต์แรก · phone-box ไม่รับ (ป๊อป + `matching-job-postings.ts`)
+- So Scraping (api-scraper 4bb21b1) เก็บ `jobs.caption_to_comment` · เครื่องโพสต์ต้องอัปเดตโค้ดก่อน ไม่งั้นแบบรูป + คอมเมนต์จะโพสต์รูปพร้อมข้อความเต็ม
+- เทสต์ `tests/api/postModesShortOnlyImageComment2569-12-08.test.ts`

@@ -62,6 +62,12 @@ import {
   soWarningText,
   type SoOptions,
   type SoPostMode,
+  type SoPostStyle,
+  SO_POST_STYLE_OPTIONS,
+  SO_POST_STYLE_PARTS,
+  soPostModeOf,
+  soPostStyleFromValue,
+  soPostStyleOf,
 } from '@/lib/soScraping';
 import { fetchLatestPostImage, postImageIdFromUrl, postImagePath, postImageUrl, uploadPostImage } from '@/lib/postImagesApi';
 import SoStartLine from '@/components/jobs/SoStartLine';
@@ -170,13 +176,13 @@ export function AutopostBody({
 
   /**
    * แบบโพสต์ (เจ้าของ 8 ธ.ค. 2569 "มันควรให้เลือกว่าเอาข้อความแบบเต็ม หรือ แบบไม่เกิน 130 ตัวอักษร" · "แบบ โพสต์เอง อะ")
-   * หน้าตาเดียวกับป๊อปโพสต์เอง: ช่องแบบโพสต์ (ข้อความเต็ม / ข้อความสั้น + คอมเมนต์ / รูปอย่างเดียว) + รูป (ไม่แนบรูป / แนบรูป)
-   * ส่งไป So Scraping เป็น post_mode เดิม 4 ค่า (`mode`) · ข้อความสั้นมีหรือไม่มีรูปก็ได้
+   * หน้าตาเดียวกับป๊อปโพสต์เอง: ช่องแบบโพสต์ (`SO_POST_STYLE_OPTIONS` 5 แบบ · 8 ธ.ค. 2569 เพิ่ม ข้อความสั้นอย่างเดียว / รูป + คอมเมนต์)
+   * + รูป (ไม่แนบรูป / แนบรูป) เมื่อแบบนั้นรูปไม่บังคับ · ส่งไป So Scraping เป็น post_mode (`mode`)
    */
-  const [postStyle, setPostStyle] = React.useState<'full' | 'short' | 'image_only'>('full');
+  const [postStyle, setPostStyle] = React.useState<SoPostStyle>('full');
   const [attachImage, setAttachImage] = React.useState(false);
-  const mode: SoPostMode =
-    postStyle === 'image_only' ? 'image_only' : postStyle === 'short' ? 'short_comment' : attachImage ? 'caption_image' : 'caption_only';
+  const parts = SO_POST_STYLE_PARTS[postStyle];
+  const mode: SoPostMode = soPostModeOf(postStyle, attachImage);
   /** รูปแนบโพสต์ (17 พ.ย. 2569 "คนอยากโพสต์พร้อมรูป") — ใช้เมื่อเลือก ข้อความ + รูป / รูปอย่างเดียว */
   const [imageId, setImageId] = React.useState<string | null>(null);
   // รูปล่าสุดของใบขอ (ใส่จากป๊อปโพสต์เองหรือรอบก่อน · 17 พ.ย. 2569) — ยังไม่มีรูปในป๊อปนี้ค่อยหยิบมา
@@ -192,7 +198,7 @@ export function AutopostBody({
   const [imageBusy, setImageBusy] = React.useState(false);
   const [imageError, setImageError] = React.useState<string | null>(null);
   const imageInputRef = React.useRef<HTMLInputElement>(null);
-  const withImage = postStyle === 'image_only' || attachImage;
+  const withImage = parts.image === 'required' || attachImage;
   const [accountId, setAccountId] = React.useState('');
   const [picked, setPicked] = React.useState<string[]>([]);
   /** กล่องเตือนในป๊อป — block = บัญชีที่เลือกไม่ได้ · info = เครื่องหลักออฟไลน์ · confirm = ถามก่อนส่ง */
@@ -319,7 +325,7 @@ export function AutopostBody({
   React.useEffect(() => {
     if (!shortEdited) setShortText(shortDraft);
   }, [shortDraft, shortEdited]);
-  const shortMode = mode === 'short_comment';
+  const shortMode = parts.shortText;
   React.useEffect(() => {
     if (!captionEdited) setCaption(draft);
     // ข้อความที่เคยแก้แล้วบันทึกไว้มีลิงก์ของรอบก่อน (3 พ.ย. 2569 รูปจากหน้างาน: ขึ้น "ข้อความต้องมีลิงก์สมัครที่เลือก" กดส่งไม่ได้)
@@ -337,14 +343,16 @@ export function AutopostBody({
     ...(picked.length === 0 ? ['เลือกกลุ่มอย่างน้อย 1 กลุ่ม'] : []),
     ...(cap !== null && picked.length > cap ? [`เลือกกลุ่มได้ไม่เกิน ${NUM.format(cap)} กลุ่ม (โพสต์ที่บัญชีนี้เหลือวันนี้)`] : []),
     ...(withImage && !imageId ? ['แนบรูป'] : []),
-    ...(shortMode && (box || account?.phoneBox) ? ['phone-box ยังโพสต์แบบข้อความสั้น + คอมเมนต์ไม่ได้ — เลือกบัญชีที่ไม่ใช่ phone-box'] : []),
+    // ข้อความสั้นอย่างเดียวส่ง phone-box ได้ (ข้อความล้วน) · แบบที่ต้องคอมเมนต์ไม่ได้
+    ...(parts.caption === 'comment' && (box || account?.phoneBox) ? ['phone-box ยังคอมเมนต์ใต้โพสต์ไม่ได้ — เลือกบัญชีที่ไม่ใช่ phone-box'] : []),
     // phone-box ยังรับรูปไม่ได้ (8 ธ.ค. 2569 เคยส่งไปแค่ข้อความ รูปหายเงียบ) — บอกตรง ๆ จนกว่าทีม phone-box รับ image_url
     ...(withImage && (box || account?.phoneBox) ? ['phone-box ยังแนบรูปไม่ได้ — เลือก "ไม่แนบรูป" หรือบัญชีที่ไม่ใช่ phone-box'] : []),
     ...(shortMode && !shortText.trim() ? ['ใส่ข้อความสั้น'] : []),
     ...(shortMode && shortText.trim().length > SHORT_POST_MAX ? [`ข้อความสั้นเกิน ${SHORT_POST_MAX} ตัว`] : []),
-    ...(mode !== 'image_only' && !caption.trim() ? ['ใส่ข้อความประกาศ'] : []),
-    ...(mode !== 'image_only' && !caption.includes(captionLink) ? [`ข้อความต้องมี ${AUTOPOST_LINK_PLACEHOLDER}`] : []),
+    ...(parts.caption && !caption.trim() ? ['ใส่ข้อความประกาศ'] : []),
+    ...(parts.caption && !caption.includes(captionLink) ? [`ข้อความต้องมี ${AUTOPOST_LINK_PLACEHOLDER}`] : []),
     ...leaks.map((l) => `ข้อความมี${l} — ลบออกก่อน`),
+    ...(shortMode ? captionLeaks(shortText).map((l) => `ข้อความสั้นมี${l} — ลบออกก่อน`) : []),
     ...(caption.length > AUTOPOST_CAPTION_MAX ? [`ข้อความยาวเกิน ${NUM.format(AUTOPOST_CAPTION_MAX)} ตัวอักษร`] : []),
   ];
 
@@ -388,11 +396,10 @@ export function AutopostBody({
       setCaption(syncCaptionLink(snap.caption, AUTOPOST_LINK_PLACEHOLDER));
       setCaptionEdited(true);
     }
-    if (snap.post_mode === 'caption_only' || snap.post_mode === 'caption_image') setPostStyle('full');
-    if (snap.post_mode === 'image_only') setPostStyle('image_only');
-    if (snap.post_mode === 'short_comment') setPostStyle('short');
-    setAttachImage(snap.post_mode === 'caption_image' || (snap.post_mode === 'short_comment' && Boolean(snap.image_url)));
-    if (snap.post_mode === 'short_comment' && typeof snap.short_text === 'string' && snap.short_text.trim()) {
+    const prevStyle = soPostStyleOf(snap.post_mode);
+    setPostStyle(prevStyle);
+    setAttachImage(snap.post_mode === 'caption_image' || (SO_POST_STYLE_PARTS[prevStyle].shortText && Boolean(snap.image_url)));
+    if (SO_POST_STYLE_PARTS[prevStyle].shortText && typeof snap.short_text === 'string' && snap.short_text.trim()) {
       setShortText(snap.short_text.trim());
       setShortEdited(true);
     }
@@ -711,12 +718,8 @@ export function AutopostBody({
               <FieldSelect
                 ariaLabel="แบบโพสต์"
                 value={postStyle}
-                onChange={(v) => setPostStyle(v === 'short' ? 'short' : v === 'image_only' ? 'image_only' : 'full')}
-                options={[
-                  { value: 'full', label: 'ข้อความเต็ม' },
-                  { value: 'short', label: 'ข้อความสั้น + คอมเมนต์' },
-                  { value: 'image_only', label: 'รูปอย่างเดียว' },
-                ]}
+                onChange={(v) => setPostStyle(soPostStyleFromValue(v))}
+                options={SO_POST_STYLE_OPTIONS}
                 testId="autopost-style"
               />
             </div>
@@ -762,7 +765,7 @@ export function AutopostBody({
           <section className="space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <Label htmlFor={`autopost-caption-${job.id}`} className="text-sm font-medium">
-                {shortMode ? 'คอมเมนต์แรก' : 'ข้อความประกาศ'}
+                {parts.caption === 'comment' ? 'คอมเมนต์แรก' : 'ข้อความประกาศ'}
               </Label>
               {captionEdited ? (
                 <Button
@@ -798,7 +801,7 @@ export function AutopostBody({
                 {NUM.format(caption.length)}/{NUM.format(AUTOPOST_CAPTION_MAX)}
               </span>
             </p>
-            {postStyle === 'image_only' ? null : (
+            {parts.image === 'required' ? null : (
               <div className="space-y-1.5">
                 <Label className="text-sm font-medium">รูป</Label>
                 <RadioGroup

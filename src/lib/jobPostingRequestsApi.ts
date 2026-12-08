@@ -53,8 +53,8 @@ export type JobSnapshot = {
   required_date?: string | null;
   note?: string | null;
   /** So Scraping (20 ต.ค. 2569) — แบบโพสต์ · ข้อความฉบับสุดท้าย · กลุ่ม Facebook ที่เลือก */
-  post_mode?: 'caption_only' | 'caption_image' | 'image_only' | 'short_comment';
-  /** แบบรูป + ข้อความสั้น (8 ธ.ค. 2569) — ข้อความในตัวโพสต์ ≤130 · ข้อความเต็มไปคอมเมนต์ */
+  post_mode?: 'caption_only' | 'caption_image' | 'image_only' | 'short_comment' | 'short_only' | 'image_comment';
+  /** ข้อความสั้นในตัวโพสต์ ≤130 (8 ธ.ค. 2569) — แบบข้อความสั้น + คอมเมนต์ / ข้อความสั้นอย่างเดียว */
   short_text?: string;
   caption?: string;
   group_ids?: string[];

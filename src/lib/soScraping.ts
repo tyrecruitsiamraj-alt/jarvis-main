@@ -20,14 +20,63 @@ import { UNIT_SECTOR_LABEL, UNIT_SECTOR_UNSET_LABEL, type UnitSector } from '@/l
  * = ข้อความสั้น (`short_text` ≤130) ในตัวโพสต์ (แนบรูปหรือไม่ก็ได้ · "แบบ โพสต์เอง อะ") · ข้อความเต็ม + ลิงก์สมัครเป็นคอมเมนต์แรก
  * (So Scraping คอมเมนต์ให้ · โพสต์รอแอดมินอนุมัติ = รอบเก็บคอมเมนต์มาคอมเมนต์ให้ทีหลัง) · phone-box ยังทำไม่ได้
  */
-export type SoPostMode = 'caption_only' | 'caption_image' | 'image_only' | 'short_comment';
-export const SO_POST_MODES: readonly SoPostMode[] = ['caption_only', 'caption_image', 'image_only', 'short_comment'];
+/**
+ * เพิ่ม 8 ธ.ค. 2569 (เจ้าของ "รูป แล้ว แคปชั่นไปไว้ใต้คอมเม้น" · "โพสต์สั้น 130 ตัวอักษร" · Choice "เพิ่มทั้ง 2 แบบ")
+ * `image_comment` = ตัวโพสต์มีแค่รูป (ต้องมีรูป) · ข้อความเต็ม + ลิงก์สมัครเป็นคอมเมนต์แรก
+ * `short_only` = ข้อความสั้น ≤130 อย่างเดียว (แนบรูปได้) · ไม่มีลิงก์สมัคร ไม่มีคอมเมนต์ (คนโทรเบอร์ในข้อความ · แบบโพสต์ตัวอย่างที่คนสนใจ)
+ *   ส่งไปเป็น `caption` = ข้อความสั้น · phone-box ส่งได้ (ข้อความล้วน)
+ */
+export type SoPostMode = 'caption_only' | 'caption_image' | 'image_only' | 'short_comment' | 'short_only' | 'image_comment';
+export const SO_POST_MODES: readonly SoPostMode[] = ['caption_only', 'caption_image', 'image_only', 'short_comment', 'short_only', 'image_comment'];
 export const SO_POST_MODE_LABEL: Record<SoPostMode, string> = {
   caption_only: 'ข้อความอย่างเดียว',
   caption_image: 'ข้อความ + รูป',
   image_only: 'รูปอย่างเดียว',
   short_comment: 'ข้อความสั้น + คอมเมนต์',
+  short_only: 'ข้อความสั้นอย่างเดียว',
+  image_comment: 'รูป + คอมเมนต์',
 };
+
+/**
+ * ช่อง "แบบโพสต์" ของป๊อป Autopost และโพสต์เอง (ชุดเดียวกัน) — แบบ + ติ๊กแนบรูป แปลงเป็น `SoPostMode`
+ * `caption` = ข้อความประกาศเต็มไปอยู่ไหน (post = ในโพสต์ · comment = คอมเมนต์แรก · null = ไม่ใช้)
+ */
+export type SoPostStyle = 'full' | 'short' | 'short_only' | 'image_comment' | 'image_only';
+export const SO_POST_STYLE_OPTIONS: readonly { value: SoPostStyle; label: string }[] = [
+  { value: 'full', label: 'ข้อความเต็ม' },
+  { value: 'short', label: 'ข้อความสั้น + คอมเมนต์' },
+  { value: 'short_only', label: 'ข้อความสั้นอย่างเดียว' },
+  { value: 'image_comment', label: 'รูป + คอมเมนต์' },
+  { value: 'image_only', label: 'รูปอย่างเดียว' },
+];
+export const SO_POST_STYLE_PARTS: Record<SoPostStyle, { shortText: boolean; caption: 'post' | 'comment' | null; image: 'required' | 'optional' }> = {
+  full: { shortText: false, caption: 'post', image: 'optional' },
+  short: { shortText: true, caption: 'comment', image: 'optional' },
+  short_only: { shortText: true, caption: null, image: 'optional' },
+  image_comment: { shortText: false, caption: 'comment', image: 'required' },
+  image_only: { shortText: false, caption: null, image: 'required' },
+};
+export function soPostStyleFromValue(v: string): SoPostStyle {
+  return SO_POST_STYLE_OPTIONS.find((o) => o.value === v)?.value ?? 'full';
+}
+export function soPostModeOf(style: SoPostStyle, attachImage: boolean): SoPostMode {
+  if (style === 'short') return 'short_comment';
+  if (style === 'full') return attachImage ? 'caption_image' : 'caption_only';
+  return style;
+}
+export function soPostStyleOf(mode: unknown): SoPostStyle {
+  if (mode === 'short_comment') return 'short';
+  if (mode === 'short_only' || mode === 'image_comment' || mode === 'image_only') return mode;
+  return 'full';
+}
+/** แบบที่ข้อความสั้นอยู่ในตัวโพสต์ */
+export function soModeHasShortText(mode: SoPostMode | null): boolean {
+  return mode === 'short_comment' || mode === 'short_only';
+}
+/** แบบที่ตัวโพสต์ไม่มีข้อความประกาศเต็ม (ไม่ต้องมีลิงก์สมัครในข้อความ) */
+function soModeNoCaption(mode: SoPostMode | null): boolean {
+  return mode === 'image_only' || mode === 'short_only';
+}
 /** ข้อความโพสต์แบบสั้น (โพสต์พื้นหลังสีของ Facebook รับได้ไม่เกิน 130 ตัว) — ที่เดียวทั้งโพสต์เองและ Autopost */
 export const SHORT_POST_MAX = 130;
 
@@ -49,8 +98,8 @@ export type SoGroup = {
 /** คำขอโพสต์ครบไหม — คืนข้อความบอกว่าต้องทำอะไร · ครบ = null */
 export function soPostOrderError(input: { mode: SoPostMode | null; caption: string; groupIds: readonly string[]; shortText?: string | null }): string | null {
   if (!input.mode || !SO_POST_MODES.includes(input.mode)) return 'เลือกแบบโพสต์ก่อนสั่งโพสต์';
-  if (input.mode !== 'image_only' && !input.caption.trim()) return 'ใส่ข้อความประกาศก่อนสั่งโพสต์';
-  if (input.mode === 'short_comment') {
+  if (!soModeNoCaption(input.mode) && !input.caption.trim()) return 'ใส่ข้อความประกาศก่อนสั่งโพสต์';
+  if (soModeHasShortText(input.mode)) {
     const t = (input.shortText ?? '').trim();
     if (!t) return 'ใส่ข้อความสั้นก่อนสั่งโพสต์';
     if (t.length > SHORT_POST_MAX) return `ข้อความสั้นเกิน ${SHORT_POST_MAX} ตัว`;
@@ -66,11 +115,13 @@ export function soPostSnapshot(
   base: Record<string, unknown>,
   input: { mode: SoPostMode; caption: string; groupIds: readonly string[]; shortText?: string | null },
 ): Record<string, unknown> {
+  const short = (input.shortText ?? '').trim();
   return {
     ...base,
     post_mode: input.mode,
-    caption: input.caption.trim().slice(0, CAPTION_MAX),
-    ...(input.mode === 'short_comment' ? { short_text: (input.shortText ?? '').trim() } : {}),
+    // ข้อความสั้นอย่างเดียว: ข้อความที่โพสต์คือข้อความสั้น (So Scraping / phone-box โพสต์ caption ตรง ๆ)
+    caption: input.mode === 'short_only' ? short : input.caption.trim().slice(0, CAPTION_MAX),
+    ...(soModeHasShortText(input.mode) ? { short_text: short } : {}),
     group_ids: [...new Set(input.groupIds)],
   };
 }
@@ -150,7 +201,7 @@ export function soSnapshotError(type: 'content' | 'scraping', snap: Record<strin
     if (typeof snap.account_id !== 'string' || !snap.account_id) return 'เลือกบัญชี Facebook ก่อนส่ง';
     const link = typeof snap.apply_link === 'string' ? snap.apply_link : '';
     if (!/\/apply\/p\/[A-Za-z0-9_-]+$/.test(link)) return 'เลือกลิงก์สมัครก่อนส่ง';
-    if (snap.post_mode !== 'image_only' && !caption.includes(link)) return 'ข้อความประกาศต้องมีลิงก์สมัครที่เลือก';
+    if (!soModeNoCaption(snap.post_mode as SoPostMode) && !caption.includes(link)) return 'ข้อความประกาศต้องมีลิงก์สมัครที่เลือก';
   }
   return null;
 }

@@ -370,11 +370,11 @@ async function handler(req: AuthedReq, res: ApiRes) {
           const [baseUrl, key] = [(await getPhoneBoxKeyView()).base_url, await savedPhoneBoxKey()];
           if (!key) return sendError(res, 400, 'phone-box', 'ยังไม่ได้ใส่กุญแจ phone-box ที่ ตั้งค่า › เชื่อมระบบภายนอก');
           // ข้อความสั้น + คอมเมนต์ (8 ธ.ค. 2569) — phone-box ยังคอมเมนต์ไม่ได้ ส่งไปลิงก์สมัครจะหาย ⇒ ไม่รับ
-          if (jobSnapshot.post_mode === 'short_comment') {
-            return sendError(res, 400, 'phone-box', 'phone-box ยังโพสต์แบบข้อความสั้น + คอมเมนต์ไม่ได้ — เลือกบัญชีที่ไม่ใช่ phone-box');
+          if (jobSnapshot.post_mode === 'short_comment' || jobSnapshot.post_mode === 'image_comment') {
+            return sendError(res, 400, 'phone-box', 'phone-box ยังคอมเมนต์ใต้โพสต์ไม่ได้ — เลือกบัญชีที่ไม่ใช่ phone-box');
           }
           // รูป (8 ธ.ค. 2569) — phone-box ยังรับรูปไม่ได้ เคยส่งไปแค่ข้อความ รูปหายเงียบ ⇒ ไม่รับ จนกว่าทีม phone-box รับ image_url
-          if (jobSnapshot.post_mode === 'caption_image' || jobSnapshot.post_mode === 'image_only' || jobSnapshot.image_url) {
+          if (jobSnapshot.post_mode === 'caption_image' || jobSnapshot.post_mode === 'image_only' || jobSnapshot.post_mode === 'image_comment' || jobSnapshot.image_url) {
             return sendError(res, 400, 'phone-box', 'phone-box ยังแนบรูปไม่ได้ — เลือก "ไม่แนบรูป" หรือบัญชีที่ไม่ใช่ phone-box');
           }
           const posts = phoneBoxPostsOf(jobSnapshot, options.groups);
