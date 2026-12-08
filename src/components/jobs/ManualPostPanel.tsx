@@ -208,7 +208,11 @@ export default function ManualPostPanel({ job, onChanged }: { job: JobRequest; o
     if (attachImage && postImageId) {
       try {
         const png = pngRef.current ?? (await postImagePng(postImageId));
-        await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]);
+        // บางเครื่องค้างที่การคัดลอก (ไม่ตอบ ไม่ล้ม · ทดสอบเว็บจริง 8 ธ.ค. 2569) ⇒ รอไม่เกิน 1.5 วิ แล้วเปิดกลุ่มต่อเสมอ
+        await Promise.race([
+          navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]),
+          new Promise((_, reject) => window.setTimeout(() => reject(new Error('timeout')), 1500)),
+        ]);
         setImageNote('คัดลอกรูปแล้ว กด Ctrl+V ในช่องโพสต์ของกลุ่ม');
       } catch {
         setImageNote('คัดลอกรูปไม่ได้ กด "โหลดรูป" แล้วแนบเอง');

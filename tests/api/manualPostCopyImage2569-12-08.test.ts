@@ -9,7 +9,7 @@ describe('โพสต์เอง คัดลอกรูปตอนเปิ
   const src = readFileSync('src/components/jobs/ManualPostPanel.tsx', 'utf8');
   it('แนบรูป = ปุ่ม "เปิดกลุ่ม + คัดลอกรูป" · คัดลอก PNG ก่อนแล้วค่อยเปิดกลุ่ม · คัดลอกไม่ได้บอกทางโหลดรูป', () => {
     expect(src).toContain("attachImage && postImageId ? 'เปิดกลุ่ม + คัดลอกรูป' : 'เปิดกลุ่ม'");
-    expect(src).toMatch(/navigator\.clipboard\.write\(\[new ClipboardItem\(\{ 'image\/png': png \}\)\]\);[\s\S]*?window\.open\(url, '_blank', 'noopener,noreferrer'\);/);
+    expect(src).toMatch(/navigator\.clipboard\.write\(\[new ClipboardItem\(\{ 'image\/png': png \}\)\]\),[\s\S]*?1500\)\),[\s\S]*?window\.open\(url, '_blank', 'noopener,noreferrer'\);/);
     expect(src).toContain('คัดลอกรูปไม่ได้ กด "โหลดรูป" แล้วแนบเอง');
   });
 });
