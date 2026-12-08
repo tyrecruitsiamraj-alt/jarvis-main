@@ -106,7 +106,11 @@ export default async function handler(req: ApiReq, res: ApiRes) {
       channelLabel: link.channelLabel,
       // ฟอร์มมีช่องแนบเอกสาร — เลือกตอน Gen link (เจ้าของ 23 พ.ย. 2569 "ต้องมีให้เลือกตอน Gen ว่าแนบเอกสารไหม")
       // หรือฟอร์มของลิงก์ติ๊ก "แนบเอกสาร" (เจ้าของ 30 พ.ย. 2569 · ลิงก์เดิมที่ใช้ฟอร์มนั้นได้ช่องแนบทันที) · ค่าเก่า/ไม่เลือก = ไม่มีช่อง
-      attachDocuments: boxQuestions.length > 0 ? !!fileQ : posting.formType === 'global' || applyFields.includes('attachment'),
+      // LBA มีช่องแนบเอกสารทุกลิงก์ ไม่บังคับแนบ (เจ้าของ 8 ธ.ค. 2569 "lba ก็ให้เลือกแนบเอกสารได้ด้วย") · ลิงก์ที่โพสต์ไปแล้วได้ทันที
+      attachDocuments:
+        boxQuestions.length > 0
+          ? !!fileQ
+          : posting.formType === 'global' || applyFields.includes('attachment') || ALWAYS_ATTACH_DOC_BUS.has(postingBu),
       // ช่องเสริมของฟอร์มที่เลือกตอน Gen link (27 พ.ย. 2569 · `applyForms.ts`) · [] = ฟอร์มมาตรฐาน · กล่องมีคำถามเอง = ไม่ใช้
       applyFields: boxQuestions.length > 0 ? [] : applyFields,
       boxQuestions,
@@ -115,6 +119,9 @@ export default async function handler(req: ApiReq, res: ApiRes) {
     return handleApiError(res, e, 'public-apply-link');
   }
 }
+
+/** BU ที่ฟอร์มสมัครมีช่องแนบเอกสารเสมอ (ไม่บังคับ) — เจ้าของ 8 ธ.ค. 2569 */
+const ALWAYS_ATTACH_DOC_BUS = new Set(['LBA']);
 
 /**
  * ช่องที่ทีมบอทขอ (4 ธ.ค. 2569) — ส่งเฉพาะคำขอที่มี key line-bot

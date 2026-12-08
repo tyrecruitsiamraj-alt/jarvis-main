@@ -84,7 +84,7 @@ describe('ฟอร์มกล่อง — ต่อสายครบ', () =>
     expect(link).toContain('boxQuestions,');
     // หน้าลิงก์ต้องส่งคำถามต่อให้ฟอร์ม (ขึ้นเว็บรอบแรกลืม — คำถามไม่ขึ้น)
     expect(read('src/pages/public/PublicPostingApplyPage.tsx')).toContain('boxQuestions: Array.isArray(info.boxQuestions) ? info.boxQuestions : [],');
-    expect(link).toContain('attachDocuments: boxQuestions.length > 0 ? !!fileQ');
+    expect(link).toMatch(/attachDocuments:\s*boxQuestions\.length > 0\s*\?\s*!!fileQ/);
     const apply = read('api/_handlers/public/apply.ts');
     expect(apply).toContain("return sendError(res, 400, 'Bad request', `กรุณาตอบ: ${r.missing.join(', ')}`)");
     expect(apply).toContain('const noAi = box?.noAiCall === true || (await noAiCallOfPosting(v.postingId));');
