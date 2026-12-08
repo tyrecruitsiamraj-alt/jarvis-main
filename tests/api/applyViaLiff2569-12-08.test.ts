@@ -41,5 +41,8 @@ describe('ฝั่ง server + จอ', () => {
     expect(h).toContain("action: 'bu-line-id.liff'");
     const tab = readFileSync('src/pages/settings/LineIdsTab.tsx', 'utf8');
     expect(tab).toContain('data-testid={`line-liff-${bu}`}');
+    // QR บนคอม: LIFF ไม่มีขั้นกดส่งข้อความ
+    const page = readFileSync('src/pages/public/PublicPostingApplyPage.tsx', 'utf8');
+    expect(page).toContain("desktopLineUrl.startsWith('https://liff.line.me/') ? 'สแกนด้วยกล้องมือถือ แล้วสมัครต่อใน LINE'");
   });
 });

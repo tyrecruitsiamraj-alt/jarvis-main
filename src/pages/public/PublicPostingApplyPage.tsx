@@ -98,7 +98,10 @@ const PublicPostingApplyPage: React.FC = () => {
         <div className="rounded-2xl border border-border bg-white p-3">
           <QRCodeCanvas value={desktopLineUrl} size={480} level="M" marginSize={1} style={{ width: 208, height: 208 }} aria-label="QR เปิด LINE" />
         </div>
-        <p className="text-sm text-foreground">สแกนด้วยกล้องมือถือ แล้วกดส่งข้อความในแชต</p>
+        {/* LIFF (8 ธ.ค. 2569) เปิดหน้าสมัครใน LINE เลย ไม่มีขั้นส่งข้อความ */}
+        <p className="text-sm text-foreground">
+          {desktopLineUrl.startsWith('https://liff.line.me/') ? 'สแกนด้วยกล้องมือถือ แล้วสมัครต่อใน LINE' : 'สแกนด้วยกล้องมือถือ แล้วกดส่งข้อความในแชต'}
+        </p>
         <Button
           type="button"
           variant="outline"
