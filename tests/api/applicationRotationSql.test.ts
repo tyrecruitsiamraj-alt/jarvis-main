@@ -135,7 +135,7 @@ describe('ด่านถาวรอยู่ที่คอขวดเข้�
     expect(src).toMatch(/!skippedSet\.has\(ref\)/);
     // ถังที่ไม่ได้ส่งต้องรวมครบทั้งสี่ ไม่ใช่แค่ held/declined เหมือนเดิม
     // 25 พ.ย. 2569: + matchBusy (จับคู่งาน 1 คน 1 ใบ)
-    expect(src).toMatch(/skippedSet = new Set\(\[\.\.\.held, \.\.\.suppressed, \.\.\.declined, \.\.\.guarded, \.\.\.employed, \.\.\.matchBusy\]\)/);
+    expect(src).toMatch(/skippedSet = new Set\(\[\.\.\.held, \.\.\.suppressed, \.\.\.declined, \.\.\.guarded, \.\.\.employed, \.\.\.matchBusy, \.\.\.badScript\]\)/); // 8 ธ.ค. 2569 + badScript
   });
 
   /** "กันไว้ก่อนเพราะตรวจไม่ได้" ต้องไม่ถูกรายงานว่า "เจ้าหน้าที่รับไปโทรเอง" */

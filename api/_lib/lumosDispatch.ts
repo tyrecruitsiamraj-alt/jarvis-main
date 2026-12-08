@@ -47,6 +47,8 @@ export async function appCallAtOf(ids: readonly string[], now: Date = new Date()
   return out;
 }
 import { AI_BLOCK_REASON } from '../../src/lib/aiBlockReasons.js';
+import { spokenScriptProblem } from './spokenScriptCheck.js';
+import { notifyRoles } from './appNotifications.js';
 import { GREETING_JOB_REF } from '../../src/lib/greetingCall.js';
 import { isRequestClosedForApply } from './requestClosedForApply.js';
 import { loadApplyScriptFacts, type ApplyJobFacts } from './applyScriptFacts.js';
@@ -499,7 +501,7 @@ export async function enqueueLumosInterviewForApplications(
     items.push({ personRef: `app-${app.id}`, payload, matchRank: opts?.offerIds?.has(app.id) ? MATCH_RANK_UNKNOWN : null, scheduledFor: callAt.get(app.id) ?? null });
   }
   await attachInterviewAdminPhone(items, requestNoFromJobRef(jobId));
-  const { added, held, suppressed, declined, guarded, employed, matchBusy, suppressedWhy } = await insertQueueItems('interview', jobId, items, {
+  const { added, held, suppressed, declined, guarded, employed, matchBusy, suppressedWhy, badScript } = await insertQueueItems('interview', jobId, items, {
     reviveFinished: opts?.reviveFinished === true,
   });
   const addedSet = new Set(added);
@@ -509,7 +511,7 @@ export async function enqueueLumosInterviewForApplications(
    * ⇒ คนที่ถูก **พักเบอร์** หรือ **กันไว้ก่อนเพราะตรวจไม่ได้** ถูกนับเป็น "เคยส่งแล้ว"
    * ทั้งที่ไม่เคยส่ง · รายงานบนจอเลยบอกผิดทาง
    */
-  const skippedSet = new Set([...held, ...suppressed, ...declined, ...guarded, ...employed, ...matchBusy]);
+  const skippedSet = new Set([...held, ...suppressed, ...declined, ...guarded, ...employed, ...matchBusy, ...badScript]);
   const nameByRef = new Map(applications.map((a) => [`app-${a.id}`, a.full_name]));
   for (const ref of held) skipped.push({ ref, name: nameByRef.get(ref) || ref, reason: HELD_REASON });
   for (const ref of suppressed) {
@@ -520,6 +522,7 @@ export async function enqueueLumosInterviewForApplications(
   }
   for (const ref of employed) skipped.push({ ref, name: nameByRef.get(ref) || ref, reason: EMPLOYED_REASON });
   for (const ref of matchBusy) skipped.push({ ref, name: nameByRef.get(ref) || ref, reason: MATCH_BUSY_REASON });
+  for (const ref of badScript) skipped.push({ ref, name: nameByRef.get(ref) || ref, reason: BAD_SCRIPT_REASON });
   for (const ref of guarded) {
     skipped.push({ ref, name: nameByRef.get(ref) || ref, reason: GUARDED_REASON });
   }
@@ -621,7 +624,7 @@ export async function enqueueLumosGreetingForApplications(
     items.push({ personRef: `app-${app.id}`, payload, matchRank: null, scheduledFor: callAt.get(app.id) ?? null });
   }
   await attachInterviewAdminPhone(items, null);
-  const { added, held, suppressed, declined, guarded, employed, suppressedWhy } = await insertQueueItems('interview', GREETING_JOB_REF, items, {
+  const { added, held, suppressed, declined, guarded, employed, suppressedWhy, badScript } = await insertQueueItems('interview', GREETING_JOB_REF, items, {
     reviveFinished: opts?.reviveFinished === true,
   });
   const nameByRef = new Map(applications.map((a) => [`app-${a.id}`, a.full_name]));
@@ -630,12 +633,13 @@ export async function enqueueLumosGreetingForApplications(
     [declined, DECLINED_REASON],
     [guarded, GUARDED_REASON],
     [employed, EMPLOYED_REASON],
+    [badScript, BAD_SCRIPT_REASON],
   ];
   for (const [refs, reason] of reasons) {
     for (const ref of refs) skipped.push({ ref, name: nameByRef.get(ref) || ref, reason });
   }
   for (const ref of suppressed) skipped.push({ ref, name: nameByRef.get(ref) || ref, reason: suppressedWhy.get(ref) ?? SUPPRESSED_REASON });
-  const done = new Set([...added, ...held, ...suppressed, ...declined, ...guarded, ...employed]);
+  const done = new Set([...added, ...held, ...suppressed, ...declined, ...guarded, ...employed, ...badScript]);
   const duplicated = items.map((i) => i.personRef).filter((ref) => !done.has(ref));
   logInfo('lumos.dispatch.greeting', { requested: applications.length, queued: added.length, skipped: skipped.length });
   if (opts?.autoPush && added.length > 0 && getLumosPushConfig()) {
@@ -936,6 +940,8 @@ async function insertQueueItems(
   matchBusy: string[];
   /** เหตุจริงของคนใน `suppressed` (personRef → คำบนจอ) */
   suppressedWhy: Map<string, string>;
+  /** คำที่ AI จะพูดมี { } เหลือ หรือ "คุณคุณ" — ไม่เข้าคิว + แจ้งทีม (`spokenScriptProblem` · 8 ธ.ค. 2569) */
+  badScript: string[];
 }> {
   const added: string[] = [];
   /** id ของแถวที่เพิ่ง insert สำเร็จ — ใช้จดป้ายบทท้ายลูป */
@@ -948,7 +954,9 @@ async function insertQueueItems(
   const matchBusy: string[] = [];
   /** เหตุจริงของเบอร์ที่ถูกพัก ต่อคน (26 พ.ย. 2569) — ไม่มี = ใช้ `SUPPRESSED_REASON` */
   const suppressedWhy = new Map<string, string>();
-  if (items.length === 0) return { added, held, suppressed, declined, guarded, employed, matchBusy, suppressedWhy };
+  const badScript: string[] = [];
+  const badScriptWhy: string[] = [];
+  if (items.length === 0) return { added, held, suppressed, declined, guarded, employed, matchBusy, suppressedWhy, badScript };
 
   let heldPhones: Set<string>;
   try {
@@ -1035,6 +1043,13 @@ async function insertQueueItems(
   }
 
   for (const item of items) {
+    // 🔴 ตรวจคำที่ AI จะพูดก่อนด่านอื่น — บทผิด = ไม่ส่งสายนี้เลย (เจ้าของ 8 ธ.ค. 2569 "ถ้าเจอให้หยุดส่งและแจ้งทีม")
+    const scriptProblem = spokenScriptProblem(item.payload);
+    if (scriptProblem) {
+      badScript.push(item.personRef);
+      badScriptWhy.push(scriptProblem);
+      continue;
+    }
     const phone = payloadPhone(item.payload);
     if (phone) {
       if (heldPhones.has(phone)) {
@@ -1142,7 +1157,22 @@ async function insertQueueItems(
       /* คำสำรอง */
     }
   }
-  return { added, held, suppressed, declined, guarded, employed, matchBusy, suppressedWhy };
+  if (badScript.length > 0) await reportBadScript(channel, jobRef, badScript, badScriptWhy);
+  return { added, held, suppressed, declined, guarded, employed, matchBusy, suppressedWhy, badScript };
+}
+
+/** บทผิด → log + แจ้ง admin/supervisor วันละครั้งต่อบท (ตัวส่งอัตโนมัติวนทุก 5 นาที ห้ามแจ้งรัว) · แจ้งไม่ได้ก็ไม่ล้มงานหลัก */
+async function reportBadScript(channel: 'reminder' | 'interview', jobRef: string, refs: string[], why: string[]): Promise<void> {
+  const key = scriptKeyFor(channel, jobRef);
+  logWarn('lumos.queue.bad_script', { channel, jobRef, scriptKey: key, count: refs.length, refs: refs.slice(0, 20), why: why[0] });
+  const day = new Date(Date.now() + 7 * 3_600_000).toISOString().slice(0, 10);
+  await notifyRoles(['admin', 'supervisor'], {
+    type: 'call_script_bad',
+    title: `AI ไม่โทร ${refs.length} คน — บทพูดมีคำผิด`,
+    body: why[0] ?? null,
+    link: '/settings?tab=callScripts',
+    dedupeKey: `call_script_bad:${key}:${day}`,
+  });
 }
 
 export type LumosDispatchOutcome = {
@@ -1176,6 +1206,7 @@ const EMPLOYED_REASON = AI_BLOCK_REASON.employed;
 /** จับคู่งาน 1 คน 1 ใบ (`phonesBusyForMatchOffer` · 25 พ.ย. 2569) */
 const MATCH_BUSY_REASON = AI_BLOCK_REASON.matchBusy;
 const GUARDED_REASON = AI_BLOCK_REASON.guarded;
+const BAD_SCRIPT_REASON = AI_BLOCK_REASON.badScript;
 
 /** ผู้สมัคร "คนของเรา" ที่คนติ๊กเลือก → คิว reminder */
 export async function enqueueLumosReminderForSelected(
@@ -1202,7 +1233,7 @@ export async function enqueueLumosReminderForSelected(
     }
     items.push({ personRef: `card-${m.card_id}`, payload, matchRank: matchRankFromTier(m.tier) });
   }
-  const { added, held, suppressed, declined, guarded, employed, matchBusy, suppressedWhy } = await insertQueueItems('reminder', result.jobId, items);
+  const { added, held, suppressed, declined, guarded, employed, matchBusy, suppressedWhy, badScript } = await insertQueueItems('reminder', result.jobId, items);
   const addedSet = new Set(added);
   const heldSet = new Set(held);
   /**
@@ -1210,7 +1241,7 @@ export async function enqueueLumosReminderForSelected(
    * ⇒ คนที่ถูก **พักเบอร์** หรือ **กันไว้ก่อนเพราะตรวจไม่ได้** ถูกนับเป็น "เคยส่งแล้ว"
    * ทั้งที่ไม่เคยส่ง · รายงานบนจอเลยบอกผิดทาง
    */
-  const skippedSet = new Set([...held, ...suppressed, ...declined, ...guarded, ...employed, ...matchBusy]);
+  const skippedSet = new Set([...held, ...suppressed, ...declined, ...guarded, ...employed, ...matchBusy, ...badScript]);
   const nameByRef = new Map(selected.map((m) => [`card-${m.card_id}`, m.full_name]));
   for (const ref of held) skipped.push({ ref, name: nameByRef.get(ref) || ref, reason: HELD_REASON });
   for (const ref of suppressed) {
@@ -1221,6 +1252,7 @@ export async function enqueueLumosReminderForSelected(
   }
   for (const ref of employed) skipped.push({ ref, name: nameByRef.get(ref) || ref, reason: EMPLOYED_REASON });
   for (const ref of matchBusy) skipped.push({ ref, name: nameByRef.get(ref) || ref, reason: MATCH_BUSY_REASON });
+  for (const ref of badScript) skipped.push({ ref, name: nameByRef.get(ref) || ref, reason: BAD_SCRIPT_REASON });
   for (const ref of guarded) {
     skipped.push({ ref, name: nameByRef.get(ref) || ref, reason: GUARDED_REASON });
   }
@@ -1273,7 +1305,7 @@ export async function enqueueLumosInterviewForSelected(
     items.push({ personRef: `ir-${m.id}`, payload, matchRank: matchRankFromTier(m.tier) });
   }
   await attachInterviewAdminPhone(items, result.request_no || requestNoFromJobRef(result.jobId));
-  const { added, held, suppressed, declined, guarded, employed, matchBusy, suppressedWhy } = await insertQueueItems('interview', result.jobId, items);
+  const { added, held, suppressed, declined, guarded, employed, matchBusy, suppressedWhy, badScript } = await insertQueueItems('interview', result.jobId, items);
   const addedSet = new Set(added);
   const heldSet = new Set(held);
   /**
@@ -1281,7 +1313,7 @@ export async function enqueueLumosInterviewForSelected(
    * ⇒ คนที่ถูก **พักเบอร์** หรือ **กันไว้ก่อนเพราะตรวจไม่ได้** ถูกนับเป็น "เคยส่งแล้ว"
    * ทั้งที่ไม่เคยส่ง · รายงานบนจอเลยบอกผิดทาง
    */
-  const skippedSet = new Set([...held, ...suppressed, ...declined, ...guarded, ...employed, ...matchBusy]);
+  const skippedSet = new Set([...held, ...suppressed, ...declined, ...guarded, ...employed, ...matchBusy, ...badScript]);
   const nameByRef = new Map(selected.map((m) => [`ir-${m.id}`, m.full_name]));
   for (const ref of held) skipped.push({ ref, name: nameByRef.get(ref) || ref, reason: HELD_REASON });
   for (const ref of suppressed) {
@@ -1292,6 +1324,7 @@ export async function enqueueLumosInterviewForSelected(
   }
   for (const ref of employed) skipped.push({ ref, name: nameByRef.get(ref) || ref, reason: EMPLOYED_REASON });
   for (const ref of matchBusy) skipped.push({ ref, name: nameByRef.get(ref) || ref, reason: MATCH_BUSY_REASON });
+  for (const ref of badScript) skipped.push({ ref, name: nameByRef.get(ref) || ref, reason: BAD_SCRIPT_REASON });
   for (const ref of guarded) {
     skipped.push({ ref, name: nameByRef.get(ref) || ref, reason: GUARDED_REASON });
   }
@@ -1539,7 +1572,7 @@ export async function enqueueLumosInterviewForRecruitLane(
     }
 
     await attachInterviewAdminPhone(items, requestNoFromJobRef(result.jobId));
-    const { added, held, suppressed, declined, guarded, employed, matchBusy, suppressedWhy } = await insertQueueItems('interview', result.jobId, items);
+    const { added, held, suppressed, declined, guarded, employed, matchBusy, suppressedWhy, badScript } = await insertQueueItems('interview', result.jobId, items);
     const addedSet = new Set(added);
     const heldSet = new Set(held);
   /**
@@ -1547,7 +1580,7 @@ export async function enqueueLumosInterviewForRecruitLane(
    * ⇒ คนที่ถูก **พักเบอร์** หรือ **กันไว้ก่อนเพราะตรวจไม่ได้** ถูกนับเป็น "เคยส่งแล้ว"
    * ทั้งที่ไม่เคยส่ง · รายงานบนจอเลยบอกผิดทาง
    */
-  const skippedSet = new Set([...held, ...suppressed, ...declined, ...guarded, ...employed, ...matchBusy]);
+  const skippedSet = new Set([...held, ...suppressed, ...declined, ...guarded, ...employed, ...matchBusy, ...badScript]);
     for (const ref of held) skipped.push({ ref, name: nameByRef.get(ref) || ref, reason: HELD_REASON });
     for (const ref of suppressed) {
       skipped.push({ ref, name: nameByRef.get(ref) || ref, reason: suppressedWhy.get(ref) ?? SUPPRESSED_REASON });
@@ -1557,6 +1590,7 @@ export async function enqueueLumosInterviewForRecruitLane(
     }
     for (const ref of employed) skipped.push({ ref, name: nameByRef.get(ref) || ref, reason: EMPLOYED_REASON });
     for (const ref of matchBusy) skipped.push({ ref, name: nameByRef.get(ref) || ref, reason: MATCH_BUSY_REASON });
+    for (const ref of badScript) skipped.push({ ref, name: nameByRef.get(ref) || ref, reason: BAD_SCRIPT_REASON });
     const declinedSet = new Set(declined);
     const duplicated = items
       .map((i) => i.personRef)
@@ -1660,7 +1694,7 @@ export async function enqueueLumosInterviewForRecall(
     }
 
     await attachInterviewAdminPhone(items, requestNoFromJobRef(result.jobId));
-    const { added, held, suppressed, declined, guarded, employed, matchBusy, suppressedWhy } = await insertQueueItems('interview', result.jobId, items);
+    const { added, held, suppressed, declined, guarded, employed, matchBusy, suppressedWhy, badScript } = await insertQueueItems('interview', result.jobId, items);
     const addedSet = new Set(added);
     const heldSet = new Set(held);
   /**
@@ -1668,7 +1702,7 @@ export async function enqueueLumosInterviewForRecall(
    * ⇒ คนที่ถูก **พักเบอร์** หรือ **กันไว้ก่อนเพราะตรวจไม่ได้** ถูกนับเป็น "เคยส่งแล้ว"
    * ทั้งที่ไม่เคยส่ง · รายงานบนจอเลยบอกผิดทาง
    */
-  const skippedSet = new Set([...held, ...suppressed, ...declined, ...guarded, ...employed, ...matchBusy]);
+  const skippedSet = new Set([...held, ...suppressed, ...declined, ...guarded, ...employed, ...matchBusy, ...badScript]);
     for (const ref of held) skipped.push({ ref, name: nameByRef.get(ref) || ref, reason: HELD_REASON });
     for (const ref of suppressed) {
       skipped.push({ ref, name: nameByRef.get(ref) || ref, reason: suppressedWhy.get(ref) ?? SUPPRESSED_REASON });
@@ -1678,6 +1712,7 @@ export async function enqueueLumosInterviewForRecall(
     }
     for (const ref of employed) skipped.push({ ref, name: nameByRef.get(ref) || ref, reason: EMPLOYED_REASON });
     for (const ref of matchBusy) skipped.push({ ref, name: nameByRef.get(ref) || ref, reason: MATCH_BUSY_REASON });
+    for (const ref of badScript) skipped.push({ ref, name: nameByRef.get(ref) || ref, reason: BAD_SCRIPT_REASON });
     const declinedSet = new Set(declined);
     const duplicated = items
       .map((i) => i.personRef)
@@ -2193,7 +2228,9 @@ export async function enqueueFollowReminderPlan(
     };
   });
 
-  const { added, held, suppressed, guarded } = await insertQueueItems('reminder', 'follow', items);
+  const { added, held, suppressed, guarded: guardedRaw, badScript } = await insertQueueItems('reminder', 'follow', items);
+  // บทผิด = ไม่เข้าคิว · ติดตามไม่มีสถานะแยก จึงขึ้น "กันไว้ก่อน" (ต้องมีคนจัดการ) — เหตุจริงอยู่ในแจ้งเตือน (8 ธ.ค. 2569)
+  const guarded = [...guardedRaw, ...badScript];
   logInfo('lumos.dispatch.followPlan', {
     planRef,
     rounds: sorted.length,
@@ -2305,9 +2342,10 @@ export async function enqueueFollowReminder(
   const payload = buildFollowReminderPayload(entry, adminPhone);
   // แถวตั้งตาราง (มีหลายรอบ) เสิร์ฟเร็วสุด = รอบแรกของวันนั้น (step แรก) — กันวันอนาคตถูก bump มาโทรก่อน
   const scheduledFor = payload.steps[0]?.scheduled_at ?? entry.scheduled_at.toISOString();
-  const { added, held, suppressed, guarded } = await insertQueueItems('reminder', 'follow', [
+  const { added, held, suppressed, guarded: guardedRaw, badScript } = await insertQueueItems('reminder', 'follow', [
     { personRef: `follow-${entry.id}`, payload, scheduledFor },
   ]);
+  const guarded = [...guardedRaw, ...badScript];
   logInfo('lumos.dispatch.follow', { followId: entry.id, added, held, suppressed, guarded });
   if (added.length > 0) {
     // ไม่รอ push ให้จบก่อนตอบ — ผลคืน 'queued' ไม่ได้ขึ้นกับ push สำเร็จอยู่แล้ว
@@ -3086,7 +3124,8 @@ export async function replanFollowSetWithLumos(input: {
           scheduledFor: own.steps[0]?.scheduled_at ?? e.scheduled_at.toISOString(),
         });
       }
-      const { held, suppressed, guarded } = await insertQueueItems('reminder', 'follow', items);
+      const { held, suppressed, guarded: guardedRaw, badScript } = await insertQueueItems('reminder', 'follow', items);
+      const guarded = [...guardedRaw, ...badScript];
       for (const e of fresh) {
         const ref = `follow-${e.id}`;
         const state: FollowDispatchState = held.includes(ref)

@@ -15113,3 +15113,10 @@ Choice: ข้อ 5 "เหลือแค่ที่ยังไม่จบ" 
 ### ข้อความสั้น/แคปชั่น Autopost ใช้ยอดรายได้รวมเดียวกับการ์ด (8 ธ.ค. 2569)
 - `autopostIncome` (src/lib/autopostCaption.ts) อ่าน `field_overrides.total_income` (กล่องรายได้รวม) เป็นยอดรวม · ฐาน + รายการ + "อื่น ๆ" บวกลงตัว
 - ต่ำกว่าฐาน ERP = ไม่ใช้ (กติกาเดียวกับ `jobIncomeLine`) · เทสต์ tests/api/shortPostManualTotalIncome2569-12-08.test.ts
+
+### ตรวจคำที่ AI จะพูดก่อนเข้าคิว (8 ธ.ค. 2569 · ไฟล์ Script_mismatch_Nov69)
+- `api/_lib/spokenScriptCheck.ts` `spokenScriptProblem(payload)` อ่าน `questions` / `steps[].message` หลังแทนค่า · เจอ `{` `}` เหลือ หรือ "คุณคุณ" = สายนั้นไม่เข้าคิว
+- ยกเว้น "คุณคุณ…" ที่ชื่อจริงขึ้นต้นด้วยคุณ (เช่น คุณากร) และ "ขอบคุณคุณ…"
+- เรียกใน `insertQueueItems` ที่เดียว (ถัง `badScript` · เหตุ `AI_BLOCK_REASON.badScript` กล่อง ready ⇒ แก้บทแล้วตัวส่งอัตโนมัติส่งเอง) · งานติดตามขึ้นเป็น guarded
+- แจ้ง admin/supervisor `call_script_bad` วันละครั้งต่อบท ลิงก์ `/settings?tab=callScripts` · เทสต์ `tests/api/spokenScriptCheck2569-12-08.test.ts`
+- ยังไม่ครอบ: ทางจัดแผนติดตามใหม่ (`refreshFollowReminderPayload` · resync) ที่ update payload แถวเดิม — แถวบทผิดไม่มีในคิวตั้งแต่แรก
