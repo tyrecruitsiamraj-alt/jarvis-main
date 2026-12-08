@@ -27,6 +27,7 @@ import { benefitDisplayLabels, isRetiredBenefit } from '@/lib/extraBenefits';
 import { INCOME_OTHER_LABEL } from '@/lib/incomeBreakdown';
 import { lineIdCaptionLine } from '@/lib/buLineIds';
 import { MANUAL_INCOME_LINE_LABEL, RESIGNED_INCOME_LINE_LABEL } from '@/lib/publicFieldsForm';
+import { SHORT_POST_MAX } from '@/lib/soScraping';
 
 /** บรรทัดรายได้ที่เป็นยอดรวมทั้งก้อน (ทางใส่เอง / รายได้คนเก่า) — ไม่ใช่รายการย่อย */
 const TOTAL_INCOME_LABELS = new Set([MANUAL_INCOME_LINE_LABEL, RESIGNED_INCOME_LINE_LABEL]);
@@ -212,8 +213,7 @@ export function buildAutopostCaption(job: JobRequest, opts: { contact: AutopostC
   return out.join('\n').slice(0, AUTOPOST_CAPTION_MAX);
 }
 
-/** ข้อความโพสต์แบบสั้น (โพสต์พื้นหลังสีของ Facebook รับได้ไม่เกิน 130 ตัว) */
-export const SHORT_POST_MAX = 130;
+export { SHORT_POST_MAX };
 
 /**
  * ═══ โพสต์แบบสั้น + คอมเมนต์ (เจ้าของ 8 ธ.ค. 2569 "แคปชั่นไม่เกิน 130 ตัวอักษร" · Choice "ตำแหน่ง รายได้ โซน เบอร์") ═══

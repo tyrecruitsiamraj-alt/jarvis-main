@@ -70,7 +70,7 @@ import SoStartLine from '@/components/jobs/SoStartLine';
 import PhoneBoxStatusLine from '@/components/jobs/PhoneBoxStatusLine';
 import SoStuckPanel from '@/components/jobs/SoStuckPanel';
 import OrderPostButton from '@/components/jobs/OrderPostButton';
-import { AUTOPOST_CAPTION_MAX, autopostMissing, buildAutopostCaption, captionLeaks } from '@/lib/autopostCaption';
+import { AUTOPOST_CAPTION_MAX, autopostMissing, buildAutopostCaption, buildShortPostText, captionLeaks, SHORT_POST_MAX } from '@/lib/autopostCaption';
 
 /**
  * ═══ ป๊อป Autopost — กดจากปุ่มบนการ์ดกล่องงาน (เจ้าของ 20 ต.ค. 2569 Choice "บนการ์ดกล่องงาน") ═══
@@ -303,6 +303,17 @@ export function AutopostBody({
     () => (box ? boxAutopostCaption(boxPosting, box.label, captionLink) : buildAutopostCaption(job, { contact, link: captionLink, lineId })),
     [box, boxPosting, job, contact, captionLink, lineId],
   );
+  /**
+   * รูป + ข้อความสั้น (เจ้าของ 8 ธ.ค. 2569 Choice "เลือกตอนสั่ง") — ข้อความสั้นร่างเดียวกับโพสต์เอง (`buildShortPostText`) แก้ได้
+   * ไม่บันทึกกับใบขอ (อยู่ในใบสั่งโพสต์) · กล่องลอยส่งได้แค่ phone-box ⇒ ไม่มีร่าง
+   */
+  const shortDraft = React.useMemo(() => (box ? '' : buildShortPostText(job, { contact })), [box, job, contact]);
+  const [shortText, setShortText] = React.useState('');
+  const [shortEdited, setShortEdited] = React.useState(false);
+  React.useEffect(() => {
+    if (!shortEdited) setShortText(shortDraft);
+  }, [shortDraft, shortEdited]);
+  const shortMode = mode === 'short_comment';
   React.useEffect(() => {
     if (!captionEdited) setCaption(draft);
     // ข้อความที่เคยแก้แล้วบันทึกไว้มีลิงก์ของรอบก่อน (3 พ.ย. 2569 รูปจากหน้างาน: ขึ้น "ข้อความต้องมีลิงก์สมัครที่เลือก" กดส่งไม่ได้)
@@ -320,6 +331,9 @@ export function AutopostBody({
     ...(picked.length === 0 ? ['เลือกกลุ่มอย่างน้อย 1 กลุ่ม'] : []),
     ...(cap !== null && picked.length > cap ? [`เลือกกลุ่มได้ไม่เกิน ${NUM.format(cap)} กลุ่ม (โพสต์ที่บัญชีนี้เหลือวันนี้)`] : []),
     ...(withImage && !imageId ? ['แนบรูป'] : []),
+    ...(shortMode && (box || account?.phoneBox) ? ['phone-box ยังโพสต์แบบรูป + ข้อความสั้นไม่ได้ — เลือกบัญชีที่ไม่ใช่ phone-box'] : []),
+    ...(shortMode && !shortText.trim() ? ['ใส่ข้อความสั้น'] : []),
+    ...(shortMode && shortText.trim().length > SHORT_POST_MAX ? [`ข้อความสั้นเกิน ${SHORT_POST_MAX} ตัว`] : []),
     ...(mode !== 'image_only' && !caption.trim() ? ['ใส่ข้อความประกาศ'] : []),
     ...(mode !== 'image_only' && !caption.includes(captionLink) ? [`ข้อความต้องมี ${AUTOPOST_LINK_PLACEHOLDER}`] : []),
     ...leaks.map((l) => `ข้อความมี${l} — ลบออกก่อน`),
@@ -366,7 +380,11 @@ export function AutopostBody({
       setCaption(syncCaptionLink(snap.caption, AUTOPOST_LINK_PLACEHOLDER));
       setCaptionEdited(true);
     }
-    if (snap.post_mode === 'caption_only' || snap.post_mode === 'caption_image' || snap.post_mode === 'image_only') setMode(snap.post_mode);
+    if (snap.post_mode === 'caption_only' || snap.post_mode === 'caption_image' || snap.post_mode === 'image_only' || snap.post_mode === 'short_comment') setMode(snap.post_mode);
+    if (snap.post_mode === 'short_comment' && typeof snap.short_text === 'string' && snap.short_text.trim()) {
+      setShortText(snap.short_text.trim());
+      setShortEdited(true);
+    }
     // รูปของใบสั่งก่อน — เปิดป๊อปสั่งซ้ำแล้วรูปเดิมยังอยู่
     const prevImage = postImageIdFromUrl(snap.image_url);
     if (prevImage) setImageId(prevImage);
@@ -419,7 +437,7 @@ export function AutopostBody({
         jobSnapshot: {
           ...soPostSnapshot(
             box ? { position: box.label, location: posting.province ?? null, standalone_kind: box.kind } : { ...composeJobSnapshot(job), position: publicJobTitle(job) },
-            { mode, caption: finalCaption, groupIds: picked },
+            { mode, caption: finalCaption, groupIds: picked, shortText },
           ),
           account_id: account.id,
           account_name: account.name,
@@ -679,7 +697,7 @@ export function AutopostBody({
           <section className="space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <Label htmlFor={`autopost-caption-${job.id}`} className="text-sm font-medium">
-                ข้อความประกาศ
+                {shortMode ? 'คอมเมนต์แรก' : 'ข้อความประกาศ'}
               </Label>
               {captionEdited ? (
                 <Button
@@ -725,6 +743,43 @@ export function AutopostBody({
                 </div>
               ))}
             </RadioGroup>
+            {shortMode ? (
+              <div className="space-y-1.5" data-testid="autopost-short">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <Label htmlFor={`autopost-short-${job.id}`} className="text-sm font-medium">
+                    ข้อความโพสต์
+                  </Label>
+                  {shortEdited ? (
+                    <Button
+                      type="button"
+                      size="xs"
+                      variant="ghost"
+                      onClick={() => {
+                        setShortEdited(false);
+                        setShortText(shortDraft);
+                      }}
+                    >
+                      ใช้ข้อความที่ระบบร่าง
+                    </Button>
+                  ) : null}
+                </div>
+                <Textarea
+                  id={`autopost-short-${job.id}`}
+                  value={shortText}
+                  onChange={(e) => {
+                    setShortText(e.target.value);
+                    setShortEdited(true);
+                  }}
+                  rows={3}
+                  data-testid="autopost-short-text"
+                />
+                <p className={cn('flex justify-end text-xs tabular-nums', DASH.muted)}>
+                  <span className={shortText.trim().length > SHORT_POST_MAX ? TONE.danger.value : undefined}>
+                    {NUM.format(shortText.trim().length)}/{SHORT_POST_MAX}
+                  </span>
+                </p>
+              </div>
+            ) : null}
             {withImage ? (
               <div className="flex flex-wrap items-end gap-3" data-testid="autopost-image">
                 {imageId ? (

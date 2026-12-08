@@ -15,13 +15,21 @@ import { inferProvinceFromAddress } from '@/lib/parseThaiJobAddress';
 import { normalizeTrendBu, trendBuFromSiteCode } from '@/lib/trends/bu';
 import { UNIT_SECTOR_LABEL, UNIT_SECTOR_UNSET_LABEL, type UnitSector } from '@/lib/unitSector';
 
-export type SoPostMode = 'caption_only' | 'caption_image' | 'image_only';
-export const SO_POST_MODES: readonly SoPostMode[] = ['caption_only', 'caption_image', 'image_only'];
+/**
+ * `short_comment` (เจ้าของ 8 ธ.ค. 2569 "Autopost ก็ต้องการจะโพสต์เป็นรูปแล้วแคปชั่นไปใส่ไว้ในคอมเมนต์แทน" · Choice "เลือกตอนสั่ง")
+ * = รูป + ข้อความสั้น (`short_text` ≤130) ในตัวโพสต์ · ข้อความเต็ม + ลิงก์สมัครเป็นคอมเมนต์แรก (So Scraping คอมเมนต์ให้ ·
+ * โพสต์รอแอดมินอนุมัติ = รอบเก็บคอมเมนต์มาคอมเมนต์ให้ทีหลัง) · phone-box ยังทำไม่ได้
+ */
+export type SoPostMode = 'caption_only' | 'caption_image' | 'image_only' | 'short_comment';
+export const SO_POST_MODES: readonly SoPostMode[] = ['caption_only', 'caption_image', 'image_only', 'short_comment'];
 export const SO_POST_MODE_LABEL: Record<SoPostMode, string> = {
   caption_only: 'ข้อความอย่างเดียว',
   caption_image: 'ข้อความ + รูป',
   image_only: 'รูปอย่างเดียว',
+  short_comment: 'รูป + ข้อความสั้น · ข้อความเต็มในคอมเมนต์',
 };
+/** ข้อความโพสต์แบบสั้น (โพสต์พื้นหลังสีของ Facebook รับได้ไม่เกิน 130 ตัว) — ที่เดียวทั้งโพสต์เองและ Autopost */
+export const SHORT_POST_MAX = 130;
 
 export const SO_POST_REASON = 'สั่งโพสต์จากป๊อปประกาศ';
 export const SO_SCRAP_REASON = 'ขอ Scrap จาก Jarvis';
@@ -39,9 +47,14 @@ export type SoGroup = {
 };
 
 /** คำขอโพสต์ครบไหม — คืนข้อความบอกว่าต้องทำอะไร · ครบ = null */
-export function soPostOrderError(input: { mode: SoPostMode | null; caption: string; groupIds: readonly string[] }): string | null {
+export function soPostOrderError(input: { mode: SoPostMode | null; caption: string; groupIds: readonly string[]; shortText?: string | null }): string | null {
   if (!input.mode || !SO_POST_MODES.includes(input.mode)) return 'เลือกแบบโพสต์ก่อนสั่งโพสต์';
   if (input.mode !== 'image_only' && !input.caption.trim()) return 'ใส่ข้อความประกาศก่อนสั่งโพสต์';
+  if (input.mode === 'short_comment') {
+    const t = (input.shortText ?? '').trim();
+    if (!t) return 'ใส่ข้อความสั้นก่อนสั่งโพสต์';
+    if (t.length > SHORT_POST_MAX) return `ข้อความสั้นเกิน ${SHORT_POST_MAX} ตัว`;
+  }
   if (input.groupIds.length === 0) return 'เลือกกลุ่ม Facebook อย่างน้อย 1 กลุ่ม';
   return null;
 }
@@ -51,12 +64,13 @@ const CAPTION_MAX = 5000;
 /** snapshot ของคำขอโพสต์ = ข้อมูลใบขอเดิม + แบบโพสต์ + ข้อความฉบับสุดท้ายที่เห็น + กลุ่มที่เลือก */
 export function soPostSnapshot(
   base: Record<string, unknown>,
-  input: { mode: SoPostMode; caption: string; groupIds: readonly string[] },
+  input: { mode: SoPostMode; caption: string; groupIds: readonly string[]; shortText?: string | null },
 ): Record<string, unknown> {
   return {
     ...base,
     post_mode: input.mode,
     caption: input.caption.trim().slice(0, CAPTION_MAX),
+    ...(input.mode === 'short_comment' ? { short_text: (input.shortText ?? '').trim() } : {}),
     group_ids: [...new Set(input.groupIds)],
   };
 }
@@ -128,6 +142,7 @@ export function soSnapshotError(type: 'content' | 'scraping', snap: Record<strin
     mode: (typeof snap.post_mode === 'string' ? snap.post_mode : null) as SoPostMode | null,
     caption,
     groupIds: groups,
+    shortText: typeof snap.short_text === 'string' ? snap.short_text : null,
   });
   if (base) return base;
   // Autopost (มีบัญชี) — ทุกโพสต์ต้องมีลิงก์สมัคร และข้อความต้องมีลิงก์นั้น (20 ต.ค. 2569)

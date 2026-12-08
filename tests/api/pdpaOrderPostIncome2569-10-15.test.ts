@@ -57,7 +57,7 @@ describe('สั่งโพสต์ — ผ่านศูนย์งาน a
     // 20 ต.ค. 2569 (Choice "บนการ์ดกล่องงาน"): สั่งโพสต์ย้ายไปป๊อป Autopost · ป๊อปประกาศเหลือสถานะ + ขอ Scrap
     const dlg = read('src/components/jobs/AutopostDialog.tsx');
     // กล่องลอย (8 ธ.ค. 2569) ใช้ชื่อกล่องแทนใบขอ · ใบขอยังใช้ snapshot เดิม
-    expect(dlg).toMatch(/soPostSnapshot\(\s*box \? \{ position: box\.label[^}]*\} : \{ \.\.\.composeJobSnapshot\(job\), position: publicJobTitle\(job\) \},\s*\{ mode, caption: finalCaption, groupIds: picked \},?\s*\)/);
+    expect(dlg).toMatch(/soPostSnapshot\(\s*box \? \{ position: box\.label[^}]*\} : \{ \.\.\.composeJobSnapshot\(job\), position: publicJobTitle\(job\) \},\s*\{ mode, caption: finalCaption, groupIds: picked, shortText \},?\s*\)/);
     const btn = read('src/components/jobs/OrderPostButton.tsx');
     expect(btn).not.toContain('soPostSnapshot(');
     expect(btn).toContain('...soScrapSnapshot(job, title),');
