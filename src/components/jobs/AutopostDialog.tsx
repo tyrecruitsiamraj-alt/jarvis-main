@@ -22,7 +22,7 @@ import { createRecruitPosting, fetchRecruitPostings } from '@/lib/recruitPosting
 import { jobPostingBody } from '@/lib/recruitPostingDraft';
 import { ensureSoGroupLinks } from '@/lib/soGroupLinks';
 import { releaseJobsToPublic } from '@/lib/jobPublicReleaseApi';
-import { AUTOPOST_LINK_PLACEHOLDER } from '@/lib/postText';
+import { AUTOPOST_LINK_PLACEHOLDER, savedPostTextOf } from '@/lib/postText';
 import { saveUnitFieldOverridesPatch, unitRequestNoteKey } from '@/lib/siamrajUnitRequestsApi';
 import { applyLinkPath, type RecruitPosting } from '@/lib/recruitPostings';
 import {
@@ -74,6 +74,7 @@ import SoStartLine from '@/components/jobs/SoStartLine';
 import PhoneBoxStatusLine from '@/components/jobs/PhoneBoxStatusLine';
 import SoStuckPanel from '@/components/jobs/SoStuckPanel';
 import OrderPostButton from '@/components/jobs/OrderPostButton';
+import { ApplyPathLine, PostCardSync } from '@/components/jobs/PostCardSync';
 import { AUTOPOST_CAPTION_MAX, autopostMissing, buildAutopostCaption, buildShortPostText, captionLeaks, SHORT_POST_MAX } from '@/lib/autopostCaption';
 
 /**
@@ -120,7 +121,7 @@ export default function AutopostDialog({
 }) {
   return (
     <Dialog open={job !== null || box !== null} onOpenChange={(o) => (!o ? onClose() : undefined)}>
-      <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto">
+      <DialogContent className="max-h-[90vh] max-w-5xl overflow-y-auto">
         {box ? <AutopostBody job={boxPseudoJob(box)} box={box} onSent={onSent} onClose={onClose} /> : null}
         {!box && job ? (
           <>
@@ -158,7 +159,7 @@ export function AutopostBody({
   embedded?: boolean;
   /** ยกเลิกใบที่ค้างแล้ว — หน้าแม่เปลี่ยนป้ายสถานะตาม (ฉบับ 9 · 4 พ.ย. 2569) */
   onOrderChanged?: (item: JobPostingRequest) => void;
-  /** ข้อความที่แก้ถูกบันทึกกับใบขอแล้ว (null = กลับไปใช้ข้อความที่ระบบร่าง) — การ์ดตัวอย่างเปลี่ยนตาม (28 ต.ค. 2569) */
+  /** กด "แก้ในการ์ดผู้สมัครด้วย" แล้ว (null = การ์ดกลับไปใช้ข้อมูลใบขอ) — การ์ดตัวอย่างเปลี่ยนตาม (8 ธ.ค. 2569) */
   onCaptionSaved?: (text: string | null) => void;
 }) {
   const looked = useRecruiterContact(job.recruiter_contact ? null : job.recruiter_name);
@@ -205,16 +206,13 @@ export function AutopostBody({
   const [warn, setWarn] = React.useState<{ kind: 'block' | 'info' | 'confirm'; lines: string[] } | null>(null);
   /** เครื่องที่จะโพสต์ — ค่าเริ่ม = เครื่องหลักของบัญชี (เอกสารรอบ 2: พนักงานเลือกเองได้) */
   const [workerName, setWorkerName] = React.useState('');
-  // ข้อความที่เคยแก้แล้วบันทึกไว้กับใบขอ = เปิดมาใช้ข้อความนั้น (เจ้าของ 28 ต.ค. 2569 "แก้ข้อความประกาศ ให้ไปแก้ที่ผู้สมัครจะเห็นแบบนี้ด้วย")
-  const savedCaption = job.public_post_text?.trim() || null;
+  // ข้อความที่เคยแก้แล้วบันทึกไว้กับใบขอ = เปิดมาใช้ข้อความนั้น · 8 ธ.ค. 2569 แยกจากการ์ดผู้สมัครแล้ว (`savedPostTextOf`)
+  const savedCaption = box ? null : savedPostTextOf(job);
   const [caption, setCaption] = React.useState(savedCaption ?? '');
   const [captionEdited, setCaptionEdited] = React.useState(Boolean(savedCaption));
   /** บันทึกข้อความเฉพาะตอนคนพิมพ์/กดใช้ข้อความร่าง — เปิดดูเฉย ๆ ไม่เขียนฐาน (บทเรียน 27 ก.ย. ฟอร์มเซฟเองตอนเปิดดู) */
   const [captionDirty, setCaptionDirty] = React.useState<{ text: string | null } | null>(null);
   const [captionSave, setCaptionSave] = React.useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
-  // ตัวรับจากหน้าแม่เป็นฟังก์ชันใหม่ทุกรอบวาด — เก็บใน ref ไม่งั้นบันทึกเสร็จแล้ววนบันทึกซ้ำ
-  const onCaptionSavedRef = React.useRef(onCaptionSaved);
-  onCaptionSavedRef.current = onCaptionSaved;
   // คีย์เดียวกับที่ API อ่านกลับ — ใบขอล่วงหน้าใช้ siamraj-pre:<เลข> (13 พ.ย. 2569 แคปชั่น Bitkub เด้งกลับเพราะเคยบันทึกด้วยเลขเปล่า)
   // กล่องลอยไม่มีที่บันทึกข้อความต่อใบ — แก้ข้อความได้ แต่ไม่บันทึก
   const noteKey = box ? null : unitRequestNoteKey(job);
@@ -224,11 +222,11 @@ export function AutopostBody({
     const pending = captionDirty;
     const t = window.setTimeout(() => {
       setCaptionSave('saving');
-      saveUnitFieldOverridesPatch(noteKey, { post_caption: pending.text })
+      // เก็บเป็นข้อความโพสต์ (`post_text`) ไม่ใช่การ์ดผู้สมัคร — การ์ดเปลี่ยนเมื่อกด "แก้ในการ์ดผู้สมัครด้วย" (8 ธ.ค. 2569)
+      saveUnitFieldOverridesPatch(noteKey, { post_text: pending.text })
         .then(() => {
           setCaptionSave('saved');
           setCaptionDirty((cur) => (cur === pending ? null : cur));
-          onCaptionSavedRef.current?.(pending.text);
         })
         .catch(() => setCaptionSave('error'));
     }, 900);
@@ -479,6 +477,52 @@ export function AutopostBody({
     }
   };
 
+  /** ข้อความเต็ม — อยู่ในตัวโพสต์ (ข้อความเต็ม) หรือคอมเมนต์แรก (แบบ + คอมเมนต์) · แบบที่ไม่ใช้ = ไม่ขึ้น */
+  const captionBlock = (
+    <div className="space-y-1.5" data-testid="autopost-caption-block">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <Label htmlFor={`autopost-caption-${job.id}`} className="text-sm font-medium">
+          {parts.caption === 'comment' ? 'คอมเมนต์แรก' : 'ข้อความประกาศ'}
+        </Label>
+        {captionEdited ? (
+          <Button
+            type="button"
+            size="xs"
+            variant="ghost"
+            onClick={() => {
+              setCaptionEdited(false);
+              setCaption(draft);
+              setCaptionDirty({ text: null });
+            }}
+          >
+            ใช้ข้อความที่ระบบร่าง
+          </Button>
+        ) : null}
+      </div>
+      <Textarea
+        id={`autopost-caption-${job.id}`}
+        value={caption}
+        onChange={(e) => {
+          setCaption(e.target.value);
+          setCaptionEdited(true);
+          setCaptionDirty({ text: e.target.value });
+        }}
+        rows={14}
+        data-testid="autopost-caption"
+      />
+      <p className={cn('flex justify-between gap-2 text-xs tabular-nums', DASH.muted)}>
+        <span className={captionSave === 'error' ? TONE.danger.value : undefined} data-testid="autopost-caption-save">
+          {captionSave === 'saving' ? 'กำลังบันทึก…' : captionSave === 'saved' ? 'บันทึกแล้ว' : captionSave === 'error' ? 'บันทึกไม่สำเร็จ' : ''}
+        </span>
+        <span className={caption.length > AUTOPOST_CAPTION_MAX ? TONE.danger.value : undefined}>
+          {NUM.format(caption.length)}/{NUM.format(AUTOPOST_CAPTION_MAX)}
+        </span>
+      </p>
+      {/* แก้ข้อความไม่เปลี่ยนการ์ดผู้สมัครเอง — กดปุ่มนี้ถึงเปลี่ยน (เจ้าของ 8 ธ.ค. 2569) · กล่องลอยไม่มีการ์ดของใบ */}
+      {box ? null : <PostCardSync job={job} postText={caption} testPrefix="autopost" onCaptionSaved={onCaptionSaved} />}
+    </div>
+  );
+
   const loading = !postings || !opts || !state;
 
   return (
@@ -570,300 +614,271 @@ export function AutopostBody({
             </p>
           )}
 
-          <section className="space-y-2">
-            <p className="text-sm font-medium text-foreground">1 · บัญชี Facebook</p>
-            {opts.accounts.length === 0 ? (
-              <p className={cn('text-sm', TONE.warn.value)}>ยังไม่มีบัญชี ให้เพิ่มที่ระบบ So Scraping</p>
-            ) : (
-              <>
-                {/* So Scraping ข้อ 12 (9 พ.ย. 2569): can_order false = แสดง message ตามที่ส่งมา · ไม่ส่งมา = คำเดิม · บัญชีเหลืองยังเลือกได้ */}
-                {opts.postingAvailability?.canOrder === false && opts.postingAvailability.message ? (
-                  <p className={cn('text-sm', TONE.danger.value)} data-testid="autopost-no-ready-account">
-                    {opts.postingAvailability.message}
-                  </p>
-                ) : !opts.postingAvailability && !opts.accounts.some((a) => a.recommended) ? (
-                  <p className={cn('text-sm', TONE.danger.value)} data-testid="autopost-no-ready-account">
-                    {soNoAccountReadyText(opts.accounts)}
-                  </p>
-                ) : null}
-                <FieldSelect
-                  value={accountId}
-                  onChange={pickAccount}
-                  placeholder="เลือกบัญชี"
-                  ariaLabel="บัญชี Facebook"
-                  testId="autopost-account"
-                  // ทุกบัญชี 3 สี เขียว → เหลือง → แดง (สเปค So Scraping 9 พ.ย. 2569 แทน "ซ่อนที่ใช้ไม่ได้" ของ 4 พ.ย.) · แดงกดไม่ได้
-                  options={soAccountsByBu(soAccountsOrdered(opts.accounts), jobBu).map(({ account: a, group }) => {
-                    // คำสถานะ + สี (ห้ามใช้สีอย่างเดียว)
-                    const c = soAccountChoice(a, opts.workers);
-                    return { value: a.id, label: c.label, disabled: c.disabled, className: TONE[c.tone].value, group };
-                  })}
-                />
-                {account ? (
-                  <div className="space-y-0.5 text-xs" data-testid="autopost-account-status">
-                    <p className={cn('font-medium', TONE[soAccountStatusText(account).tone].value)}>{soAccountStatusText(account).text}</p>
-                    <p className="tabular-nums text-muted-foreground">
-                      {account.phoneBox ? 'ส่งผ่าน phone-box (มือถือ)' : [
-                        `วันนี้โพสต์ ${NUM.format(account.postedToday)}${account.dailyCap !== null ? `/${NUM.format(account.dailyCap)}` : ''}`,
-                        account.worker ? `เครื่องหลัก ${account.worker} ${account.workerOnline ? 'ออนไลน์' : 'ออฟไลน์'}` : 'ยังไม่ผูกเครื่อง',
-                        account.queue.running + account.queue.queued > 0
-                          ? `งานของบัญชีนี้ ${NUM.format(account.queue.running + account.queue.queued)}`
-                          : null,
-                      ]
-                        .filter(Boolean)
-                        .join(' · ')}
+          {/*
+            ═══ 2 คอลัมน์ตามแบบร่าง (เจ้าของ 8 ธ.ค. 2569 "ทำป๊อปสั่งโพสต์ของจริงตามแบบร่างเลย") ═══
+            ซ้าย = โพสต์ออกมาแบบนี้ (แบบโพสต์ → ข้อความ/รูป/คอมเมนต์ เท่าที่แบบนั้นใช้ → ลิงก์สมัครไปไหน) · ขวา = ลงที่ไหน (บัญชี → เครื่อง → กลุ่ม)
+          */}
+          <div className="grid gap-6 lg:grid-cols-2">
+            <section className="min-w-0 space-y-3" data-testid="autopost-post">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-sm font-medium text-foreground">1 · โพสต์ออกมาแบบนี้</p>
+                <div className="w-full sm:w-56">
+                  <FieldSelect
+                    ariaLabel="แบบโพสต์"
+                    value={postStyle}
+                    onChange={(v) => setPostStyle(soPostStyleFromValue(v))}
+                    options={SO_POST_STYLE_OPTIONS}
+                    testId="autopost-style"
+                  />
+                </div>
+              </div>
+                {shortMode ? (
+                  <div className="space-y-1.5" data-testid="autopost-short">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <Label htmlFor={`autopost-short-${job.id}`} className="text-sm font-medium">
+                        ข้อความโพสต์
+                      </Label>
+                      {shortEdited ? (
+                        <Button
+                          type="button"
+                          size="xs"
+                          variant="ghost"
+                          onClick={() => {
+                            setShortEdited(false);
+                            setShortText(shortDraft);
+                          }}
+                        >
+                          ใช้ข้อความที่ระบบร่าง
+                        </Button>
+                      ) : null}
+                    </div>
+                    <Textarea
+                      id={`autopost-short-${job.id}`}
+                      value={shortText}
+                      onChange={(e) => {
+                        setShortText(e.target.value);
+                        setShortEdited(true);
+                      }}
+                      rows={4}
+                      data-testid="autopost-short-text"
+                    />
+                    <p className={cn('flex justify-end text-xs tabular-nums', DASH.muted)}>
+                      <span className={shortText.trim().length > SHORT_POST_MAX ? TONE.danger.value : undefined}>
+                        {NUM.format(shortText.trim().length)}/{SHORT_POST_MAX}
+                      </span>
                     </p>
-                    {account.status === 'needs_verification' ? (
-                      <p className={cn('rounded-lg border px-2 py-1.5', TONE.warn.soft, TONE.warn.value)} data-testid="autopost-verify-warning">
-                        {soVerifyWarningText(account.worker)}
-                      </p>
-                    ) : account.warning ? (
-                      <p className={TONE.warn.value}>{account.warning}</p>
-                    ) : null}
                   </div>
                 ) : null}
-              </>
-            )}
-          </section>
-
-          <section className="space-y-2">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-sm font-medium text-foreground">2 · กลุ่ม Facebook</p>
-              {account && cap !== null ? (
-                <span className={cn('text-xs tabular-nums', picked.length > cap ? TONE.danger.value : DASH.muted)} data-testid="autopost-group-count">
-                  เลือกแล้ว {NUM.format(picked.length)}/{NUM.format(cap)}
-                </span>
-              ) : null}
-            </div>
-            {account && cap === 0 ? (
-              <p className={cn('text-sm', TONE.warn.value)} data-testid="autopost-cap-zero">
-                บัญชีนี้ไม่เหลือโพสต์วันนี้ ติ๊กกลุ่มไม่ได้ — เลือกบัญชีอื่น
-              </p>
-            ) : null}
-            {!account ? null : accountGroups.length === 0 ? (
-              <p className={cn('text-sm', TONE.warn.value)}>บัญชีนี้ยังไม่มีกลุ่ม ให้เพิ่มที่ระบบ So Scraping</p>
-            ) : (
-              <SoGroupFilterPicker
-                key={account.id}
-                idPrefix={`autopost-${job.id}`}
-                testPrefix="autopost"
-                groups={accountGroups}
-                allGroups={opts?.groups ?? []}
-                jobBu={jobBu}
-                jobSector={jobSector}
-                account={account}
-                picked={picked}
-                recent={recent}
-                cap={cap}
-                onToggle={(ids, on) => setPicked((prev) => (on ? soAddWithinCap(prev, ids, cap) : prev.filter((x) => !ids.includes(x))))}
-              />
-            )}
-          </section>
-
-          <section className="space-y-2">
-            <p className="text-sm font-medium text-foreground">3 · เครื่อง</p>
-            {account?.phoneBox ? (
-              // 4 บัญชีที่ติ๊กไว้ = ล็อกเป็น phone-box เลือกเครื่องอื่นไม่ได้ (เจ้าของ 18 พ.ย. 2569 "ต้องล็อคว่าเป็น Phone box เลยจะได้ไม่งง")
-              <Select value="phone-box" disabled>
-                <SelectTrigger className="h-10 text-sm" aria-label="เครื่อง" data-testid="autopost-worker">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="phone-box">phone-box (มือถือ)</SelectItem>
-                </SelectContent>
-              </Select>
-            ) : postWorkers.length === 0 ? (
-              <p className={cn('text-sm', TONE.warn.value)}>ยังไม่มีเครื่องที่รับงานโพสต์</p>
-            ) : (
-              // สถานะเครื่องเป็นสี + คำเสมอ (So Scraping 28 ต.ค. 2569): ออนไลน์ = จุดเขียว · ออฟไลน์ = จุดเทา เลือกไม่ได้ · API เรียงออนไลน์ไว้บนให้แล้ว
-              <Select
-                value={workerName || undefined}
-                onValueChange={(v) => {
-                  setWorkerName(v);
-                  if (warn?.kind !== 'block') setWarn(null);
-                }}
-              >
-                <SelectTrigger className="h-10 text-sm" aria-label="เครื่อง" data-testid="autopost-worker">
-                  <SelectValue placeholder="เลือกเครื่อง" />
-                </SelectTrigger>
-                <SelectContent>
-                  {postWorkers.map((w) => {
-                    const extra = [
-                      `งานค้าง ${NUM.format(w.load)}`,
-                      account && w.name === account.worker ? 'เครื่องหลัก' : null,
-                      account && !soAccountOnWorker(account, w) ? 'ยังไม่เคยล็อกอินบัญชีนี้' : null,
-                    ]
-                      .filter(Boolean)
-                      .join(' · ');
-                    const tone = w.online ? TONE.success : TONE.neutral;
-                    return (
-                      <SelectItem key={w.name} value={w.name} disabled={!w.online}>
-                        <span className="flex items-center gap-2">
-                          <span className={cn('h-2 w-2 shrink-0 rounded-full', tone.dot)} aria-hidden />
-                          <span className="text-foreground">{w.name}</span>
-                          <span className={cn('text-xs font-medium', tone.value)}>{w.online ? 'ออนไลน์' : soWorkerOfflineText(w)}</span>
-                          <span className="text-xs text-muted-foreground">{extra}</span>
-                        </span>
-                      </SelectItem>
-                    );
-                  })}
-                </SelectContent>
-              </Select>
-            )}
-          </section>
-
-          <section className="space-y-2">
-            <div className="max-w-xs space-y-1.5">
-              <Label className="text-sm font-medium">แบบโพสต์</Label>
-              <FieldSelect
-                ariaLabel="แบบโพสต์"
-                value={postStyle}
-                onChange={(v) => setPostStyle(soPostStyleFromValue(v))}
-                options={SO_POST_STYLE_OPTIONS}
-                testId="autopost-style"
-              />
-            </div>
-            {shortMode ? (
-              <div className="space-y-1.5" data-testid="autopost-short">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <Label htmlFor={`autopost-short-${job.id}`} className="text-sm font-medium">
-                    ข้อความโพสต์
-                  </Label>
-                  {shortEdited ? (
-                    <Button
-                      type="button"
-                      size="xs"
-                      variant="ghost"
-                      onClick={() => {
-                        setShortEdited(false);
-                        setShortText(shortDraft);
-                      }}
+              {parts.caption === 'post' ? captionBlock : null}
+                {parts.image === 'required' ? null : (
+                  <div className="space-y-1.5">
+                    <Label className="text-sm font-medium">รูป</Label>
+                    <RadioGroup
+                      value={attachImage ? 'yes' : 'no'}
+                      onValueChange={(v) => setAttachImage(v === 'yes')}
+                      className="flex flex-wrap gap-x-4 gap-y-2"
+                      data-testid="autopost-attach"
                     >
-                      ใช้ข้อความที่ระบบร่าง
-                    </Button>
+                      {(
+                        [
+                          ['no', 'ไม่แนบรูป'],
+                          ['yes', 'แนบรูป'],
+                        ] as const
+                      ).map(([v, label]) => (
+                        <div key={v} className="flex items-center gap-2">
+                          <RadioGroupItem value={v} id={`autopost-attach-${job.id}-${v}`} />
+                          <Label htmlFor={`autopost-attach-${job.id}-${v}`} className="text-sm font-normal">
+                            {label}
+                          </Label>
+                        </div>
+                      ))}
+                    </RadioGroup>
+                  </div>
+                )}
+                {withImage ? (
+                  <div className="flex flex-wrap items-end gap-3" data-testid="autopost-image">
+                    {imageId ? (
+                      <img src={postImagePath(imageId)} alt="รูปที่จะโพสต์" className="max-h-48 w-auto max-w-full rounded-lg border border-border" />
+                    ) : null}
+                    {imageId ? (
+                      <Button type="button" variant="ghost" size="sm" onClick={() => setImageId(null)}>
+                        <Trash2 aria-hidden /> ลบรูป
+                      </Button>
+                    ) : (
+                      <Button type="button" variant="outline" size="sm" disabled={imageBusy} onClick={() => imageInputRef.current?.click()} data-testid="autopost-image-pick">
+                        {imageBusy ? <LoaderCircle className="animate-spin" aria-hidden /> : <ImagePlus aria-hidden />}
+                        {imageBusy ? 'กำลังใส่รูป…' : 'แนบรูป'}
+                      </Button>
+                    )}
+                    {imageError ? <span className={cn('text-xs', TONE.danger.value)}>{imageError}</span> : null}
+                    <input
+                      ref={imageInputRef}
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      aria-hidden
+                      tabIndex={-1}
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        e.target.value = '';
+                        if (!file) return;
+                        setImageBusy(true);
+                        setImageError(null);
+                        uploadPostImage(file, job.id)
+                          .then(setImageId)
+                          .catch((err: unknown) => setImageError(err instanceof Error ? err.message : 'แนบรูปไม่สำเร็จ'))
+                          .finally(() => setImageBusy(false));
+                      }}
+                    />
+                  </div>
+                ) : null}
+              {parts.caption === 'comment' ? captionBlock : null}
+              {box ? null : <ApplyPathLine job={job} linkWhere={parts.caption} testPrefix="autopost" />}
+            </section>
+
+            <section className="min-w-0 space-y-4" data-testid="autopost-where">
+              <p className="text-sm font-medium text-foreground">2 · ลงที่ไหน</p>
+              <div className="space-y-2">
+                <p className="text-sm font-medium text-foreground">บัญชี Facebook</p>
+                {opts.accounts.length === 0 ? (
+                  <p className={cn('text-sm', TONE.warn.value)}>ยังไม่มีบัญชี ให้เพิ่มที่ระบบ So Scraping</p>
+                ) : (
+                  <>
+                    {/* So Scraping ข้อ 12 (9 พ.ย. 2569): can_order false = แสดง message ตามที่ส่งมา · ไม่ส่งมา = คำเดิม · บัญชีเหลืองยังเลือกได้ */}
+                    {opts.postingAvailability?.canOrder === false && opts.postingAvailability.message ? (
+                      <p className={cn('text-sm', TONE.danger.value)} data-testid="autopost-no-ready-account">
+                        {opts.postingAvailability.message}
+                      </p>
+                    ) : !opts.postingAvailability && !opts.accounts.some((a) => a.recommended) ? (
+                      <p className={cn('text-sm', TONE.danger.value)} data-testid="autopost-no-ready-account">
+                        {soNoAccountReadyText(opts.accounts)}
+                      </p>
+                    ) : null}
+                    <FieldSelect
+                      value={accountId}
+                      onChange={pickAccount}
+                      placeholder="เลือกบัญชี"
+                      ariaLabel="บัญชี Facebook"
+                      testId="autopost-account"
+                      // ทุกบัญชี 3 สี เขียว → เหลือง → แดง (สเปค So Scraping 9 พ.ย. 2569 แทน "ซ่อนที่ใช้ไม่ได้" ของ 4 พ.ย.) · แดงกดไม่ได้
+                      options={soAccountsByBu(soAccountsOrdered(opts.accounts), jobBu).map(({ account: a, group }) => {
+                        // คำสถานะ + สี (ห้ามใช้สีอย่างเดียว)
+                        const c = soAccountChoice(a, opts.workers);
+                        return { value: a.id, label: c.label, disabled: c.disabled, className: TONE[c.tone].value, group };
+                      })}
+                    />
+                    {account ? (
+                      <div className="space-y-0.5 text-xs" data-testid="autopost-account-status">
+                        <p className={cn('font-medium', TONE[soAccountStatusText(account).tone].value)}>{soAccountStatusText(account).text}</p>
+                        <p className="tabular-nums text-muted-foreground">
+                          {account.phoneBox ? 'ส่งผ่าน phone-box (มือถือ)' : [
+                            `วันนี้โพสต์ ${NUM.format(account.postedToday)}${account.dailyCap !== null ? `/${NUM.format(account.dailyCap)}` : ''}`,
+                            account.worker ? `เครื่องหลัก ${account.worker} ${account.workerOnline ? 'ออนไลน์' : 'ออฟไลน์'}` : 'ยังไม่ผูกเครื่อง',
+                            account.queue.running + account.queue.queued > 0
+                              ? `งานของบัญชีนี้ ${NUM.format(account.queue.running + account.queue.queued)}`
+                              : null,
+                          ]
+                            .filter(Boolean)
+                            .join(' · ')}
+                        </p>
+                        {account.status === 'needs_verification' ? (
+                          <p className={cn('rounded-lg border px-2 py-1.5', TONE.warn.soft, TONE.warn.value)} data-testid="autopost-verify-warning">
+                            {soVerifyWarningText(account.worker)}
+                          </p>
+                        ) : account.warning ? (
+                          <p className={TONE.warn.value}>{account.warning}</p>
+                        ) : null}
+                      </div>
+                    ) : null}
+                  </>
+                )}
+              </div>
+              <div className="space-y-2">
+                <p className="text-sm font-medium text-foreground">เครื่อง</p>
+                {account?.phoneBox ? (
+                  // 4 บัญชีที่ติ๊กไว้ = ล็อกเป็น phone-box เลือกเครื่องอื่นไม่ได้ (เจ้าของ 18 พ.ย. 2569 "ต้องล็อคว่าเป็น Phone box เลยจะได้ไม่งง")
+                  <Select value="phone-box" disabled>
+                    <SelectTrigger className="h-10 text-sm" aria-label="เครื่อง" data-testid="autopost-worker">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="phone-box">phone-box (มือถือ)</SelectItem>
+                    </SelectContent>
+                  </Select>
+                ) : postWorkers.length === 0 ? (
+                  <p className={cn('text-sm', TONE.warn.value)}>ยังไม่มีเครื่องที่รับงานโพสต์</p>
+                ) : (
+                  // สถานะเครื่องเป็นสี + คำเสมอ (So Scraping 28 ต.ค. 2569): ออนไลน์ = จุดเขียว · ออฟไลน์ = จุดเทา เลือกไม่ได้ · API เรียงออนไลน์ไว้บนให้แล้ว
+                  <Select
+                    value={workerName || undefined}
+                    onValueChange={(v) => {
+                      setWorkerName(v);
+                      if (warn?.kind !== 'block') setWarn(null);
+                    }}
+                  >
+                    <SelectTrigger className="h-10 text-sm" aria-label="เครื่อง" data-testid="autopost-worker">
+                      <SelectValue placeholder="เลือกเครื่อง" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {postWorkers.map((w) => {
+                        const extra = [
+                          `งานค้าง ${NUM.format(w.load)}`,
+                          account && w.name === account.worker ? 'เครื่องหลัก' : null,
+                          account && !soAccountOnWorker(account, w) ? 'ยังไม่เคยล็อกอินบัญชีนี้' : null,
+                        ]
+                          .filter(Boolean)
+                          .join(' · ');
+                        const tone = w.online ? TONE.success : TONE.neutral;
+                        return (
+                          <SelectItem key={w.name} value={w.name} disabled={!w.online}>
+                            <span className="flex items-center gap-2">
+                              <span className={cn('h-2 w-2 shrink-0 rounded-full', tone.dot)} aria-hidden />
+                              <span className="text-foreground">{w.name}</span>
+                              <span className={cn('text-xs font-medium', tone.value)}>{w.online ? 'ออนไลน์' : soWorkerOfflineText(w)}</span>
+                              <span className="text-xs text-muted-foreground">{extra}</span>
+                            </span>
+                          </SelectItem>
+                        );
+                      })}
+                    </SelectContent>
+                  </Select>
+                )}
+              </div>
+              <div className="space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-sm font-medium text-foreground">กลุ่ม Facebook</p>
+                  {account && cap !== null ? (
+                    <span className={cn('text-xs tabular-nums', picked.length > cap ? TONE.danger.value : DASH.muted)} data-testid="autopost-group-count">
+                      เลือกแล้ว {NUM.format(picked.length)}/{NUM.format(cap)}
+                    </span>
                   ) : null}
                 </div>
-                <Textarea
-                  id={`autopost-short-${job.id}`}
-                  value={shortText}
-                  onChange={(e) => {
-                    setShortText(e.target.value);
-                    setShortEdited(true);
-                  }}
-                  rows={4}
-                  data-testid="autopost-short-text"
-                />
-                <p className={cn('flex justify-end text-xs tabular-nums', DASH.muted)}>
-                  <span className={shortText.trim().length > SHORT_POST_MAX ? TONE.danger.value : undefined}>
-                    {NUM.format(shortText.trim().length)}/{SHORT_POST_MAX}
-                  </span>
-                </p>
-              </div>
-            ) : null}
-          </section>
-
-          <section className="space-y-2">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <Label htmlFor={`autopost-caption-${job.id}`} className="text-sm font-medium">
-                {parts.caption === 'comment' ? 'คอมเมนต์แรก' : 'ข้อความประกาศ'}
-              </Label>
-              {captionEdited ? (
-                <Button
-                  type="button"
-                  size="xs"
-                  variant="ghost"
-                  onClick={() => {
-                    setCaptionEdited(false);
-                    setCaption(draft);
-                    setCaptionDirty({ text: null });
-                  }}
-                >
-                  ใช้ข้อความที่ระบบร่าง
-                </Button>
-              ) : null}
-            </div>
-            <Textarea
-              id={`autopost-caption-${job.id}`}
-              value={caption}
-              onChange={(e) => {
-                setCaption(e.target.value);
-                setCaptionEdited(true);
-                setCaptionDirty({ text: e.target.value });
-              }}
-              rows={14}
-              data-testid="autopost-caption"
-            />
-            <p className={cn('flex justify-between gap-2 text-xs tabular-nums', DASH.muted)}>
-              <span className={captionSave === 'error' ? TONE.danger.value : undefined} data-testid="autopost-caption-save">
-                {captionSave === 'saving' ? 'กำลังบันทึก…' : captionSave === 'saved' ? 'บันทึกแล้ว · ขึ้นหน้าสมัครด้วย' : captionSave === 'error' ? 'บันทึกไม่สำเร็จ' : ''}
-              </span>
-              <span className={caption.length > AUTOPOST_CAPTION_MAX ? TONE.danger.value : undefined}>
-                {NUM.format(caption.length)}/{NUM.format(AUTOPOST_CAPTION_MAX)}
-              </span>
-            </p>
-            {parts.image === 'required' ? null : (
-              <div className="space-y-1.5">
-                <Label className="text-sm font-medium">รูป</Label>
-                <RadioGroup
-                  value={attachImage ? 'yes' : 'no'}
-                  onValueChange={(v) => setAttachImage(v === 'yes')}
-                  className="flex flex-wrap gap-x-4 gap-y-2"
-                  data-testid="autopost-attach"
-                >
-                  {(
-                    [
-                      ['no', 'ไม่แนบรูป'],
-                      ['yes', 'แนบรูป'],
-                    ] as const
-                  ).map(([v, label]) => (
-                    <div key={v} className="flex items-center gap-2">
-                      <RadioGroupItem value={v} id={`autopost-attach-${job.id}-${v}`} />
-                      <Label htmlFor={`autopost-attach-${job.id}-${v}`} className="text-sm font-normal">
-                        {label}
-                      </Label>
-                    </div>
-                  ))}
-                </RadioGroup>
-              </div>
-            )}
-            {withImage ? (
-              <div className="flex flex-wrap items-end gap-3" data-testid="autopost-image">
-                {imageId ? (
-                  <img src={postImagePath(imageId)} alt="รูปที่จะโพสต์" className="max-h-48 w-auto max-w-full rounded-lg border border-border" />
+                {account && cap === 0 ? (
+                  <p className={cn('text-sm', TONE.warn.value)} data-testid="autopost-cap-zero">
+                    บัญชีนี้ไม่เหลือโพสต์วันนี้ ติ๊กกลุ่มไม่ได้ — เลือกบัญชีอื่น
+                  </p>
                 ) : null}
-                {imageId ? (
-                  <Button type="button" variant="ghost" size="sm" onClick={() => setImageId(null)}>
-                    <Trash2 aria-hidden /> ลบรูป
-                  </Button>
+                {!account ? null : accountGroups.length === 0 ? (
+                  <p className={cn('text-sm', TONE.warn.value)}>บัญชีนี้ยังไม่มีกลุ่ม ให้เพิ่มที่ระบบ So Scraping</p>
                 ) : (
-                  <Button type="button" variant="outline" size="sm" disabled={imageBusy} onClick={() => imageInputRef.current?.click()} data-testid="autopost-image-pick">
-                    {imageBusy ? <LoaderCircle className="animate-spin" aria-hidden /> : <ImagePlus aria-hidden />}
-                    {imageBusy ? 'กำลังใส่รูป…' : 'แนบรูป'}
-                  </Button>
+                  <SoGroupFilterPicker
+                    key={account.id}
+                    idPrefix={`autopost-${job.id}`}
+                    testPrefix="autopost"
+                    groups={accountGroups}
+                    allGroups={opts?.groups ?? []}
+                    jobBu={jobBu}
+                    jobSector={jobSector}
+                    account={account}
+                    picked={picked}
+                    recent={recent}
+                    cap={cap}
+                    onToggle={(ids, on) => setPicked((prev) => (on ? soAddWithinCap(prev, ids, cap) : prev.filter((x) => !ids.includes(x))))}
+                  />
                 )}
-                {imageError ? <span className={cn('text-xs', TONE.danger.value)}>{imageError}</span> : null}
-                <input
-                  ref={imageInputRef}
-                  type="file"
-                  accept="image/*"
-                  className="hidden"
-                  aria-hidden
-                  tabIndex={-1}
-                  onChange={(e) => {
-                    const file = e.target.files?.[0];
-                    e.target.value = '';
-                    if (!file) return;
-                    setImageBusy(true);
-                    setImageError(null);
-                    uploadPostImage(file, job.id)
-                      .then(setImageId)
-                      .catch((err: unknown) => setImageError(err instanceof Error ? err.message : 'แนบรูปไม่สำเร็จ'))
-                      .finally(() => setImageBusy(false));
-                  }}
-                />
               </div>
-            ) : null}
-          </section>
+            </section>
+          </div>
 
           {problems.length > 0 ? (
             <ul className={cn('space-y-0.5 text-xs', TONE.warn.value)} data-testid="autopost-problems">

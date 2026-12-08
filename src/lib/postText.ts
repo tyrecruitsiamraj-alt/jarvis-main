@@ -358,3 +358,20 @@ export function publicPostText(raw: unknown): string | null {
   const text = lines.join('\n').replace(/\n{3,}/g, '\n\n').trim();
   return text ? text.slice(0, PUBLIC_POST_TEXT_MAX) : null;
 }
+
+/**
+ * ═══ ข้อความโพสต์ แยกจากการ์ดผู้สมัคร (เจ้าของ 8 ธ.ค. 2569) ═══
+ * > *"ถ้าแก้เม้นก็ไม่แก้ที่ผู้สมัครจะเห็นด้วยได้ไหม"* → Choice "แยกกันแบบเดิม แต่มีปุ่มว่าแก้ที่คนจะเห็นด้วย" · ปุ่ม "แก้ในการ์ดผู้สมัครด้วย"
+ * ข้อความที่แก้ในป๊อปสั่งโพสต์เก็บที่ `field_overrides.post_text` (โพสต์อย่างเดียว) · การ์ด/หน้าสมัครยังอ่าน `post_caption` ตัวเดิม
+ * ใบเก่าที่แก้ก่อนแยก (ไม่มีคีย์ post_text) = ใช้ข้อความที่การ์ดใช้อยู่ ข้อความที่ทีมแก้ไว้ไม่หาย
+ */
+export function savedPostTextOf(job: Pick<JobRequest, 'post_text_edited' | 'public_post_text'>): string | null {
+  if (job.post_text_edited !== undefined) return job.post_text_edited?.trim() || null;
+  return job.public_post_text?.trim() || null;
+}
+
+/** การ์ดผู้สมัครใช้ข้อความนี้อยู่แล้ว (เทียบแบบที่หน้าสมัครเห็น — ตัดบรรทัดลิงก์) */
+export function cardUsesPostText(cardText: string | null | undefined, postText: string): boolean {
+  const card = publicPostText(cardText ?? null);
+  return card !== null && card === publicPostText(postText);
+}

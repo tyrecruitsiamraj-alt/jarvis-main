@@ -41,9 +41,10 @@ describe('ฟอร์มเดียว 3 ที่', () => {
     expect(order).toContain('scrape_target: target,');
     expect(order).toContain("setScrapeId(soDefaultScrapeAccount(o.scrapeAccounts)?.id ?? '');");
     const dialog = readFileSync('src/components/jobs/AutopostDialog.tsx', 'utf8');
-    expect(dialog).toContain('1 · บัญชี Facebook');
-    expect(dialog).toContain('2 · กลุ่ม Facebook');
-    expect(dialog).toContain('3 · เครื่อง');
+    // 8 ธ.ค. 2569 ป๊อปตามแบบร่าง: 1 · โพสต์ออกมาแบบนี้ (ซ้าย) · 2 · ลงที่ไหน = บัญชี → เครื่อง → กลุ่ม (ขวา)
+    expect(dialog).toContain('1 · โพสต์ออกมาแบบนี้');
+    expect(dialog).toContain('2 · ลงที่ไหน');
+    for (const t of ['บัญชี Facebook</p>', 'เครื่อง</p>', 'กลุ่ม Facebook</p>']) expect(dialog).toContain(t);
     expect(dialog).toContain('<OrderPostButton key={job.id} job={job} defaultKind="autopost" onSent={onSent} />');
     expect(readFileSync('src/components/jobs/BoardJobCard.tsx', 'utf8')).toContain('Autopost / Scrap / โพสต์เอง');
     expect(readFileSync('src/pages/jobs/UnitRequestTabPage.tsx', 'utf8')).toContain('<OrderPostButton job={job}');

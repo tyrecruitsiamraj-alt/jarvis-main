@@ -44,9 +44,10 @@ describe('แคปชั่นบันทึกด้วยคีย์ที�
     expect(unitRequestNoteKey(JOB)).toBe('siamraj-pre:LBM6909002');
   });
   for (const f of ['src/components/jobs/AutopostDialog.tsx', 'src/components/jobs/ManualPostPanel.tsx']) {
-    it(`${f} บันทึก post_caption ด้วย unitRequestNoteKey`, () => {
+    it(`${f} บันทึกข้อความโพสต์ด้วย unitRequestNoteKey`, () => {
       const src = read(f);
-      expect(src).toMatch(/saveUnitFieldOverridesPatch\(noteKey, \{ post_caption/);
+      // 8 ธ.ค. 2569 ข้อความโพสต์เก็บ post_text (แยกจากการ์ดผู้สมัคร)
+      expect(src).toMatch(/saveUnitFieldOverridesPatch\(noteKey, \{ post_text/);
       // กล่องลอย (8 ธ.ค. 2569) ไม่มีโน้ตใบขอ = null · ใบขอยังใช้คีย์เดิม
       expect(src).toMatch(/const noteKey = (box \? null : )?unitRequestNoteKey\(job\);/);
     });

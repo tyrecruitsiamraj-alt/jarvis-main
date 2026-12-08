@@ -45,7 +45,9 @@ describe('เก็บกับใบขอ', () => {
   it('Autopost บันทึกเฉพาะตอนคนพิมพ์ (เปิดดูไม่เขียนฐาน) · หน้าสาธารณะส่งข้อความที่ตัดลิงก์แล้ว', () => {
     const ap = readFileSync('src/components/jobs/AutopostDialog.tsx', 'utf8');
     expect(ap).toContain('setCaptionDirty({ text: e.target.value });');
-    expect(ap).toContain("saveUnitFieldOverridesPatch(noteKey, { post_caption: pending.text })");
+    // 8 ธ.ค. 2569 ข้อความโพสต์แยกจากการ์ด (post_text) · การ์ดเปลี่ยนเมื่อกด "แก้ในการ์ดผู้สมัครด้วย" (PostCardSync บันทึก post_caption)
+    expect(ap).toContain("saveUnitFieldOverridesPatch(noteKey, { post_text: pending.text })");
+    expect(readFileSync('src/components/jobs/PostCardSync.tsx', 'utf8')).toContain('saveUnitFieldOverridesPatch(noteKey, { post_caption: text })');
     expect(readFileSync('api/_handlers/public/jobs.ts', 'utf8')).toContain('public_post_text: publicPostText(');
     expect(readFileSync('api/_handlers/siamraj-unit-requests.ts', 'utf8')).toContain('if (fo.post_caption) it.public_post_text = fo.post_caption;');
   });

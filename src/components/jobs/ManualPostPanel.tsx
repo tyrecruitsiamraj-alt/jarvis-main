@@ -13,7 +13,7 @@ import { addPostingLink, createRecruitPosting, fetchRecruitPostings } from '@/li
 import { jobPostingBody } from '@/lib/recruitPostingDraft';
 import { releaseJobsToPublic } from '@/lib/jobPublicReleaseApi';
 import { applyLinkPath, recruitChannelLabel, type RecruitChannelMatch, type RecruitPosting, type RecruitPostingLink } from '@/lib/recruitPostings';
-import { AUTOPOST_LINK_PLACEHOLDER } from '@/lib/postText';
+import { AUTOPOST_LINK_PLACEHOLDER, savedPostTextOf } from '@/lib/postText';
 import { AUTOPOST_CAPTION_MAX, buildAutopostCaption, buildShortPostText, SHORT_POST_MAX } from '@/lib/autopostCaption';
 import { FieldSelect } from '@/components/shared/FieldSelect';
 import { saveUnitFieldOverridesPatch, unitRequestNoteKey } from '@/lib/siamrajUnitRequestsApi';
@@ -36,6 +36,7 @@ import PostImageField from '@/components/jobs/PostImageField';
 import { postImagePng } from '@/lib/postImagesApi';
 import MultiChannelPicker from '@/components/shared/MultiChannelPicker';
 import { syncCaptionLink } from '@/components/jobs/AutopostDialog';
+import { ApplyPathLine, PostCardSync } from '@/components/jobs/PostCardSync';
 import { copyText } from '@/lib/copyText';
 import { useBuLineId } from '@/lib/buLineIdsApi';
 import { markManualPosted } from '@/lib/jobPostActionsApi';
@@ -61,7 +62,7 @@ export default function ManualPostPanel({ job, onChanged }: { job: JobRequest; o
   const contact = job.recruiter_contact ?? looked;
   /**
    * ข้อความประกาศแก้ได้ (เจ้าของ 13 พ.ย. 2569 "ตอนเลือกโพสต์เองมันไม่มีให้แก้ caption") — ช่องเดียวกับ Autopost
-   * (`post_caption` ของใบขอ) แก้ที่ไหนก็ใช้ทั้งสองทาง · แก้แล้วบันทึกเองหลังหยุดพิมพ์ · ไม่แก้ = ข้อความที่ระบบร่าง
+   * (`post_text` ของใบขอ · 8 ธ.ค. 2569 แยกจากการ์ดผู้สมัคร) แก้ที่ไหนก็ใช้ทั้งสองทาง · แก้แล้วบันทึกเองหลังหยุดพิมพ์ · ไม่แก้ = ข้อความที่ระบบร่าง
    */
   const lineId = useBuLineId(jobBuOf(job));
   /** แนบรูปไหม — เลือกก่อน (ค่าเริ่ม ไม่แนบ · 17 พ.ย. 2569) · ถือไว้ที่นี่ ตอนเลือกกับหลังเตรียมโพสต์จึงตรงกัน */
@@ -100,7 +101,8 @@ export default function ManualPostPanel({ job, onChanged }: { job: JobRequest; o
     };
   }, [withImage, postImageId]);
   const draft = React.useMemo(() => buildAutopostCaption(job, { contact, link: AUTOPOST_LINK_PLACEHOLDER, lineId }), [job, contact, lineId]);
-  const saved = job.public_post_text?.trim() || null;
+  // 8 ธ.ค. 2569 ข้อความโพสต์แยกจากการ์ดผู้สมัคร (`savedPostTextOf`) — กดปุ่ม "แก้ในการ์ดผู้สมัครด้วย" การ์ดถึงเปลี่ยน
+  const saved = savedPostTextOf(job);
   const [caption, setCaption] = React.useState(saved ?? '');
   const [edited, setEdited] = React.useState(Boolean(saved));
   const [dirty, setDirty] = React.useState<{ text: string | null } | null>(null);
@@ -130,7 +132,7 @@ export default function ManualPostPanel({ job, onChanged }: { job: JobRequest; o
     const pending = dirty;
     const t = window.setTimeout(() => {
       setCaptionSave('saving');
-      saveUnitFieldOverridesPatch(noteKey, { post_caption: pending.text })
+      saveUnitFieldOverridesPatch(noteKey, { post_text: pending.text })
         .then(() => {
           setCaptionSave('saved');
           setDirty((cur) => (cur === pending ? null : cur));
@@ -370,106 +372,125 @@ export default function ManualPostPanel({ job, onChanged }: { job: JobRequest; o
     );
   }
 
+  /** ข้อความเต็ม — ในตัวโพสต์ (ข้อความเต็ม) หรือคอมเมนต์แรก · แบบที่ไม่ใช้ = ไม่ขึ้น */
+  const captionBlock = (
+    <section className="space-y-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <Label htmlFor={`manual-caption-${job.id}`} className="text-sm font-medium">
+          {withComment ? 'คอมเมนต์แรก' : 'ข้อความประกาศ'}
+        </Label>
+        {edited ? (
+          <Button
+            type="button"
+            size="xs"
+            variant="ghost"
+            onClick={() => {
+              setEdited(false);
+              setCaption(draft);
+              setDirty({ text: null });
+            }}
+          >
+            ใช้ข้อความที่ระบบร่าง
+          </Button>
+        ) : null}
+      </div>
+      <Textarea
+        id={`manual-caption-${job.id}`}
+        value={caption}
+        onChange={(e) => {
+          setCaption(e.target.value);
+          setEdited(true);
+          setDirty({ text: e.target.value });
+        }}
+        rows={withComment ? 8 : 12}
+        data-testid="manual-post-caption"
+      />
+      <p className={cn('flex justify-between gap-2 text-xs tabular-nums', DASH.muted)}>
+        <span className={captionSave === 'error' || (parts.caption && !caption.includes(AUTOPOST_LINK_PLACEHOLDER)) ? TONE.danger.value : undefined}>
+          {parts.caption && !caption.includes(AUTOPOST_LINK_PLACEHOLDER)
+            ? `ข้อความต้องมี ${AUTOPOST_LINK_PLACEHOLDER} ตรงที่จะใส่ลิงก์สมัคร`
+            : captionSave === 'saving'
+              ? 'กำลังบันทึก…'
+              : captionSave === 'saved'
+                ? 'บันทึกแล้ว'
+                : captionSave === 'error'
+                  ? 'บันทึกไม่สำเร็จ'
+                  : ''}
+        </span>
+        <span className={caption.length > AUTOPOST_CAPTION_MAX ? TONE.danger.value : undefined}>
+          {caption.length.toLocaleString('th-TH')}/{AUTOPOST_CAPTION_MAX.toLocaleString('th-TH')}
+        </span>
+      </p>
+      {/* แก้ข้อความไม่เปลี่ยนการ์ดผู้สมัครเอง (เจ้าของ 8 ธ.ค. 2569) */}
+      <PostCardSync job={job} postText={caption} testPrefix="manual-post" />
+    </section>
+  );
+
   return (
     <div className="space-y-3" data-testid="manual-post">
-      <MultiChannelPicker value={channels} onChange={setChannels} />
-      {fbGroupChannel ? <SoGroupPicker groups={groups} jobBu={jobBuOf(job)} jobSector={jobUnitSectorOf(job)} value={picked} onChange={setPicked} sortByClicks /> : null}
-      <div className="max-w-xs space-y-1.5">
-        <Label className="text-sm font-medium">แบบโพสต์</Label>
-        <FieldSelect
-          ariaLabel="แบบโพสต์"
-          value={postStyle}
-          onChange={(v) => setPostStyle(soPostStyleFromValue(v))}
-          options={SO_POST_STYLE_OPTIONS}
-          testId="manual-post-style"
-        />
-      </div>
-      {short ? (
-        <section className="space-y-2">
+      {/* 2 คอลัมน์ตามแบบร่าง (เจ้าของ 8 ธ.ค. 2569) — ซ้าย โพสต์ออกมาแบบนี้ · ขวา ลงที่ไหน */}
+      <div className="grid gap-6 lg:grid-cols-2">
+        <div className="min-w-0 space-y-3" data-testid="manual-post-post">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <Label htmlFor={`manual-short-${job.id}`} className="text-sm font-medium">
-              ข้อความโพสต์
-            </Label>
-            {shortEdited ? (
-              <Button
-                type="button"
-                size="xs"
-                variant="ghost"
-                onClick={() => {
-                  setShortEdited(false);
-                  setShortText(shortDraft);
-                }}
-              >
-                ใช้ข้อความที่ระบบร่าง
-              </Button>
-            ) : null}
+            <p className="text-sm font-medium text-foreground">1 · โพสต์ออกมาแบบนี้</p>
+            <div className="w-full sm:w-56">
+              <FieldSelect
+                ariaLabel="แบบโพสต์"
+                value={postStyle}
+                onChange={(v) => setPostStyle(soPostStyleFromValue(v))}
+                options={SO_POST_STYLE_OPTIONS}
+                testId="manual-post-style"
+              />
+            </div>
           </div>
-          <Textarea
-            id={`manual-short-${job.id}`}
-            value={shortText}
-            onChange={(e) => {
-              setShortText(e.target.value);
-              setShortEdited(true);
-            }}
-            rows={4}
-            data-testid="manual-post-short"
-          />
-          <p className={cn('flex justify-end text-xs tabular-nums', DASH.muted)}>
-            <span className={shortText.length > SHORT_POST_MAX ? TONE.danger.value : undefined} data-testid="manual-post-short-count">
-              {shortText.length.toLocaleString('th-TH')}/{SHORT_POST_MAX}
-            </span>
-          </p>
-        </section>
-      ) : null}
-      <section className="space-y-2">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <Label htmlFor={`manual-caption-${job.id}`} className="text-sm font-medium">
-            {withComment ? 'คอมเมนต์แรก' : 'ข้อความประกาศ'}
-          </Label>
-          {edited ? (
-            <Button
-              type="button"
-              size="xs"
-              variant="ghost"
-              onClick={() => {
-                setEdited(false);
-                setCaption(draft);
-                setDirty({ text: null });
-              }}
-            >
-              ใช้ข้อความที่ระบบร่าง
-            </Button>
+          {short ? (
+            <section className="space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <Label htmlFor={`manual-short-${job.id}`} className="text-sm font-medium">
+                  ข้อความโพสต์
+                </Label>
+                {shortEdited ? (
+                  <Button
+                    type="button"
+                    size="xs"
+                    variant="ghost"
+                    onClick={() => {
+                      setShortEdited(false);
+                      setShortText(shortDraft);
+                    }}
+                  >
+                    ใช้ข้อความที่ระบบร่าง
+                  </Button>
+                ) : null}
+              </div>
+              <Textarea
+                id={`manual-short-${job.id}`}
+                value={shortText}
+                onChange={(e) => {
+                  setShortText(e.target.value);
+                  setShortEdited(true);
+                }}
+                rows={4}
+                data-testid="manual-post-short"
+              />
+              <p className={cn('flex justify-end text-xs tabular-nums', DASH.muted)}>
+                <span className={shortText.length > SHORT_POST_MAX ? TONE.danger.value : undefined} data-testid="manual-post-short-count">
+                  {shortText.length.toLocaleString('th-TH')}/{SHORT_POST_MAX}
+                </span>
+              </p>
+            </section>
           ) : null}
+          {parts.caption === 'post' ? captionBlock : null}
+          <PostImageField job={job} attach={withImage} fixed={imageFixed} onAttachChange={setAttachImage} onImageId={setPostImageId} />
+          {parts.caption === 'comment' ? captionBlock : null}
+          <ApplyPathLine job={job} linkWhere={parts.caption} testPrefix="manual-post" />
         </div>
-        <Textarea
-          id={`manual-caption-${job.id}`}
-          value={caption}
-          onChange={(e) => {
-            setCaption(e.target.value);
-            setEdited(true);
-            setDirty({ text: e.target.value });
-          }}
-          rows={withComment ? 8 : 12}
-          data-testid="manual-post-caption"
-        />
-        <p className={cn('flex justify-between gap-2 text-xs tabular-nums', DASH.muted)}>
-          <span className={captionSave === 'error' || (parts.caption && !caption.includes(AUTOPOST_LINK_PLACEHOLDER)) ? TONE.danger.value : undefined}>
-            {parts.caption && !caption.includes(AUTOPOST_LINK_PLACEHOLDER)
-              ? `ข้อความต้องมี ${AUTOPOST_LINK_PLACEHOLDER} ตรงที่จะใส่ลิงก์สมัคร`
-              : captionSave === 'saving'
-                ? 'กำลังบันทึก…'
-                : captionSave === 'saved'
-                  ? 'บันทึกแล้ว'
-                  : captionSave === 'error'
-                    ? 'บันทึกไม่สำเร็จ'
-                    : ''}
-          </span>
-          <span className={caption.length > AUTOPOST_CAPTION_MAX ? TONE.danger.value : undefined}>
-            {caption.length.toLocaleString('th-TH')}/{AUTOPOST_CAPTION_MAX.toLocaleString('th-TH')}
-          </span>
-        </p>
-      </section>
-      <PostImageField job={job} attach={withImage} fixed={imageFixed} onAttachChange={setAttachImage} onImageId={setPostImageId} />
+        <div className="min-w-0 space-y-3" data-testid="manual-post-where">
+          <p className="text-sm font-medium text-foreground">2 · ลงที่ไหน</p>
+          <MultiChannelPicker value={channels} onChange={setChannels} />
+          {fbGroupChannel ? <SoGroupPicker groups={groups} jobBu={jobBuOf(job)} jobSector={jobUnitSectorOf(job)} value={picked} onChange={setPicked} sortByClicks /> : null}
+        </div>
+      </div>
       {error ? <p className={cn('text-sm', TONE.danger.value)}>{error}</p> : null}
       <Button
         type="button"

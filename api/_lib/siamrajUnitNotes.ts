@@ -63,6 +63,11 @@ export type UnitFieldOverrides = {
   /** ข้อความประกาศที่แก้ใน Autopost (28 ต.ค. 2569) — ขึ้นหน้าสมัครด้วย · null = ไม่ได้แก้ */
   post_caption?: string | null;
   /**
+   * ข้อความโพสต์ที่แก้ในป๊อปสั่งโพสต์ (เจ้าของ 8 ธ.ค. 2569 "ถ้าแก้เม้นก็ไม่แก้ที่ผู้สมัครจะเห็นด้วยได้ไหม" → Choice แยกกัน
+   * + ปุ่ม "แก้ในการ์ดผู้สมัครด้วย") — ใช้โพสต์อย่างเดียว ไม่ขึ้นหน้าสมัคร · null = ใช้ข้อความที่ระบบร่าง · ไม่มีคีย์ = ใบเก่า ใช้ post_caption
+   */
+  post_text?: string | null;
+  /**
    * รายได้แบบแยกส่วนที่เจ้าหน้าที่ตั้งเอง (20 ส.ค. 2569) — ทับ breakdown อัตโนมัติ
    * จาก ERP เฉพาะที่โชว์บนประกาศ · กติกา/เพดานอยู่ที่ `src/lib/incomeBreakdown.ts`
    */
@@ -233,6 +238,7 @@ export function cleanFieldOverrides(v: unknown): UnitFieldOverrides | null {
     out.job_details = det.length > 0 ? det : null;
   }
   if ('post_caption' in o) out.post_caption = textOrNull(o.post_caption, PUBLIC_POST_TEXT_MAX);
+  if ('post_text' in o) out.post_text = textOrNull(o.post_text, PUBLIC_POST_TEXT_MAX);
 
   // เกณฑ์ความเร่งเฉพาะใบ — กติกา/เพดานอยู่ที่ src/lib/requestLeadKind.ts ที่เดียว
   // (หน้าเว็บกับฝั่ง API ต้อง sanitize ด้วยตัวเดียวกัน ไม่งั้นค่าที่บันทึกได้อาจคำนวณไม่ได้)

@@ -169,6 +169,8 @@ export async function attachNotes(items: unknown[]): Promise<void> {
         }
         // ข้อความประกาศที่แก้ใน Autopost (28 ต.ค. 2569) — ขึ้นหน้าสมัคร (ตัดบรรทัดลิงก์ที่ชั้นสาธารณะ)
         if (fo.post_caption) it.public_post_text = fo.post_caption;
+        // ข้อความโพสต์ที่แก้ (8 ธ.ค. 2569) — แยกจากการ์ดผู้สมัคร · null = กลับไปใช้ข้อความร่าง (ส่ง null ให้จอรู้ว่าไม่ใช่ใบเก่า)
+        if ('post_text' in fo) it.post_text_edited = fo.post_text ?? null;
         /**
          * รายได้แบบแยกส่วนที่ตั้งเอง (20 ส.ค. 2569) — แนบเป็น income_display
          * ผ่าน buildIncomeDisplay ให้เลข balance แล้ว (บรรทัด "อื่น ๆ" ถูกเติมที่นี่)
