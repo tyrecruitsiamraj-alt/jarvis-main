@@ -106,7 +106,8 @@ describe('ดีไซน์ / มือถือ / สถานะจอ (ก�
     const d = read('src/components/ui/dialog.tsx');
     // 13 พ.ย. 2569: bg-card เดิมแพ้ background รวบของ jarvis-frost (พื้นโปร่งจริง) ⇒ !bg-card
     expect(d).toContain('jarvis-frost !bg-card');
-    expect(d).toContain('dark:bg-background/80');
+    // 8 ธ.ค. 2569 เจ้าของ "ดูยากๆ ลายตา" (การ์ดหลังป๊อปทะลุมา) ⇒ ม่านทึบขึ้นทั้งสองธีม · ไม่ใช้เบลอ (เคยกระตุก)
+    expect(d).toContain('bg-foreground/70 dark:bg-background/95');
     expect(d).toContain('h-9 w-9');
   });
   it('ช่วงเวลากลางคืน 20–06 กรองได้ (ข้ามเที่ยงคืน)', async () => {

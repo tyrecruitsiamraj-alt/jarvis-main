@@ -1068,21 +1068,12 @@ export const BoardPostingSteps: React.FC<BoardPostingStepsProps> = ({
             )}
 
             {released ? (
-              /* 🔴 ปุ่มย้อนกลับอยู่ข้างป้ายเลย ไม่ต้องไล่ไปขั้น 4 (เจ้าของเคาะ 29 ก.ย. 2569: *"ถ้าอันไหนต้องการเอาออกจากหน้า
-                 สาธารณะต้องมีปุ่มให้ย้อนกลับมาได้"* → Choice "บนหัวป๊อป ข้างป้าย ปล่อยแล้ว") · ปุ่มเดิมในขั้น 4 ยังอยู่ */
+              /* ปุ่ม "ดึงประกาศลง" บนหัวป๊อปถอดแล้ว (เจ้าของ 8 ธ.ค. 2569 "ก็ล่างสุดมีปุ่ม ดึงประกาศลง อยู่แล้ว จะทำให้ซับซ้อนเพื่อ")
+                 เหลือป้ายอย่างเดียว · ดึงลงที่ปุ่มท้ายป๊อป */
               <div className="flex flex-wrap items-center gap-2">
                 <span className={cn('rounded-full border px-3 py-1 text-xs', TONE.success.soft, TONE.success.value)}>
                   ประกาศแล้ว
                 </span>
-                <Button
-                  type="button"
-                  size="xs"
-                  variant="outline"
-                  disabled={releaseBusy || !job}
-                  onClick={() => void toggleRelease(false)}
-                >
-                  {releaseBusy ? 'กำลังบันทึก…' : 'ดึงประกาศลง'}
-                </Button>
                 {sendError ? (
                   <p role="alert" className="text-xs text-destructive">
                     {sendError}

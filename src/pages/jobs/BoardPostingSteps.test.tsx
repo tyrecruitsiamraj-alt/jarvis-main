@@ -1,6 +1,6 @@
 /**
  * ป๊อปไล่งานบนกล่องงาน
- * - ปุ่ม "ดึงประกาศลง" บนหัวป๊อป (เจ้าของเคาะ 29 ก.ย. 2569 · คำ 2 ต.ค. 2569: "หน้าสาธารณะ" → "ประกาศ")
+ * - หัวป๊อปมีแค่ป้าย "ประกาศแล้ว" · ปุ่ม "ดึงประกาศลง" เหลือท้ายป๊อป (เจ้าของ 8 ธ.ค. 2569 · เดิมมีบนหัว 29 ก.ย.)
  *   🔴 ใบที่ปล่อยแล้วเห็นปุ่มทันทีที่เปิด (ไม่ต้องไล่ไปขั้น 4) · กดแล้วดึงลงใบนั้นใบเดียว · ใบที่ยังไม่ปล่อยไม่มีปุ่มนี้
  * - โฉมใหม่ 30 ก.ย. 2569: ขั้น 1 ไม่มี "ติดอะไรไหม"/"ใครแก้อะไรไป" · "ไม่ปล่อยใบนี้" อยู่ล่างสุด ·
  *   ขั้น 4 สรุป + ส่งได้เลยโดยไม่ต้องมีลิงก์ (ยังต้องเลือกเพศ) · บันทึกแบบร่าง = ปิดป๊อปไม่ส่ง
@@ -70,26 +70,24 @@ beforeEach(() => {
 });
 afterEach(() => cleanup());
 
-describe('ป๊อปไล่งาน — ดึงประกาศลงบนหัวป๊อป', () => {
-  it('🔴 ใบที่ปล่อยแล้ว: เปิดมาเห็นปุ่มข้างป้ายเลย · กดแล้วดึงลงใบนี้ใบเดียว (ไม่ปล่อยซ้ำ)', async () => {
+describe('ป๊อปไล่งาน — หัวป๊อปมีแค่ป้าย ประกาศแล้ว', () => {
+  it('ใบที่ประกาศแล้ว: หัวป๊อปไม่มีปุ่มดึงลง (8 ธ.ค. 2569 เจ้าของ "ล่างสุดมีอยู่แล้ว")', async () => {
     fetchJobReleases.mockResolvedValue(released);
     renderSteps();
-    const button = await screen.findByRole('button', { name: 'ดึงประกาศลง' });
-    expect(screen.getByText('ประกาศแล้ว')).toBeTruthy(); // ไม่มี ✓ (ถอดอิโมจิทั้งระบบ 5 ต.ค. 2569)
-    fetchJobReleases.mockResolvedValue([]);
-    fireEvent.click(button);
-    await waitFor(() => expect(unreleaseJobsFromPublic).toHaveBeenCalledWith([JOB_ID]));
-    expect(releaseJobsToPublic).not.toHaveBeenCalled();
-    // ทะเบียนโหลดใหม่แล้วไม่มีใบนี้ ⇒ ป้าย + ปุ่มหายไปเอง
-    await waitFor(() => expect(screen.queryByRole('button', { name: 'ดึงประกาศลง' })).toBeNull());
+    await screen.findByText('ประกาศแล้ว');
+    const nav = await screen.findByRole('navigation', { name: 'ขั้นตอนของงานประกาศ' });
+    // ป้ายกับปุ่มอยู่หัวป๊อปถัดจากแถบขั้น — ไม่มีปุ่มดึงลงในแถวป้าย
+    const chipRow = screen.getByText('ประกาศแล้ว').parentElement!;
+    expect(chipRow.querySelector('button')).toBeNull();
+    expect(nav).toBeTruthy();
   });
 
-  it('ใบที่ยังไม่ปล่อย: ไม่มีปุ่มดึงลงบนหัวป๊อป', async () => {
+  it('ใบที่ยังไม่ประกาศ: ไม่มีป้าย ประกาศแล้ว', async () => {
     fetchJobReleases.mockResolvedValue([]);
     renderSteps();
     await screen.findByRole('navigation', { name: 'ขั้นตอนของงานประกาศ' });
     await waitFor(() => expect(fetchJobReleases).toHaveBeenCalled());
-    expect(screen.queryByRole('button', { name: 'ดึงประกาศลง' })).toBeNull();
+    expect(screen.queryByText('ประกาศแล้ว')).toBeNull();
   });
 });
 

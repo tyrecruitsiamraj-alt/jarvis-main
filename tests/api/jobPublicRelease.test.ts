@@ -73,16 +73,10 @@ describe('ดึงลงจากหน้าสาธารณะ — ปุ�
   const m126 = read('migrations/126_withdraw_trial_releases_2569_09_29.sql');
   const m127 = read('migrations/127_close_stale_match_retries_2569_09_29.sql');
 
-  it('ป๊อปไล่งาน: ใบที่ปล่อยแล้วมีปุ่มดึงลงข้างป้ายเลย (ไม่ต้องไล่ไปขั้น 4) · ปุ่มเล็กแบบกล่องงาน · ปุ่มเดิมขั้น 4 ยังอยู่', () => {
-    // ป้ายบนหัวป๊อป = <span> "ประกาศแล้ว" ตัวสุดท้าย (4 พ.ย. 2569 ย้ายส่วนลิงก์ไป ApplyLinksPanel — เดิม indexOf แรกบังเอิญไปเจอคอมเมนต์ในส่วนลิงก์)
-    const badge = popup.lastIndexOf('ประกาศแล้ว');
-    const headerButton = popup.lastIndexOf("'ดึงประกาศลง'");
-    expect(badge).toBeGreaterThan(-1);
-    expect(headerButton).toBeGreaterThan(badge);
-    const between = popup.slice(badge, headerButton);
-    expect(between).toContain('size="xs"');
-    expect(between).toContain('toggleRelease(false)');
-    expect(popup.split("'ดึงประกาศลง'").length - 1).toBe(2);
+  it('ป๊อปไล่งาน: ดึงประกาศลงเหลือปุ่มท้ายป๊อปปุ่มเดียว (8 ธ.ค. 2569 เจ้าของ "ล่างสุดมีอยู่แล้ว" · เดิมมีบนหัว 29 ก.ย.)', () => {
+    expect(popup.split("'ดึงประกาศลง'").length - 1).toBe(1);
+    const bottom = popup.indexOf("'ดึงประกาศลง'");
+    expect(popup.slice(popup.lastIndexOf('ใบนี้ประกาศแล้ว', bottom), bottom)).toContain('toggleRelease(false)');
   });
 
   it('🔴 migration 126: id เต็มเท่านั้น 81 ใบ · ใบที่มี Gen link ระหว่างนี้ไม่ดึงลง · สำรองแถวก่อนลบ (คืนกลับได้)', () => {
