@@ -182,6 +182,15 @@ describe('บท AI ของคนจาก Scrap', () => {
     expect(q.join(' ')).not.toContain('ฝากใบสมัคร');
     expect(buildScrapQuestions({ ...facts, candidateName: '' })[0]).toMatch(/^เห็นประวัติบนเว็บ JobBKK ค่ะ/);
   });
+  it('ไม่รู้ว่ามาจากเว็บไหน = "บนเว็บหางาน" ไม่ใช่ "บนเว็บ เว็บหางาน" · ไม่พูดว่าเคยสมัคร (เจ้าของ 8 ธ.ค. 2569)', () => {
+    const facts = { position: 'แม่บ้าน', unit: 'อาคาร A', monthlyIncome: 12000, candidateName: 'นายสมชาย ใจดี' };
+    for (const web of ['', 'เว็บหางาน']) {
+      const q = buildScrapQuestions({ ...facts, web });
+      expect(q[0]).toContain('เห็นประวัติคุณสมชาย ใจดี บนเว็บหางาน ค่ะ');
+      expect(q.join(' ')).not.toContain('เว็บ เว็บหางาน');
+      expect(q.join(' ')).not.toContain('สมัคร');
+    }
+  });
   it('ตัวส่ง: มีเว็บ = บท Scrap · ไม่มี = บทผู้สมัครคีย์เองเหมือนเดิม', () => {
     const a = { id: 'a1b2c3d4-0000-4000-8000-000000000001', full_name: 'นายสมชาย ใจดี', phone: '0812345678', job_id: 'siamraj-sql:LBA6911012' };
     const facts = { loaded: true, found: true, positionTitle: 'แม่บ้าน', unitName: 'อาคาร A', monthlyIncome: 12000 };

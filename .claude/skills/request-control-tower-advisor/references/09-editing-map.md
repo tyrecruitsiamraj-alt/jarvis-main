@@ -15120,3 +15120,4 @@ Choice: ข้อ 5 "เหลือแค่ที่ยังไม่จบ" 
 - เรียกใน `insertQueueItems` ที่เดียว (ถัง `badScript` · เหตุ `AI_BLOCK_REASON.badScript` กล่อง ready ⇒ แก้บทแล้วตัวส่งอัตโนมัติส่งเอง) · งานติดตามขึ้นเป็น guarded
 - แจ้ง admin/supervisor `call_script_bad` วันละครั้งต่อบท ลิงก์ `/settings?tab=callScripts` · เทสต์ `tests/api/spokenScriptCheck2569-12-08.test.ts`
 - ยังไม่ครอบ: ทางจัดแผนติดตามใหม่ (`refreshFollowReminderPayload` · resync) ที่ update payload แถวเดิม — แถวบทผิดไม่มีในคิวตั้งแต่แรก
+- บทคนจาก Scrap ไม่รู้เว็บ (8 ธ.ค. 2569 Choice เจ้าของ): `buildScrapQuestions` ยุบ "บนเว็บ เว็บหางาน" เป็น "บนเว็บหางาน" หลังแทนค่า (ครอบบทที่แก้เองด้วย) · ไม่พูด "เคยสมัครไว้กับเรา" · เทสต์ใน `tests/api/scrapApplicants2569-11-25.test.ts`

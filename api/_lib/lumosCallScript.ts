@@ -404,7 +404,11 @@ export function buildAppliedQuestions(f: ApplyScriptFacts): string[] {
  * ลำดับและค่าชุดเดียวกับบทผู้สมัครคีย์เอง ต่างแค่ประโยคแรก "เห็นประวัติ…บนเว็บ …"
  */
 export function buildScrapQuestions(f: ApplyScriptFacts & { web: string }): string[] {
-  return renderLines(activeScriptLines('scrap'), { ...applyValues(f), เว็บหางาน: f.web.trim() || 'เว็บหางาน' });
+  // ไม่รู้ว่ามาจากเว็บไหน = "บนเว็บหางาน" (เจ้าของ 8 ธ.ค. 2569 Choice) — เดิมพูด "บนเว็บ เว็บหางาน" 5 สาย
+  // ไม่พูด "เคยสมัครไว้กับเรา" เพราะคนจาก Scrap ไม่ได้สมัครกับเรา (กติกา 25 พ.ย.)
+  return renderLines(activeScriptLines('scrap'), { ...applyValues(f), เว็บหางาน: f.web.trim() || 'เว็บหางาน' }).map((l) =>
+    l.replace(/บนเว็บ\s+เว็บหางาน/gu, 'บนเว็บหางาน'),
+  );
 }
 
 // ─── บทที่ 2.3 · ทักทายทั่วไป (ไม่มีใบขอ) ────────────────────────────────────
