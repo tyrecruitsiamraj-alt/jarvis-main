@@ -44,24 +44,31 @@ export type BoxJob = Record<string, unknown> & {
   department_code: string | null;
   standalone_kind: string;
   box_label: string;
+  /** ประกาศที่ใช้เป็นใบงานแทน · จังหวัด · รายละเอียด — ตัวสั่ง Scrap ใช้ร่างคำค้น (9 ธ.ค. 2569) */
+  posting_id: string;
+  province: string | null;
+  detail: string | null;
 };
 
-/** ใบงานแทนของกล่อง (ประกาศล่าสุดที่เปิดอยู่ใน BU ที่เห็น) · ไม่มีประกาศเปิด = null */
-export async function loadBoxJob(user: Viewer, kind: string): Promise<BoxJob | null> {
+/** ใบงานแทนของกล่อง (ประกาศล่าสุดที่เปิดอยู่ใน BU ที่เห็น · ระบุ `bu` = เฉพาะ BU นั้น) · ไม่มีประกาศเปิด = null */
+export async function loadBoxJob(user: Viewer, kind: string, bu: string | null = null): Promise<BoxJob | null> {
   const buSet = await viewerBuSet(user);
   const { rows } = await dbQuery<{
+    id: string;
     label: string | null;
     title: string | null;
+    detail: string | null;
     location_text: string | null;
     province: string | null;
     department_code: string | null;
   }>(
-    `select coalesce(k.label, p.standalone_kind) as label, p.title, p.location_text, p.province, p.department_code
+    `select p.id::text as id, coalesce(k.label, p.standalone_kind) as label, p.title, p.detail, p.location_text, p.province, p.department_code
        from ${POSTINGS} p left join ${KINDS} k on k.code = p.standalone_kind
       where p.job_id is null and p.standalone_kind = $1 and p.status = 'open'
         and ($2::text[] is null or upper(btrim(p.department_code)) = any($2::text[]))
+        and ($3::text is null or upper(btrim(p.department_code)) = $3)
       order by p.created_at desc limit 1`,
-    [kind, buSet],
+    [kind, buSet, bu ? bu.trim().toUpperCase() : null],
   );
   const r = rows[0];
   if (!r) return null;
@@ -77,5 +84,30 @@ export async function loadBoxJob(user: Viewer, kind: string): Promise<BoxJob | n
     department_code: r.department_code?.trim().toUpperCase() || null,
     standalone_kind: kind,
     box_label: label,
+    posting_id: r.id,
+    province: r.province?.trim() || null,
+    detail: r.detail?.trim() || null,
   };
+}
+
+/**
+ * ใบสั่ง Scrap ของกล่อง (เจ้าของ 8 ธ.ค. 2569 "ใช้เลขกล่องแทนเลขใบขอ") — ตำแหน่ง/จังหวัด/รายละเอียดมาจากประกาศของกล่องเสมอ
+ * (ไม่เชื่อค่าที่จอส่งมา) · จากจอรับแค่บัญชีที่ค้น จำนวนคน และเครื่อง · จำนวนคน = จำนวนที่สั่ง (กล่องไม่มีจำนวนในใบขอ)
+ * ช่องเดียวกับ `soScrapSnapshot` ของใบขอ So Scraping อ่านได้เหมือนกัน (ไม่ต้องแก้ฝั่งนั้น)
+ */
+export function boxScrapSnapshot(box: BoxJob, fromScreen: Record<string, unknown> | null): Record<string, unknown> {
+  const target = typeof fromScreen?.scrape_target === 'number' && fromScreen.scrape_target > 0 ? Math.floor(fromScreen.scrape_target) : null;
+  const out: Record<string, unknown> = {
+    position: box.box_label,
+    location: box.province ?? box.location_address ?? '',
+    ...(target ? { qty: target, scrape_target: target } : {}),
+  };
+  const description = [box.job_description_code_1, box.detail].filter(Boolean).join('\n');
+  if (description) out.job_description = description;
+  if (Array.isArray(fromScreen?.scrape_connector_ids)) {
+    const ids = fromScreen.scrape_connector_ids.filter((x): x is string => typeof x === 'string' && x.trim() !== '');
+    if (ids.length) out.scrape_connector_ids = ids;
+  }
+  if (typeof fromScreen?.scrape_worker === 'string' && fromScreen.scrape_worker.trim()) out.scrape_worker = fromScreen.scrape_worker.trim();
+  return out;
 }

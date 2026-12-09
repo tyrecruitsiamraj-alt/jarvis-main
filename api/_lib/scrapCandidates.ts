@@ -13,6 +13,8 @@ import { repeatWindowSql } from '../../src/lib/applicationRepeat.js';
 import { parseStaffApplication, STAFF_INSERT_COLUMNS, STAFF_INSERT_VALUES, staffInsertParams } from '../../src/lib/staffApplicationInput.js';
 import { SO_SCRAPING_CREATED_BY } from '../../src/lib/soScrapingLeads.js';
 import { CALLED_SQL } from './applicantOverviewSql.js';
+import { boxJobIdOfRequestNo, parseBoxRequestNo } from '../../src/lib/boxRequestNo.js';
+import { pickStandaloneEntryPosting } from './standaloneEntryPosting.js';
 import { loadStaffDisplay } from './staffDisplay.js';
 import {
   scrapAge,
@@ -34,6 +36,13 @@ import {
 /** schema ของ So Scraping (ชื่อมีขีด ต้องครอบเครื่องหมายคำพูด) */
 const CAND = '"so-candidate-data"';
 const APPS = tableInAppSchema('public_job_applications');
+const POSTINGS_TBL = tableInAppSchema('recruit_postings');
+
+/**
+ * ใบสมัครอยู่งานไหน — ใบขอ = `job_id` · กล่องลอย = `standalone:<ประเภท>` จากประกาศที่ใบผูก (`posting_id` · ใบของกล่องไม่มี job_id)
+ * คีย์เดียวกับ `scrapJobIdOf` ⇒ รายชื่อ Scrap ของเลขกล่อง (`BOX-…`) เทียบกับใบในกล่องได้ (9 ธ.ค. 2569)
+ */
+const APP_JOB_KEY_SQL = `coalesce(a.job_id, (select 'standalone:' || p.standalone_kind from ${POSTINGS_TBL} p where p.id = a.posting_id and p.job_id is null))`;
 
 /**
  * อ่านตารางของ So Scraping แบบมีเวลาหยุดรอ (บทเรียน 24 พ.ย. 2569) — So Scraping ค้าง UPDATE 21 นาที ตัวเพิ่มคอลัมน์รอคิว
@@ -104,10 +113,10 @@ async function inJarvisByPhone(jobIds: string[], phones: string[]): Promise<Map<
   const out = new Map<string, ScrapInJarvis>();
   if (jobIds.length === 0 || phones.length === 0) return out;
   const { rows } = await dbQuery<{ job_id: string; phone_e164: string; id: string; is_lead: boolean | null; lead_by_name: string | null; claimed: boolean }>(
-    `select distinct on (job_id, phone_e164) job_id, phone_e164, id::text as id, is_lead, lead_by_name, (claimed_by is not null) as claimed
-       from ${APPS}
-      where job_id = any($1::text[]) and phone_e164 = any($2::text[])
-      order by job_id, phone_e164, coalesce(is_lead, false) desc, created_at desc`,
+    `select distinct on (k.job_key, a.phone_e164) k.job_key as job_id, a.phone_e164, a.id::text as id, a.is_lead, a.lead_by_name, (a.claimed_by is not null) as claimed
+       from ${APPS} a cross join lateral (select ${APP_JOB_KEY_SQL} as job_key) k
+      where k.job_key = any($1::text[]) and a.phone_e164 = any($2::text[])
+      order by k.job_key, a.phone_e164, coalesce(a.is_lead, false) desc, a.created_at desc`,
     [jobIds, phones.map((p) => `+66${p.slice(1)}`)],
   );
   for (const r of rows)
@@ -123,18 +132,21 @@ async function recentAppByPhone(phones: string[]): Promise<Map<string, { job_id:
   const out = new Map<string, { job_id: string | null; title: string | null; at: string }>();
   if (phones.length === 0) return out;
   const { rows } = await dbQuery<{ phone_e164: string; job_id: string | null; job_title: string | null; created_at: Date | string }>(
-    `select distinct on (phone_e164) phone_e164, job_id, job_title, created_at
-       from ${APPS}
-      where phone_e164 = any($1::text[]) and ${repeatWindowSql('created_at')}
-      order by phone_e164, created_at desc`,
+    `select distinct on (a.phone_e164) a.phone_e164, ${APP_JOB_KEY_SQL} as job_id, a.job_title, a.created_at
+       from ${APPS} a
+      where a.phone_e164 = any($1::text[]) and ${repeatWindowSql('a.created_at')}
+      order by a.phone_e164, a.created_at desc`,
     [phones.map((p) => `+66${p.slice(1)}`)],
   );
   for (const r of rows) out.set(r.phone_e164, { job_id: r.job_id, title: r.job_title?.trim() || null, at: new Date(r.created_at).toISOString() });
   return out;
 }
 
-/** ใบขอจริงใน ERP — รายชื่อ Scrap ผูกด้วยเลขใบขอ ⇒ job id ฝั่งใบสมัครคือ `siamraj-sql:<เลข>` */
-export const scrapJobIdOf = (requestNo: string) => `siamraj-sql:${requestNo.toUpperCase()}`;
+/**
+ * ใบขอจริงใน ERP — รายชื่อ Scrap ผูกด้วยเลขใบขอ ⇒ job id ฝั่งใบสมัครคือ `siamraj-sql:<เลข>`
+ * เลขกล่องลอย (`BOX-<BU>-<ประเภท>` · 9 ธ.ค. 2569) ⇒ คีย์การ์ดกล่อง `standalone:<ประเภท>`
+ */
+export const scrapJobIdOf = (requestNo: string) => boxJobIdOfRequestNo(requestNo) ?? `siamraj-sql:${requestNo.toUpperCase()}`;
 
 export function requestNoOfJobId(jobId: string): string | null {
   const m = /^siamraj-sql:([A-Za-z]{2,4}\d{7})$/.exec(jobId.trim());
@@ -270,6 +282,9 @@ export async function loadScrapOrders(requestNo: string): Promise<ScrapOrderLite
 
 export type ScrapJobInfo = { id: string; title: string | null; unitName: string | null; recruiterName: string | null };
 
+/** เก็บเข้ากล่องลอยไม่ได้ (กล่องไม่มีประกาศเปิดใน BU ของเลขกล่อง) — บอกทุกคนที่เลือก ไม่สร้างใบลอย ๆ */
+export const SCRAP_BOX_NO_POSTING = 'กล่องนี้ไม่มีประกาศที่เปิดอยู่ — กด Gen link ของกล่องก่อน';
+
 /**
  * เก็บเข้าการติดต่อ (`mode: 'lead'`): มีใบสมัครเบอร์นี้ภายใน 14 วันแล้ว = ใช้ใบเดิม (Journey เดียวกับคอมเมนต์ So Scraping) · ไม่มี = สร้างใบ
  * แล้วเก็บเป็น Lead ของคนกด ในธุรกรรมเดียวกัน (ล็อกเบอร์ — กดซ้อนกันสองคนไม่ได้ใบซ้ำ)
@@ -288,6 +303,7 @@ export async function addScrapToContact(
 ): Promise<ScrapToContactResult[]> {
   const raw = await loadRaw([requestNo], candidateIds);
   const byId = new Map(raw.map((r) => [r.candidate_id, r]));
+  const box = parseBoxRequestNo(requestNo);
   // คนนำเข้า = คนสั่ง Scrap ใบขอนี้ (เจ้าของ 26 พ.ย. 2569) · ไม่ใช่เจ้าหน้าที่สรรหาของใบ
   const [orders, staffName] = await Promise.all([loadScrapOrders(requestNo), loadStaffDisplay()]);
   const bringerOf = (foundAt: string | null): string | null => {
@@ -315,7 +331,8 @@ export async function addScrapToContact(
         age: row.age === null ? '' : String(row.age),
         gender: row.gender,
         province: row.province,
-        job_id: job.id,
+        // กล่องลอย: ใบไม่มี job_id ผูกกล่องด้วย posting_id ด้านล่าง (แบบเดียวกับเพิ่มคนเข้ากล่อง · job-applications.ts)
+        job_id: box ? '' : job.id,
         job_title: job.title,
         unit_name: job.unitName,
         responsible_name: bringerOf(r.found_at ? new Date(r.found_at).toISOString() : null),
@@ -334,7 +351,8 @@ export async function addScrapToContact(
       let otherJob: string | null = null;
       if (hit) {
         const { rows } = await client.query<{ id: string; job_id: string | null; job_title: string | null }>(
-          `select id::text as id, job_id, job_title from ${APPS} where phone_e164 = $1 order by (job_id = $2) desc, created_at desc limit 1`,
+          `select a.id::text as id, ${APP_JOB_KEY_SQL} as job_id, a.job_title from ${APPS} a
+            where a.phone_e164 = $1 order by (${APP_JOB_KEY_SQL} = $2) desc nulls last, a.created_at desc limit 1`,
           [`+66${row.phone!.slice(1)}`, job.id],
         );
         appId = rows[0]?.id ?? null;
@@ -348,6 +366,18 @@ export async function addScrapToContact(
           staffInsertParams(app.value, SO_SCRAPING_CREATED_BY, by.departmentCode),
         );
         appId = rows[0]?.id ?? null;
+        if (appId && box) {
+          // ใบอยู่กล่องไหน = posting_id · BU = BU ของประกาศกล่อง (ชุดเดียวกับ job-applications.ts)
+          const posting = await pickStandaloneEntryPosting(client, box.kind, box.bu);
+          if (!posting) throw new Error(SCRAP_BOX_NO_POSTING);
+          await client.query(
+            `update ${APPS} as a
+                set posting_id = $2, department_code = coalesce(nullif(btrim($3), ''), a.department_code),
+                    position_interest = coalesce(nullif(btrim(a.position_interest), ''), $4), updated_at = now()
+              where a.id = $1`,
+            [appId, posting.id, posting.department_code, posting.label],
+          );
+        }
       }
       // Lead ของคนอื่นอยู่แล้ว = ไม่แย่ง (การติดต่อของใครของมัน)
       let otherLead: string | null = null;

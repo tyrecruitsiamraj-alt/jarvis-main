@@ -24,7 +24,8 @@ import { isSiamrajRequestInScope, loadScopedRequestNoSet } from '../_lib/siamraj
 import { listSoGroups } from '../_lib/soScrapingGroups.js';
 import { fetchSoOptions, fetchSoRunMessage, fetchSoStatusOf, SoOptionsError, startSoRequest } from '../_lib/soScrapingOptions.js';
 import { dbQuery } from '../_lib/postgres.js';
-import { BOX_PREFIX, boxInScope, boxKindOf } from '../_lib/boxJob.js';
+import { BOX_PREFIX, boxInScope, boxKindOf, boxScrapSnapshot, loadBoxJob } from '../_lib/boxJob.js';
+import { boxRequestNo } from '../../src/lib/boxRequestNo.js';
 import { tableInAppSchema } from '../_lib/schema.js';
 
 const POSTINGS = tableInAppSchema('recruit_postings');
@@ -35,7 +36,8 @@ const REQUESTS = tableInAppSchema('job_posting_requests');
  * กล่องลอย (`standalone:<ประเภท>`) สั่ง Autopost ได้ (เจ้าของ 2 ธ.ค. 2569 Choice "สั่ง Autopost ได้") — เฉพาะผ่าน phone-box
  * (So Scraping หยิบงานด้วยเลขใบขอ · งาน phone-box เป็น in_progress So Scraping ไม่หยิบ) · สิทธิ์ = มีประกาศเปิดของกล่องใน BU ของคนสั่ง
  */
-export const BOX_AUTOPOST_ONLY_PHONE_BOX = 'กล่องลอยสั่งได้เฉพาะ Autopost ผ่านบัญชีที่ส่งทาง phone-box';
+export const BOX_AUTOPOST_ONLY_PHONE_BOX = 'กล่องลอยสั่งได้เฉพาะ Scrap และ Autopost ผ่านบัญชีที่ส่งทาง phone-box';
+export const BOX_NO_OPEN_POSTING = 'กล่องนี้ไม่มีประกาศที่เปิดอยู่ใน BU ของคุณ — กด Gen link ของกล่องก่อน';
 /** ใบขอ = สิทธิ์ตาม BU ของใบ · กล่องลอย = มีประกาศเปิดอยู่ใน BU ที่เห็น (`boxJob.ts`) */
 async function jobInScope(user: AuthedReq['user'], jobId: string): Promise<boolean> {
   if (!jobId.startsWith(BOX_PREFIX)) return isSiamrajRequestInScope(user, jobId);
@@ -321,14 +323,24 @@ async function handler(req: AuthedReq, res: ApiRes) {
       const rawSnapshot = body.job_snapshot ?? body.jobSnapshot;
       const requestType = normalizeJobPostingRequestType(body.request_type ?? body.requestType) ?? 'content';
       const isBox = jobId.startsWith(BOX_PREFIX);
-      if (isBox && requestType !== 'content') return sendError(res, 400, 'Bad request', BOX_AUTOPOST_ONLY_PHONE_BOX);
-      const jobSnapshot =
+      if (isBox && requestType !== 'content' && requestType !== 'scraping') return sendError(res, 400, 'Bad request', BOX_AUTOPOST_ONLY_PHONE_BOX);
+      const screenSnapshot =
         rawSnapshot && typeof rawSnapshot === 'object' && !Array.isArray(rawSnapshot)
           ? (rawSnapshot as Record<string, unknown>)
           : null;
+      /**
+       * Scrap ของกล่องลอย (เจ้าของ 8 ธ.ค. 2569 "ใช้เลขกล่องแทนเลขใบขอ") — เลข `BOX-<BU>-<ประเภท>` แทนเลขใบขอ
+       * ตำแหน่ง/จังหวัด/รายละเอียดจากประกาศล่าสุดของกล่อง (`boxScrapSnapshot`) · So Scraping หยิบด้วยเลขนี้แบบใบขอ
+       */
+      const boxKind = isBox && requestType === 'scraping' ? boxKindOf(jobId) : null;
+      const boxJob = boxKind ? await loadBoxJob(req.user, boxKind) : null;
+      if (isBox && requestType === 'scraping' && !boxJob) return sendError(res, 404, 'Not found', BOX_NO_OPEN_POSTING);
+      const boxScrapNo = boxJob ? boxRequestNo(boxJob.department_code, boxJob.standalone_kind) : null;
+      if (boxJob && !boxScrapNo) return sendError(res, 400, 'Bad request', 'ประกาศของกล่องนี้ยังไม่มี BU — ย้าย BU ของประกาศก่อน');
+      const jobSnapshot = boxJob ? boxScrapSnapshot(boxJob, screenSnapshot) : screenSnapshot;
       // ตรวจซ้ำฝั่ง server ด้วยกติกาเดียวกับจอ (So Scraping · 20 ต.ค. 2569) — ข้อความบอกว่าต้องทำอะไร
       const snapError = soSnapshotError(requestType, jobSnapshot);
-      if (snapError) return sendError(res, 400, 'Bad request', snapError);
+      if (snapError) return sendError(res, 400, 'Bad request', boxJob ? snapError.replace('ใบขอนี้', 'ประกาศของกล่องนี้') : snapError);
       // ค่าที่เลือก (บัญชี · กลุ่ม · บัญชี Scrap) ต้องตรงกับ So Scraping ตอนกดส่ง — ดึงใหม่ ไม่ใช้ของที่จอถือไว้ (26 ต.ค. 2569)
       // Scrap ตรวจทุกครั้ง — ใส่ key แล้วต้องเลือกบัญชี JobThai/JobBKK (เอกสารรอบ 3: บังคับถ้าจะเริ่มงานเอง)
       const picksSomething = requestType === 'content' ? Array.isArray(jobSnapshot?.group_ids) : true;
@@ -429,11 +441,11 @@ async function handler(req: AuthedReq, res: ApiRes) {
         }
       }
 
-      // กล่องลอยไม่มีเลขใบขอให้ So Scraping หยิบ — ไม่ใช่บัญชี phone-box = สั่งไม่ได้
-      if (isBox) return sendError(res, 400, 'Bad request', BOX_AUTOPOST_ONLY_PHONE_BOX);
+      // กล่องลอย: Scrap ใช้เลขกล่อง · Autopost ที่ไม่ใช่บัญชี phone-box สั่งไม่ได้ (So Scraping ยังโพสต์ด้วยเลขใบขอ)
+      if (isBox && !boxScrapNo) return sendError(res, 400, 'Bad request', BOX_AUTOPOST_ONLY_PHONE_BOX);
       const item = await createJobPostingRequest({
         jobId,
-        requestNo: getString(body.request_no) ?? getString(body.requestNo),
+        requestNo: boxScrapNo ?? getString(body.request_no) ?? getString(body.requestNo),
         requestType,
         reason: body.reason,
         userId: req.user.sub,

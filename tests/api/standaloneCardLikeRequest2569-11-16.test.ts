@@ -40,14 +40,14 @@ describe('ฝั่ง server', () => {
 });
 
 describe('การ์ดกล่องลอย', () => {
-  it('มีปุ่มดูรายชื่อจริง + กล่อง Autopost (ผ่าน phone-box · 8 ธ.ค. 2569) กับโพสต์เอง · ไม่มี Scrap', () => {
+  it('มีปุ่มดูรายชื่อจริง + กล่อง Autopost (ผ่าน phone-box · 8 ธ.ค. 2569) กับโพสต์เอง · Scrap (9 ธ.ค. 2569)', () => {
     const v = readFileSync('src/components/jobs/JobBoardView.tsx', 'utf8');
     expect(v).toContain('openApplicantsOfKind(k.code)');
     // ดูรายชื่อ = รายชื่อทั้งหมด (ทั้งการ์ดใบขอและกล่องลอย) ไม่ใช่ค่าเริ่ม "รายชื่อคนที่สนใจ"
     expect(v.match(/params\.set\('list', 'all'\);/g)).toHaveLength(2);
     expect(v).toMatch(/<BoardCardActions\s+boxMode/);
     const d = readFileSync('src/components/jobs/JobPostActionsDialog.tsx', 'utf8');
-    expect(d).toContain(".filter((x) => !standalone || x.key === 'manual')");
+    expect(d).toContain(".filter((x) => !standalone || x.key !== 'autopost')");
   });
 });
 

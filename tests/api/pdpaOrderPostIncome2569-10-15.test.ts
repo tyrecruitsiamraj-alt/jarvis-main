@@ -62,7 +62,7 @@ describe('สั่งโพสต์ — ผ่านศูนย์งาน a
     expect(dlg).toMatch(/soPostSnapshot\(\s*box \? \{ position: box\.label[^}]*\} : \{ \.\.\.composeJobSnapshot\(job\), position: publicJobTitle\(job\) \},\s*\{ mode, caption: finalCaption, groupIds: picked, shortText, background: withImage \? null : postBg \},?\s*\)/);
     const btn = read('src/components/jobs/OrderPostButton.tsx');
     expect(btn).not.toContain('soPostSnapshot(');
-    expect(btn).toContain('...soScrapSnapshot(job, title),');
+    expect(btn).toContain("...(box ? { position: box.label, location: boxProvince ?? '', qty: target } : soScrapSnapshot(job, title)),");
     // 20 ต.ค. 2569 Choice "เอาออก สั่งจากป๊อปประกาศที่เดียว" — ทั้งปุ่ม Content และ Scraping ในจับคู่งาน
     expect(read('src/pages/matching/MatchingPage.tsx')).not.toContain('createPosting(');
     expect(read('src/pages/matching/MatchingPage.tsx')).not.toContain('ให้สร้าง Content');

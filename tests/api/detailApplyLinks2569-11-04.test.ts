@@ -22,7 +22,7 @@ describe('Gen link รวมในกล่อง Autopost / Scrap', () => {
 
   it('ช่อง "สั่งอะไร" 3 อย่างทุกที่ · โพสต์เอง = เลือกช่องทางแบบ Gen link ในที่เดียว ไม่แยก กลุ่ม Facebook / ช่องทางอื่น (13 พ.ย. 2569)', () => {
     const order = read('src/components/jobs/OrderPostButton.tsx');
-    expect(order).toContain('{KIND_OPTIONS.map((o) => ('); // 9 ธ.ค. 2569 ปุ่มเรียงแถวแทนช่องเลือก
+    expect(order).toContain("{KIND_OPTIONS.filter((o) => !box || o.value !== 'manual').map((o) => ("); // 9 ธ.ค. 2569 ปุ่มเรียงแถวแทนช่องเลือก
     expect(order).not.toContain("label: 'ช่องทางอื่น (Tiktok · Facebook Page · LINE · Webjob …)'");
     expect(order).toContain('<ManualPostPanel job={job} onChanged={onLinksChanged} />');
     expect(read('src/components/jobs/ApplyLinksPanel.tsx')).not.toContain('formOpen');

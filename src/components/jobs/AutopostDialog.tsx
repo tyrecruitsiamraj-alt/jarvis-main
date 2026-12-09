@@ -126,7 +126,16 @@ export default function AutopostDialog({
   return (
     <Dialog open={job !== null || box !== null} onOpenChange={(o) => (!o ? onClose() : undefined)}>
       <DialogContent className="max-h-[90vh] max-w-5xl overflow-y-auto xl:max-w-7xl">
-        {box ? <AutopostBody job={boxPseudoJob(box)} box={box} onSent={onSent} onClose={onClose} /> : null}
+        {box ? (
+          <>
+            <DialogHeader>
+              <DialogTitle>Autopost / Scrap · กล่องลอย {box.label}</DialogTitle>
+              <DialogDescription>{box.bu ?? 'ยังไม่ได้เลือก BU'}</DialogDescription>
+            </DialogHeader>
+            {/* กล่องลอยสั่ง Scrap ด้วยเลขกล่อง (เจ้าของ 8 ธ.ค. 2569 "ใช้เลขกล่องแทนเลขใบขอ" · ทำ 9 ธ.ค.) — ฟอร์มเดียวกับใบขอ */}
+            <OrderPostButton key={`standalone:${box.kind}`} job={boxPseudoJob(box)} box={box} defaultKind="autopost" onSent={onSent} />
+          </>
+        ) : null}
         {!box && job ? (
           <>
             <DialogHeader>

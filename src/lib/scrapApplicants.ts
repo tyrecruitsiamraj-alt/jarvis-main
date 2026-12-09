@@ -20,6 +20,7 @@ import {
   type ScrapResult,
 } from './scrapCandidates';
 import { SO_SCRAPING_CREATED_BY } from './soScrapingLeads';
+import { boxJobIdOfRequestNo } from './boxRequestNo';
 import { isOverAge, overAgeReason } from './applicantAge';
 import { SCRAP_NOT_SENT_REASON } from './applicantAiAnswerText';
 import type { NoCallView } from './applicantNoCall';
@@ -41,7 +42,8 @@ export function parseScrapVirtualId(id: string): { requestNo: string; candidateI
 }
 
 /** ใบขอจริงใน ERP ของเลขใบขอ (So Scraping ผูกด้วยเลขใบขอ) */
-export const scrapRequestJobId = (requestNo: string) => `siamraj-sql:${requestNo.toUpperCase()}`;
+/** เลขใบขอ → job id · เลขกล่องลอย (`BOX-…` · 9 ธ.ค. 2569) → คีย์การ์ดกล่อง `standalone:<ประเภท>` (ตัวเดียวกับ server `scrapJobIdOf`) */
+export const scrapRequestJobId = (requestNo: string) => boxJobIdOfRequestNo(requestNo) ?? `siamraj-sql:${requestNo.toUpperCase()}`;
 
 /** ชิปของแท็บ Scrap — ชุดเดียวกับแท็บผู้สมัคร (คำเดียวกัน · ไม่มี iRecruit/ไม่ผูกใบขอ) + 3 อันของ Scrap */
 // 26 พ.ย. 2569 ลำดับเดียวกับแท็บผู้สมัคร: กดส่ง AI ได้ → รอผล/รอคนตาม → ติดเรื่อง (ไม่มี iRecruit/ไม่ผูกใบขอ)

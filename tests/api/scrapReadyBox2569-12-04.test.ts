@@ -39,7 +39,8 @@ describe('กล่องของคนจาก Scrap', () => {
   });
   it('server บอกล่วงหน้าด้วยกติกา 14 วันเดียวกับตอนสร้างใบ · หน้าเว็บข้ามก่อนส่ง', () => {
     const api = readFileSync('api/_lib/scrapCandidates.ts', 'utf8');
-    expect(api).toContain("where phone_e164 = any($1::text[]) and ${repeatWindowSql('created_at')}");
+    // 9 ธ.ค. 2569 ใบของกล่องลอยเทียบผ่านประกาศ (alias a) — กติกา 14 วันเดิม
+    expect(api).toContain("where a.phone_e164 = any($1::text[]) and ${repeatWindowSql('a.created_at')}");
     expect(api).toContain('row.other_job = hit && hit.job_id !== scrapJobIdOf(r.request_no)');
     const ws = readFileSync('src/components/recruit-rm/RmWorkspace.tsx', 'utf8');
     expect(ws).toContain('const why = scrapWhy ?? (row ? aiSendBlockedReasonOf(row) : null);');

@@ -124,7 +124,7 @@ export function JobPostActionsPanel({
   );
   const manualLinks = manualPick === 'posted' ? manualPosted : manualGen;
   const scrapOrders = useMemo(() => (d?.orders ?? []).filter((o) => o.request_type === 'scraping'), [d]);
-  /** กล่องลอย (`standalone:<ประเภท>` · 16 พ.ย. 2569) มีแต่โพสต์เอง — ไม่มีกล่อง Autopost/Scrap */
+  /** กล่องลอย (`standalone:<ประเภท>` · 16 พ.ย. 2569) — โพสต์เอง + Scrap (9 ธ.ค. 2569 เลขกล่อง) · Autopost ของกล่องอยู่ป๊อปสั่งงาน */
   const standalone = jobId.startsWith('standalone:');
   const list = tab === 'autopost' ? groupRows : tab === 'manual' ? manualLinks : scrapOrders;
   const pages = Math.max(1, Math.ceil(list.length / PAGE));
@@ -154,7 +154,7 @@ export function JobPostActionsPanel({
           right: d.summary.scrap.orders === 0 ? 'ยังไม่สั่ง' : `สั่ง ${th(d.summary.scrap.orders)} ครั้ง`,
           sub: latestScrap ? `ล่าสุด ${latestScrap.label}` : '',
         },
-      ] satisfies Array<{ key: BoardActionTab; title: string; right: string; sub: string }>).filter((x) => !standalone || x.key === 'manual')
+      ] satisfies Array<{ key: BoardActionTab; title: string; right: string; sub: string }>).filter((x) => !standalone || x.key !== 'autopost')
     : [];
 
   return (
@@ -190,7 +190,7 @@ export function JobPostActionsPanel({
             )}
           </div>
         ) : null}
-        <div className={cn('grid gap-2', standalone ? 'sm:grid-cols-1' : 'sm:grid-cols-3')} role="tablist" data-testid="job-actions-boxes">
+        <div className={cn('grid gap-2', standalone ? 'sm:grid-cols-2' : 'sm:grid-cols-3')} role="tablist" data-testid="job-actions-boxes">
           {boxes.map((x) => (
             <Button
               key={x.key}

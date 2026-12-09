@@ -39,7 +39,7 @@ describe('คำขอ Scrap ส่งรายละเอียดงาน + 
   it('สั่งครั้งแรกและสั่งใหม่ผ่านทางเดียวกัน · หน้ารายละเอียดใบขอใช้ตัวจัดข้อความตัวเดียวกัน', () => {
     const btn = readFileSync('src/components/jobs/OrderPostButton.tsx', 'utf8');
     expect(btn.match(/requestType: 'scraping'/g)?.length).toBe(1);
-    expect(btn).toContain('...soScrapSnapshot(job, title),');
+    expect(btn).toContain("...(box ? { position: box.label, location: boxProvince ?? '', qty: target } : soScrapSnapshot(job, title)),");
     const info = readFileSync('src/components/jobs/UnitRequestInfoFields.tsx', 'utf8');
     expect(info).toContain("import { erpLinesText, moneyFieldText } from '@/lib/unitRequestDetail';");
     expect(info).not.toContain('function erpLinesText');

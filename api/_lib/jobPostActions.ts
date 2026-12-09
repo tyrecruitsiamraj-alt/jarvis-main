@@ -111,7 +111,8 @@ export type JobPostActionsDetail = {
 /** รายละเอียดของใบเดียว (ป๊อป) — So Scraping อ่านไม่ได้ = บอกเหตุในแท็บ Autopost ส่วนอื่นยังขึ้น */
 export async function getJobPostActions(jobId: string, requestNo: string): Promise<JobPostActionsDetail> {
   const standalone = jobId.startsWith(STANDALONE_KEY_PREFIX);
-  const [links, orders] = await Promise.all([loadLinks(jobId), standalone ? Promise.resolve([]) : loadOrders(jobId)]);
+  // กล่องลอยมีใบสั่งของตัวเอง (Autopost phone-box 8 ธ.ค. · Scrap เลขกล่อง 9 ธ.ค. 2569) — job_id = `standalone:<ประเภท>`
+  const [links, orders] = await Promise.all([loadLinks(jobId), loadOrders(jobId)]);
   const autopostTimes = orders.filter((o) => o.request_type === 'content').map((o) => new Date(o.created_at).getTime());
   let groups: JobPostActionsDetail['groups'] = { statuses: [], rows: [], error: null };
   // กล่องลอยไม่มีเลขใบขอ = ไม่มีผลรายกลุ่มจาก So Scraping

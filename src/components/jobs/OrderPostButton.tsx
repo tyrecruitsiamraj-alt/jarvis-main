@@ -33,7 +33,7 @@ import {
   type SoOptWorker,
   type SoScrapeAccount,
 } from '@/lib/soScraping';
-import { AutopostBody } from '@/components/jobs/AutopostDialog';
+import { AutopostBody, type AutopostBox } from '@/components/jobs/AutopostDialog';
 import SoStartLine from '@/components/jobs/SoStartLine';
 import SoStuckPanel from '@/components/jobs/SoStuckPanel';
 import ManualPostPanel from '@/components/jobs/ManualPostPanel';
@@ -70,8 +70,14 @@ export default function OrderPostButton({
   defaultKind = 'autopost',
   onSent,
   onLinksChanged,
+  box = null,
 }: {
   job: JobRequest;
+  /**
+   * กล่องลอย (9 ธ.ค. 2569 เจ้าของเลือก "ใช้เลขกล่องแทนเลขใบขอ") — Autopost (phone-box) + Scrap · ไม่มีโพสต์เอง (อยู่ป๊อปทำอะไรไปแล้ว)
+   * Scrap: server ออกเลขกล่องและใส่ตำแหน่ง/จังหวัด/รายละเอียดจากประกาศของกล่องเอง (`boxScrapSnapshot`) · จอส่งแค่บัญชี จำนวน เครื่อง
+   */
+  box?: AutopostBox | null;
   caption?: string | null;
   /** ข้อความ Autopost ที่แก้ถูกบันทึกแล้ว — หน้าแม่เอาไปแปะการ์ดตัวอย่าง (28 ต.ค. 2569) */
   onCaptionSaved?: (text: string | null) => void;
@@ -148,7 +154,9 @@ export default function OrderPostButton({
   const contentView = content ? soStatusView(content) : null;
   const scrapingView = scraping ? soStatusView(scraping) : null;
   const title = publicJobTitle(job);
-  const scrapMissing = soScrapMissing(job, title);
+  /** จังหวัดของกล่อง = ประกาศเปิดล่าสุดของกล่อง (ตัวเดียวกับที่ server ใช้) */
+  const boxProvince = box ? (box.postings.find((p) => p.status === 'open')?.province?.trim() || null) : null;
+  const scrapMissing = box ? (boxProvince ? [] : ['จังหวัด']) : soScrapMissing(job, title);
   const scrapeAccount = scrapeAccounts?.find((s) => s.id === scrapeId) ?? null;
   /** เพดานจำนวน = โควต้าที่เว็บนั้นเหลือวันนี้ (So Scraping ส่ง `platform_cap`/`platform_used_today`) · ไม่รู้ = ไม่จำกัด */
   const scrapeMax = scrapeAccount ? soScrapeRemaining(scrapeAccount) : null;
@@ -156,7 +164,7 @@ export default function OrderPostButton({
 
   /** สิ่งที่ยังสั่ง Scrap ไม่ได้ — บอกครบ ไม่ใช่ปุ่มเทาเฉย ๆ */
   const scrapProblems = [
-    ...scrapMissing.map((m) => `ใบขอขาด${m}`),
+    ...scrapMissing.map((m) => (box ? `ประกาศของกล่องไม่มี${m} — แก้ประกาศของกล่องก่อน` : `ใบขอขาด${m}`)),
     ...((scrapeAccounts?.length ?? 0) > 0 && !scrapeAccount ? ['เลือกบัญชี JobThai/JobBKK'] : []),
     ...(scrapeAccount && !soScrapeSelectable(scrapeAccount.status) ? [soScrapeChoice(scrapeAccount).label] : []),
     ...(target === null || target < 1 ? ['ใส่จำนวนคนที่ต้องการ (ตัวเลข 1 ขึ้นไป)'] : []),
@@ -181,7 +189,8 @@ export default function OrderPostButton({
         reason: SO_SCRAP_REASON,
         requestType: 'scraping',
         jobSnapshot: {
-          ...soScrapSnapshot(job, title),
+          // กล่อง: server แทนตำแหน่ง/จังหวัด/รายละเอียดด้วยของประกาศกล่อง — ใส่ไว้ให้ตรวจช่องครบแบบเดียวกับใบขอ
+          ...(box ? { position: box.label, location: boxProvince ?? '', qty: target } : soScrapSnapshot(job, title)),
           ...(scrapeAccount ? { scrape_connector_ids: [scrapeAccount.id] } : {}),
           // จำนวนคนที่คนสั่งต้องการ — So Scraping ใช้เป็น target_count (เอกสารขอเพิ่ม 3 พ.ย. 2569) · ยังไม่รับ = เขาใช้เหลือหาของใบเอง
           scrape_target: target,
@@ -254,7 +263,7 @@ export default function OrderPostButton({
         className="flex-wrap justify-start"
         data-testid="so-order-kind"
       >
-        {KIND_OPTIONS.map((o) => (
+        {KIND_OPTIONS.filter((o) => !box || o.value !== 'manual').map((o) => (
           <ToggleGroupItem key={o.value} value={o.value} title={o.label} className="px-4" data-testid={`so-order-kind-${o.value}`}>
             {o.short}
           </ToggleGroupItem>
@@ -266,6 +275,7 @@ export default function OrderPostButton({
           <AutopostBody
             embedded
             job={job}
+            box={box}
             onCaptionSaved={onCaptionSaved}
             onSent={(item) => {
               setLatest((prev) => [item, ...(prev ?? []).filter((p) => p.request_type !== 'content')]);
@@ -291,7 +301,7 @@ export default function OrderPostButton({
             />
           ) : scrapOpen ? (
             <p className={cn('rounded-xl border px-3 py-2 text-sm', TONE.warn.soft)} data-testid="so-scrap-open-order">
-              So Scraping กำลัง Scrap ใบนี้อยู่ — รอให้เสร็จก่อนถึงสั่งใหม่ได้
+              So Scraping กำลัง Scrap {box ? 'กล่องนี้' : 'ใบนี้'}อยู่ — รอให้เสร็จก่อนถึงสั่งใหม่ได้
             </p>
           ) : null}
 
@@ -336,7 +346,7 @@ export default function OrderPostButton({
             />
             <p className={cn('text-xs', DASH.muted)}>
               {[
-                jobQtyOf(job) !== null ? `ใบขอนี้เหลือหา ${NUM.format(jobQtyOf(job)!)} อัตรา` : 'ใบขอนี้ไม่ระบุจำนวน',
+                box ? null : jobQtyOf(job) !== null ? `ใบขอนี้เหลือหา ${NUM.format(jobQtyOf(job)!)} อัตรา` : 'ใบขอนี้ไม่ระบุจำนวน',
                 scrapeMax !== null ? `${soPlatformLabel(scrapeAccount?.platform ?? '')} วันนี้เหลือโควต้า ${NUM.format(scrapeMax)} คน` : null,
               ]
                 .filter(Boolean)

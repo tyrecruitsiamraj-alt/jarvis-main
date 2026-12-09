@@ -15176,3 +15176,15 @@ Choice: ข้อ 5 "เหลือแค่ที่ยังไม่จบ" 
 ## หน้าหลักโฉมเดโม = ค่าตั้งต้น (เจ้าของ 9 ธ.ค. 2569 "หน้าหลักใหม่ใช้เลย")
 
 `src/lib/homeV3.ts` ไม่ส่ง `?home` = v6 (`HomeOverviewPage layout="v6"`) · โฉม Codex เดิมเหลือที่ `?home=v5` เป็นทางถอย (ไม่จำ) · webhook phone-box (`api/_handlers/phone-box-webhook.ts`) เรียก `syncPhoneBoxOrderStatus` เมื่อผลเปลี่ยน
+
+## กล่องลอยสั่ง Scrap ด้วยเลขกล่อง (9 ธ.ค. 2569 · เจ้าของ 8 ธ.ค. Choice "ใช้เลขกล่องแทนเลขใบขอ")
+
+| อยากแก้ | ไปที่ |
+|---|---|
+| รูปเลขกล่อง `BOX-<BU>-<ประเภท>` · แปลงกลับ · คีย์การ์ด `standalone:<ประเภท>` | `src/lib/boxRequestNo.ts` (ที่เดียว ทั้ง server และหน้าเว็บ) |
+| ใบสั่ง Scrap ของกล่อง (ตำแหน่ง/จังหวัด/รายละเอียดจากประกาศกล่อง ไม่เชื่อจอ) | `api/_lib/boxJob.ts` `boxScrapSnapshot` · เส้นสั่ง `api/_handlers/matching-job-postings.ts` (`boxScrapNo`) |
+| รายชื่อ Scrap ของกล่อง · เก็บเข้ากล่อง (ใบไม่มี job_id ผูก `posting_id`) | `api/_lib/scrapCandidates.ts` (`APP_JOB_KEY_SQL`) · `api/_handlers/scrap-candidates.ts` |
+| ฟอร์มสั่งของกล่อง (Autopost + Scrap) | `OrderPostButton` prop `box` · เปิดจาก `AutopostDialog` โหมดกล่อง |
+
+- So Scraping หยิบด้วย `request_no` เหมือนใบขอ ไม่ต้องรู้ว่าเป็นกล่อง · ⚠️ เป้าจำนวนคนของเลขกล่องฝั่ง So Scraping ตกไป 20 ถ้าไม่อ่าน `scrape_target` (ส่งเรื่องให้ห้อง So Scraping แล้ว)
+- กล่องเดียวกันคนละ BU = คนละเลข · การ์ดกล่องหาเลขจากประกาศเปิดล่าสุดใน BU ที่ผู้ใช้เห็น (`loadBoxJob`)
