@@ -163,6 +163,9 @@ export async function syncPhoneBoxOrderStatus(orderId: string, now = Date.now())
     const posts = Array.isArray(r.posts) ? r.posts : [];
     const v = phoneBoxOrderVerdict(posts, new Date(r.created_at).getTime(), now);
     if (!v || v.status === r.status) return null;
+    // ใบที่ปิดแล้ว (posted/rejected) ไม่ถอยกลับเป็น in_progress — แบบ So Scraping (ปิดแล้วสลับได้แค่ posted↔rejected)
+    // ถอยกลับ = ชน unique index กันสั่งซ้ำ (job_id, request_type) เมื่อใบขอมีใบใหม่กำลังทำอยู่ + ทำให้สั่งใหม่ไม่ได้ (9 ธ.ค. 2569 รอบแรกค้างเพราะข้อนี้)
+    if (v.status === 'in_progress') return null;
     const note =
       v.note ?? (r.status === 'rejected' ? `ส่ง phone-box · ได้ลิงก์โพสต์ภายหลัง ${posts.filter((p) => p.post_url).length} กลุ่ม` : null);
     const done = await client.query(
@@ -174,11 +177,11 @@ export async function syncPhoneBoxOrderStatus(orderId: string, now = Date.now())
   });
 }
 
-export type PhoneBoxOrderSyncRun = { orders: number; changed: number; byChange: Record<string, number> };
+export type PhoneBoxOrderSyncRun = { orders: number; changed: number; failed: number; byChange: Record<string, number> };
 
 /** ทุกใบที่ส่งผ่าน phone-box (ไม่จำกัดวัน — ใบเก่าที่ขึ้นโพสต์แล้วทั้งที่ไม่มีลิงก์ถูกแก้ด้วย · เจ้าของเลือก 9 ธ.ค. 2569) */
 export async function runPhoneBoxOrderStatusSync(now = Date.now()): Promise<PhoneBoxOrderSyncRun> {
-  const out: PhoneBoxOrderSyncRun = { orders: 0, changed: 0, byChange: {} };
+  const out: PhoneBoxOrderSyncRun = { orders: 0, changed: 0, failed: 0, byChange: {} };
   let ids: string[] = [];
   try {
     const { rows } = await dbQuery<{ id: string }>(
@@ -193,7 +196,12 @@ export async function runPhoneBoxOrderStatusSync(now = Date.now()): Promise<Phon
   }
   for (const id of ids) {
     out.orders += 1;
-    const c = await syncPhoneBoxOrderStatus(id, now);
+    // ใบหนึ่งพัง (ล็อกรอนาน ฯลฯ) ไม่หยุดทั้งรอบ — เก็บไว้ใน log แล้วไปใบถัดไป
+    const c = await syncPhoneBoxOrderStatus(id, now).catch((e: unknown) => {
+      out.failed += 1;
+      logError('phoneBox.orderStatus.one', e, { id });
+      return null;
+    });
     if (!c) continue;
     out.changed += 1;
     const k = `${c.from}→${c.to}`;
@@ -242,7 +250,7 @@ export async function runPhoneBoxTrackingOnce(fetchImpl: typeof fetch = fetch, n
       next[pi] = r.post;
     }
     await savePosts(order.id, posts, next);
-    await syncPhoneBoxOrderStatus(order.id, now);
+    await syncPhoneBoxOrderStatus(order.id, now).catch((e: unknown) => logError('phoneBox.orderStatus.one', e, { id: order.id }));
   }
   return out;
 }
@@ -443,7 +451,7 @@ export function startPhoneBoxTrackingWorker(): boolean {
         if (Date.now() - lastOrderSync >= ORDER_SYNC_EVERY_MS) {
           lastOrderSync = Date.now();
           const s = await runPhoneBoxOrderStatusSync();
-          if (s.changed > 0) logInfo('phoneBox.orderStatus', s);
+          if (s.changed > 0 || s.failed > 0) logInfo('phoneBox.orderStatus', s);
         }
         const r = await runPhoneBoxTrackingOnce();
         if (r.read > 0 || r.skipped) logInfo('phoneBox.track', r);

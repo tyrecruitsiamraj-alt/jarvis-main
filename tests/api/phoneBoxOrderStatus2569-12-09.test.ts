@@ -63,8 +63,15 @@ describe('สถานะใบสั่งโพสต์ที่ส่งผ�
   });
   it('ตัวเฝ้าตั้งสถานะใบหลังบันทึกผลทุกครั้ง + รอบเต็มทุก 10 นาที (รอบแรก = แก้ย้อนหลัง) · update มีเงื่อนไขสถานะเดิม', () => {
     const src = readFileSync('api/_lib/phoneBoxTracking.ts', 'utf8');
-    expect(src).toContain('await syncPhoneBoxOrderStatus(order.id, now);');
+    expect(src).toContain('await syncPhoneBoxOrderStatus(order.id, now).catch(');
     expect(src).toContain('runPhoneBoxOrderStatusSync()');
     expect(src).toContain('where id = $1::uuid and status = $4 returning id');
+  });
+  it('🔴 ใบที่ปิดแล้วไม่ถอยกลับเป็น in_progress (ชน unique index กันสั่งซ้ำ ทำรอบแรกบนเว็บจริงค้าง 9 ธ.ค. 2569) · ใบเดียวพังไม่หยุดทั้งรอบ', () => {
+    const src = readFileSync('api/_lib/phoneBoxTracking.ts', 'utf8');
+    const fn = src.slice(src.indexOf('export async function syncPhoneBoxOrderStatus'), src.indexOf('export type PhoneBoxOrderSyncRun'));
+    expect(fn).toContain("if (v.status === 'in_progress') return null;");
+    const all = src.slice(src.indexOf('export async function runPhoneBoxOrderStatusSync'), src.indexOf('async function loadOrders'));
+    expect(all).toContain('syncPhoneBoxOrderStatus(id, now).catch(');
   });
 });
