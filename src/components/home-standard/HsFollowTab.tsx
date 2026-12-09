@@ -144,7 +144,7 @@ export default function HsFollowTab(p: HomeStandardProps) {
             <HsCard title="AI ว่าสนใจ แล้วคนโทรต่อทันไหม" sub={within ? `${hsNum(within.total)} คน` : undefined} testId="hs-follow-24h">
               <IdRows rows={within?.rows ?? null} title="โทรต่อทันไหม" openNames={openNames} testId="hs-follow-24h-rows" />
             </HsCard>
-            <HsCard title="ผลนัดหมาย" sub={appts ? `${hsNum(appts.total)} คน` : undefined} testId="hs-follow-appt">
+            <HsCard title="ผลนัดหมาย" sub={appts ? `${hsNum(appts.total)} คน · AI ว่าสนใจ แล้วคนโทรติดต่อได้` : undefined} testId="hs-follow-appt">
               <Ladder steps={appts?.steps ?? null} total={appts?.total ?? null} unit="คน" title="ผลนัดหมาย" openNames={openNames} testId="hs-follow-appt-ladder" />
             </HsCard>
             {p.blocks.callers}
