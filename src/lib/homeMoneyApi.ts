@@ -6,7 +6,7 @@ import type { BuTrendResponse } from '@/lib/homeBuTrend';
 export type HomeMoneyPayload = HomeMoneyResponse & {
   /** สายดูแลหลังเริ่มงานที่นัดไว้ ยังไม่ถึงคิว — การ์ดดูแลบอก "รอโทร N สาย · เริ่ม …" */
   aftercareUpcoming?: { calls: number; people: number; firstAt: string | null } | null;
-  errors?: Partial<Record<'replacement', string>>;
+  errors?: Partial<Record<'replacement' | 'replacementErp', string>>;
 };
 
 export async function fetchHomeMoney(q: { from: string | null; to: string | null; bu?: string | null }): Promise<HomeMoneyPayload> {

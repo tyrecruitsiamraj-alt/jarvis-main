@@ -35,6 +35,8 @@ import { loadChannelPlacement } from "../_lib/channelPlacementSql.js";
 import { AFTERCARE_TOPIC } from "../../src/lib/aftercareRounds.js";
 import { replaceWorkYmd } from "../../src/lib/irecruitReplaceSync.js";
 import { FOLLOW_TEAM_REPLACEMENT } from "../../src/lib/followReplacement.js";
+import { loadErpReplacementDays, pickSites } from "../_lib/siamrajReplacementDays.js";
+import { mergeReplacementDays } from "../../src/lib/replacementDays.js";
 import type { RequestPipelineResponse } from "../../src/lib/requestPipelineTypes.js";
 
 const FOLLOW = tableInAppSchema("follow_entries");
@@ -154,7 +156,7 @@ export async function buildRequestPipeline(
     ),
   ];
 
-  const [facts, released, repl, follow, channels] = await Promise.all([
+  const [facts, released, repl, replErp, follow, channels] = await Promise.all([
     step(errors, "facts", "ผู้สมัคร", () => loadFactsForJobs(jobIds, bu)),
     step(errors, "releases", "การประกาศ", async () =>
       jobIds.length === 0
@@ -182,6 +184,8 @@ export async function buildRequestPipeline(
             ).rows,
           ),
     ),
+    // คนแทนจาก ERP เมนู XP-1050 (เจ้าของ 9 ธ.ค. 2569 "หักวันที่ส่งคนแทนออก") — รวมกับ iRecruit ด้วยค่าที่มากกว่าต่อไซต์ต่อวัน
+    step(errors, "replacementErp", "คนแทนจาก ERP", async () => pickSites(await loadErpReplacementDays(), sites)),
     step(errors, "follow", "ติดตามคนเริ่มงาน", async () => {
       if (sites.length === 0) return { starts: {}, care: {} };
       const { rows } = await dbQuery<{
@@ -211,7 +215,7 @@ export async function buildRequestPipeline(
 
   body.facts = facts;
   body.releasedJobIds = released;
-  body.replacementBySite = repl?.bySite ?? null;
+  body.replacementBySite = repl || replErp ? mergeReplacementDays(repl?.bySite, replErp) : null;
   body.replacementSince = repl?.since ?? null;
   body.followStartsBySite = follow?.starts ?? null;
   body.aftercareBySite = follow?.care ?? null;

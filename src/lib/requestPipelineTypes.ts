@@ -26,5 +26,5 @@ export type RequestPipelineResponse = {
   aftercareBySite: Record<string, string[]> | null;
   /** ช่องทางที่ได้คนลงงาน (ตัวเดียวกับภาพรวมงานสรรหา) */
   channels: ChannelPlacement | null;
-  errors: Partial<Record<'requests' | 'facts' | 'releases' | 'replacement' | 'follow' | 'channels', string>>;
+  errors: Partial<Record<'requests' | 'facts' | 'releases' | 'replacement' | 'replacementErp' | 'follow' | 'channels', string>>;
 };

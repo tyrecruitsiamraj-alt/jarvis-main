@@ -2930,7 +2930,7 @@ state (`calendarOpen`/`selectedDay`/`month`) + derived (`calendar`/`grid`/`month
 | `src/lib/systemHealthApi.ts` · `src/pages/settings/SystemHealthTab.tsx` | **ใหม่** — แท็บ "สถานะระบบ": ไฟ 4 ดวง · ตารางสวิตช์ · ของค้าง + ปุ่มเปิดดู |
 | `migrations/167_system_resource_samples.sql` · `api/_lib/systemResourceSampler.ts` | **ใหม่ 28 ต.ค. 2569** — จดแรม/swap/โหลดเครื่อง + แรมของเว็บ + เว็บค้างนานสุด (event loop) ทุก 1 นาที · เก็บ 14 วัน · เปิดด้วยสวิตช์ยามเฝ้า `SYSTEM_HEALTH_WATCH_ENABLED` (เฉพาะเครื่องจริง) · ปิดเฉพาะตัวนี้ `SYSTEM_RESOURCE_SAMPLER_ENABLED=false` · ที่มา: 27 ต.ค. 20:37 build ค้างเครื่อง 43 นาที (Error 1033) ไม่มีตัวเลขเหลือ |
 | `src/lib/systemResources.ts` · `src/pages/settings/ServerResourceCard.tsx` | **ใหม่ 28 ต.ค. 2569** — ตัวคิดล้วน (`parseMeminfo` ใช้ MemAvailable · `findGaps` ช่วงเงียบ > 3 นาที = ค้าง/ล่ม/deploy · `peakOf` · ระดับเป็นคำ) + การ์ด "เครื่องเซิร์ฟเวอร์" ในแท็บสถานะระบบ (`GET /api/system-health?view=resources`) · เทสต์ `systemResources2569-10-28` |
-| `src/lib/penaltyWaiver.ts` | **ใหม่ 28 ต.ค. 2569** — `penaltyWaivedByReplacement`: ติ๊ก "ต้องส่งคนแทน" ที่หน้าใบขอ (`siamraj_unit_notes.send_replacement` · Spare รวม) = ไม่คิดค่าปรับ/ลดมูลค่าทั้งใบ · ตัวตัดสินที่เดียว ใช้ที่ `requestPenaltyLedger` (แถว `sendReplacement` · home-money โหลดผ่าน `getUnitNotesMap` อ่านไม่ได้ = คิดเต็ม + `errors.sendReplacement`) · `requestPipeline` (อัตรา = 0) · `jobPenalty.computeJobPenaltyFields` · เทสต์ `penaltyWaivedSendReplacement2569-10-28` · ที่มา LBM6903001 "EX ประจำ 3 คน" ขึ้น 2,750 บาท/วัน |
+| ~~`src/lib/penaltyWaiver.ts`~~ | **ถอดแล้ว 9 ธ.ค. 2569** — ติ๊ก "ต้องส่งคนแทน" ไม่ยกเว้นค่าปรับทั้งใบแล้ว เจ้าของเลือก "หักวันที่ส่งคนแทนออก" แทน ดู `src/lib/replacementDays.ts` |
 | `src/components/recruit-rm/ImportApplicantsDialog.tsx` | **28 ต.ค. 2569** — ช่องผู้รับผิดชอบโหลด `?lane=online` (ชื่อเล่นทีม Online) แทนสายสรรหา · ฟอร์มเพิ่มผู้สมัครยัง `recruiter` |
 | `api/_handlers/public/channels.ts` · `PublicApplyDialog` · `public/apply.ts` | **28 ต.ค. 2569** — ช่อง "เห็นประกาศจากช่องทางไหน" ใช้ช่องทางหลักที่เปิดใช้จากหน้าจัดช่องทาง (`GET /api/public/channels` ไม่ต้องล็อกอิน · `fetchPublicChannels`) แทน 5 ค่าตายตัว · ส่ง `channel_id` → API อ่านชื่อจากฐาน (ต้อง root + active) เก็บ `channel_id`/`channel_label` + คิด `referral_source` จากชื่อ (CHECK 5 ค่าเดิมยังอยู่) · ลิงก์ที่ล็อกช่องทางชนะ · เทสต์ `applyChannelFromMaster2569-10-28` |
 | `src/lib/applicantCallOutcome.ts` `isInterestedApplicant` | **28 ต.ค. 2569** — ผลโทรสนใจ + บันทึกติดต่อสำเร็จทีหลัง = ยังสนใจ (เดิมตกไป "ยังไม่รู้ผล" · เคสพีรดนย์ LBM6903001) · ติดต่อสำเร็จเฉย ๆ ยังไม่ใช่สนใจ · ติดต่อไม่สำเร็จทีหลัง = ไม่สนใจ ตามเดิม |
@@ -15189,3 +15189,16 @@ Choice: ข้อ 5 "เหลือแค่ที่ยังไม่จบ" 
 
 - So Scraping หยิบด้วย `request_no` เหมือนใบขอ ไม่ต้องรู้ว่าเป็นกล่อง · ⚠️ เป้าจำนวนคนของเลขกล่องฝั่ง So Scraping ตกไป 20 ถ้าไม่อ่าน `scrape_target` (ส่งเรื่องให้ห้อง So Scraping แล้ว)
 - กล่องเดียวกันคนละ BU = คนละเลข · การ์ดกล่องหาเลขจากประกาศเปิดล่าสุดใน BU ที่ผู้ใช้เห็น (`loadBoxJob`)
+
+## วันที่ส่งคนแทนจาก ERP หักค่าปรับ/ลดมูลค่า (9 ธ.ค. 2569 · เจ้าของ Choice "หักวันที่ส่งคนแทนออก")
+
+| อยากแก้ | ไปที่ |
+|---|---|
+| กติกา: เหตุไหนนับ (ตำแหน่งว่าง 007–015) · ขยายช่วงวัน · รวมกับ iRecruit (ค่าที่มากกว่า) | `src/lib/replacementDays.ts` (pure) |
+| ดึงจาก ERP (`st_replace_head` + `st_replace_type` + ใบส่งจริง `st_sent_replace_head` · เมนู XP-1050) แคช 5 นาที | `api/_lib/siamrajReplacementDays.ts` |
+| ใช้ที่ | `api/_handlers/home-money.ts` (ยอดเงิน + กราฟ BU) · `api/_handlers/request-pipeline.ts` (แท็บใบขอ "ส่งคนแทนกี่วัน") |
+| เทสต์ | `tests/api/replacementDaysErp2569-12-09.test.ts` |
+
+- ใบส่งคนแทนใน ERP มีเลขใบขอแค่ราว 4% ⇒ จับด้วยไซต์ + วัน ให้ใบที่ต้องการก่อนก่อน (ตัวแบ่งเดิมในสมุด)
+- ลาป่วย/ลากิจ/พักร้อน (001–006) ของคนที่ยังทำงานอยู่ ไม่หักให้ใบขอ (ตำแหน่งไม่ได้ว่าง)
+- เมนูใบขอ (`jobPenalty`) ยังหักด้วยตาราง WL ไม่ได้ใช้คนแทน ERP — ตัวเลขรายใบยังไม่เท่าหน้าหลัก

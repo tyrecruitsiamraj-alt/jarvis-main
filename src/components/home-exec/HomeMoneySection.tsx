@@ -84,6 +84,7 @@ export default function HomeMoneySection({
     >
       {error ? <p className={cn('text-sm', TONE.danger.value)}>{error}</p> : null}
       {money?.errors?.replacement ? <p className={cn('text-xs', TONE.warn.value)}>{money.errors.replacement}</p> : null}
+      {money?.errors?.replacementErp ? <p className={cn('text-xs', TONE.warn.value)}>{money.errors.replacementErp}</p> : null}
 
       {/* Visual control — ตามเงื่อนไขในใบขอ เทียบช่วงก่อนหน้า (ขึ้น = แย่) · กล่องสุดท้ายคือยอดที่ลูกค้าหักจริง */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4" data-testid="money-tiles">

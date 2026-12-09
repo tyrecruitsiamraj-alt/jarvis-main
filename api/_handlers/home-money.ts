@@ -24,9 +24,10 @@ import { dbQuery } from '../_lib/postgres.js';
 import { tableInAppSchema } from '../_lib/schema.js';
 import { logError } from '../_lib/logger.js';
 import { groupReplacements } from './request-pipeline.js';
+import { loadErpReplacementDays, pickSites } from '../_lib/siamrajReplacementDays.js';
+import { mergeReplacementDays } from '../../src/lib/replacementDays.js';
 import { FOLLOW_TEAM_REPLACEMENT } from '../../src/lib/followReplacement.js';
 import { getUnitAssignmentsMap } from '../_lib/siamrajUnitAssignments.js';
-import { getUnitNotesMap } from '../_lib/siamrajUnitNotes.js';
 import { AFTERCARE_TOPIC } from '../../src/lib/aftercareRounds.js';
 import { followBuJoin, followBuSql, inBuSet, pickDashboardBuSet, type BuSet } from '../_lib/homeBuSql.js';
 import { normalizeTrendBu } from '../../src/lib/trends/bu.js';
@@ -94,17 +95,6 @@ async function loadReplacements(sites: string[]): Promise<Record<string, Array<[
   }
 }
 
-/** ใบที่ติ๊ก "ต้องส่งคนแทน" ที่หน้าใบขอ (ไม่คิดค่าปรับ · `penaltyWaiver.ts` 28 ต.ค. 2569) · อ่านไม่ได้ = null (คิดเต็มแบบเดิม + บอกใน `errors`) */
-async function loadSendReplacement(nos: string[]): Promise<Set<string> | null> {
-  try {
-    const map = await getUnitNotesMap(nos);
-    return new Set([...map].filter(([, n]) => n.send_replacement === true).map(([no]) => no.trim().toUpperCase()));
-  } catch (e) {
-    logError('home-money: ต้องส่งคนแทน', e);
-    return null;
-  }
-}
-
 const YMD = /^\d{4}-\d{2}-\d{2}$/;
 const shiftYmd = (ymd: string, days: number) => new Date(Date.parse(`${ymd}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
 
@@ -146,13 +136,19 @@ async function handler(req: AuthedReq, res: ApiRes) {
     //    (31 ต.ค. 2569 เดิมเทียบตรง ⇒ ใบ LM/DS/SN หลุดจากหน้าหลักทั้งหมด · ขอใหม่ 163 ไม่เท่ากล่องประกาศ 183)
     // เหตุผลยกเลิกที่ทีมใส่เอง (24 พ.ย. 2569) — อ่านสดทุกครั้ง สมุด ERP แคชอยู่แต่ใส่แล้วต้องเห็นทันที
     const scoped = await withCancelReasonTags(raw.rows.filter((r) => inBuSet(normalizeTrendBu(r.bu), buSet)));
-    const [replacements, owners, aftercareUpcoming, sendReplacement] = await Promise.all([
-      loadReplacements([...new Set(scoped.map((r) => r.site))]),
+    const sites = [...new Set(scoped.map((r) => r.site))];
+    const [irecruitReplacements, erpReplacements, owners, aftercareUpcoming] = await Promise.all([
+      loadReplacements(sites),
+      loadErpReplacementDays().then((all) => pickSites(all, sites)).catch((e) => {
+        logError('home-money: ส่งคนแทน ERP', e);
+        return null;
+      }),
       loadOwners([...new Set(scoped.map((r) => r.requestNo))]),
       loadAftercareUpcoming(buSet),
-      loadSendReplacement([...new Set(scoped.map((r) => r.requestNo))]),
     ]);
-    const rows = sendReplacement ? scoped.map((r) => ({ ...r, sendReplacement: sendReplacement.has(r.requestNo.trim().toUpperCase()) })) : scoped;
+    // คนแทน iRecruit + ERP XP-1050 (เจ้าของ 9 ธ.ค. 2569 "หักวันที่ส่งคนแทนออก") — ต่อไซต์ต่อวันเอาค่าที่มากกว่า
+    const replacements = irecruitReplacements || erpReplacements ? mergeReplacementDays(irecruitReplacements, erpReplacements) : null;
+    const rows = scoped;
     /**
      * `?trend=bu` = เทียบ BU ตามเวลา (เจ้าของ 10 พ.ย. 2569) — ไม่ส่ง `month` = 12 เดือนล่าสุด · `month=YYYY-MM` = รายวันของเดือนนั้น
      * สมุด/BU/สิทธิ์ชุดเดียวกับยอดหลักของเส้นนี้ (`buildBuTrend` · นิยามเดียวกับการ์ด)
@@ -188,8 +184,8 @@ async function handler(req: AuthedReq, res: ApiRes) {
       aftercareUpcoming,
       buChoices: picked.choices,
       errors: {
-        ...(replacements ? {} : { replacement: 'อ่านส่งคนแทนไม่ได้ — ยอดนี้ยังไม่หักวันที่มีคนแทน' }),
-        ...(sendReplacement ? {} : { sendReplacement: 'อ่านช่องต้องส่งคนแทนไม่ได้ — ยอดนี้ยังคิดค่าปรับใบที่ติ๊กไว้' }),
+        ...(irecruitReplacements ? {} : { replacement: 'อ่านคนแทนจาก iRecruit ไม่ได้ — ยอดนี้ยังไม่หักวันที่มีคนแทนจาก iRecruit' }),
+        ...(erpReplacements ? {} : { replacementErp: 'อ่านคนแทนจาก ERP ไม่ได้ — ยอดนี้ยังไม่หักวันที่ส่งคนแทนใน ERP' }),
       },
     };
     res.setHeader?.('Cache-Control', 'no-store');
