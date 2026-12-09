@@ -84,3 +84,11 @@ describe('ป๊อปเตือน ไม่ขึ้น "ใช้ได้"
     expect(src).toContain('phoneBoxPausedAt: paused.get(route.accountId) ?? null');
   });
 });
+
+describe('ใบ phone-box ที่ยังรอผล ไม่ขึ้นว่า So Scraping กำลังโพสต์ (9 ธ.ค. 2569)', () => {
+  it('แยกคำตาม sent_via', () => {
+    const src = readFileSync('src/components/jobs/AutopostDialog.tsx', 'utf8');
+    expect(src).toContain("(runningOrder.job_snapshot as { sent_via?: unknown } | null)?.sent_via === 'phone-box'");
+    expect(src).toContain("'ส่งผ่าน phone-box แล้ว รอผลอยู่ — สั่งใหม่ได้เมื่อได้ผล'");
+  });
+});
