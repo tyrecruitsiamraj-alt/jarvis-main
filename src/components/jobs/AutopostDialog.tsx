@@ -1,17 +1,18 @@
 import React from 'react';
-import { ImagePlus, LoaderCircle, Send, Trash2 } from 'lucide-react';
+import { Ban, ImagePlus, LoaderCircle, Send, Trash2 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Textarea } from '@/components/ui/textarea';
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { FieldSelect } from '@/components/shared/FieldSelect';
 import { useOptionalAuthUser } from '@/contexts/AuthContext';
 import { actorNameOf } from '@/lib/actorName';
 import { cn } from '@/lib/utils';
-import { DASH, TONE } from '@/lib/designTokens';
+import { DASH, FB_POST_BG, FB_POST_BG_TEXT, TONE } from '@/lib/designTokens';
 import type { JobRequest } from '@/types';
 import { useRecruiterContact } from '@/hooks/useRecruiterContact';
 import { useBuLineId } from '@/lib/buLineIdsApi';
@@ -124,7 +125,7 @@ export default function AutopostDialog({
 }) {
   return (
     <Dialog open={job !== null || box !== null} onOpenChange={(o) => (!o ? onClose() : undefined)}>
-      <DialogContent className="max-h-[90vh] max-w-5xl overflow-y-auto">
+      <DialogContent className="max-h-[90vh] max-w-5xl overflow-y-auto xl:max-w-7xl">
         {box ? <AutopostBody job={boxPseudoJob(box)} box={box} onSent={onSent} onClose={onClose} /> : null}
         {!box && job ? (
           <>
@@ -495,7 +496,7 @@ export function AutopostBody({
           <Button
             type="button"
             size="xs"
-            variant="ghost"
+            variant="outline"
             onClick={() => {
               setCaptionEdited(false);
               setCaption(draft);
@@ -624,8 +625,9 @@ export function AutopostBody({
           {/*
             ═══ 2 คอลัมน์ตามแบบร่าง (เจ้าของ 8 ธ.ค. 2569 "ทำป๊อปสั่งโพสต์ของจริงตามแบบร่างเลย") ═══
             ซ้าย = โพสต์ออกมาแบบนี้ (แบบโพสต์ → ข้อความ/รูป/คอมเมนต์ เท่าที่แบบนั้นใช้ → ลิงก์สมัครไปไหน) · ขวา = ลงที่ไหน (บัญชี → เครื่อง → กลุ่ม)
+            9 ธ.ค. 2569 เจ้าของ "ฉันว่ามันเบียดๆกันเกินไปนะ" — แบ่ง 2 ฝั่งเฉพาะจอ xl (ป๊อปกว้างขึ้นเป็น max-w-7xl) · เล็กกว่านั้นเรียงบนลงล่าง
           */}
-          <div className="grid gap-6 lg:grid-cols-2">
+          <div className="grid gap-6 xl:grid-cols-2 xl:gap-8">
             <section className="min-w-0 space-y-3" data-testid="autopost-post">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className="text-sm font-medium text-foreground">1 · โพสต์ออกมาแบบนี้</p>
@@ -649,7 +651,7 @@ export function AutopostBody({
                         <Button
                           type="button"
                           size="xs"
-                          variant="ghost"
+                          variant="outline"
                           onClick={() => {
                             setShortEdited(false);
                             setShortText(shortDraft);
@@ -703,17 +705,53 @@ export function AutopostBody({
                   </div>
                 )}
                 {shortMode && !withImage ? (
-                  // พื้นหลังสีแบบหน้าสร้างโพสต์ Facebook (เจ้าของ 9 ธ.ค. 2569) — แนบรูปแล้ว Facebook ใส่พื้นหลังไม่ได้ จึงซ่อน
-                  <div className="space-y-1.5">
-                    <Label className="text-sm font-medium">พื้นหลัง</Label>
-                    <FieldSelect
+                  // พื้นหลังสีแบบหน้าสร้างโพสต์ Facebook (เจ้าของ 9 ธ.ค. 2569 "เลือกแล้วเห็นตัวอย่างแบบ Facebook")
+                  // แนบรูปแล้ว Facebook ใส่พื้นหลังไม่ได้ จึงซ่อน
+                  <div className="space-y-2" data-testid="autopost-bg">
+                    <div className="flex items-baseline gap-2">
+                      <Label className="text-sm font-medium">พื้นหลัง</Label>
+                      <span className="text-sm text-muted-foreground">
+                        {SO_POST_BACKGROUNDS.find((b) => b.value === postBg)?.label}
+                      </span>
+                    </div>
+                    <ToggleGroup
+                      type="single"
                       value={String(postBg)}
-                      onChange={(v) => setPostBg(soPostBgOf(v))}
-                      ariaLabel="พื้นหลังของโพสต์"
-                      testId="autopost-bg"
-                      className="sm:max-w-xs"
-                      options={SO_POST_BACKGROUNDS.map((b) => ({ value: String(b.value), label: b.label }))}
-                    />
+                      // กดซ้ำตัวเดิม Radix ส่งค่าว่าง — ถือว่าไม่เปลี่ยน
+                      onValueChange={(v) => {
+                        if (v) setPostBg(soPostBgOf(v));
+                      }}
+                      aria-label="พื้นหลังของโพสต์"
+                      className="flex-wrap justify-start gap-2"
+                    >
+                      {SO_POST_BACKGROUNDS.map((b) => (
+                        <ToggleGroupItem
+                          key={b.value}
+                          value={String(b.value)}
+                          aria-label={b.label}
+                          title={b.label}
+                          className="size-10 min-w-0 rounded-lg p-1 data-[state=on]:bg-transparent data-[state=on]:ring-2 data-[state=on]:ring-ring"
+                        >
+                          {b.value ? (
+                            <span className="size-8 rounded-lg" style={{ background: FB_POST_BG[b.value] }} />
+                          ) : (
+                            <span className="flex size-8 items-center justify-center rounded-lg border border-border bg-muted">
+                              <Ban className="size-4 text-muted-foreground" />
+                            </span>
+                          )}
+                        </ToggleGroupItem>
+                      ))}
+                    </ToggleGroup>
+                    <div
+                      data-testid="autopost-bg-preview"
+                      className={cn(
+                        'flex min-h-40 items-center justify-center rounded-xl p-6 text-center',
+                        postBg ? cn('text-2xl', FB_POST_BG_TEXT) : 'border border-border bg-card text-base text-foreground',
+                      )}
+                      style={postBg ? { background: FB_POST_BG[postBg] } : undefined}
+                    >
+                      <p className="whitespace-pre-line break-words">{shortText.trim() || 'ข้อความโพสต์'}</p>
+                    </div>
                   </div>
                 ) : null}
                 {withImage ? (
@@ -940,7 +978,26 @@ export function AutopostBody({
             </div>
           ) : null}
 
-          <div className="flex flex-wrap gap-2">
+          {/* แถบส่งติดล่างป๊อป (เจ้าของเคาะแบบร่าง 9 ธ.ค. 2569) — ไม่ต้องเลื่อนหาปุ่มส่ง · สรุปว่าจะลงกี่กลุ่ม บัญชีไหน พื้นหลังอะไร */}
+          <div className="sticky bottom-0 z-10 flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-border bg-background py-3" data-testid="autopost-send-bar">
+            <div className="mr-auto min-w-0 space-y-0.5">
+              <p className="text-sm text-foreground" data-testid="autopost-send-summary">
+                {[
+                  `ลง ${NUM.format(picked.length)} กลุ่ม`,
+                  account ? `บัญชี ${account.name}` : null,
+                  shortMode && !withImage ? (postBg ? `พื้นหลัง${SO_POST_BACKGROUNDS.find((b) => b.value === postBg)?.label ?? ''}` : 'ไม่มีพื้นหลัง') : null,
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </p>
+              {/* สั่งในชื่อบัญชีที่ล็อกอิน (เจ้าของ 20 พ.ย. 2569 "จะรู้ได้ไงว่าใครสั่ง") */}
+              <p className={cn('text-xs', DASH.sub)} data-testid="autopost-actor">
+                จะบันทึกในชื่อ {actor}
+              </p>
+            </div>
+            <Button type="button" variant="ghost" onClick={onClose} disabled={busy !== null}>
+              ยกเลิก
+            </Button>
             <Button
               type="button"
               onClick={() => void send()}
@@ -950,13 +1007,6 @@ export function AutopostBody({
               {busy === 'send' ? <LoaderCircle className="animate-spin" aria-hidden /> : <Send aria-hidden />}
               {busy === 'send' ? 'กำลังส่ง…' : retryFrom ? 'สั่งใหม่' : 'ส่ง Autopost'}
             </Button>
-            <Button type="button" variant="ghost" onClick={onClose} disabled={busy !== null}>
-              ยกเลิก
-            </Button>
-            {/* สั่งในชื่อบัญชีที่ล็อกอิน (เจ้าของ 20 พ.ย. 2569 "จะรู้ได้ไงว่าใครสั่ง") */}
-            <span className={cn('self-center text-xs', DASH.sub)} data-testid="autopost-actor">
-              จะบันทึกในชื่อ {actor}
-            </span>
           </div>
         </>
       )}

@@ -429,7 +429,7 @@ export default function ManualPostPanel({ job, onChanged }: { job: JobRequest; o
   return (
     <div className="space-y-3" data-testid="manual-post">
       {/* 2 คอลัมน์ตามแบบร่าง (เจ้าของ 8 ธ.ค. 2569) — ซ้าย โพสต์ออกมาแบบนี้ · ขวา ลงที่ไหน */}
-      <div className="grid gap-6 lg:grid-cols-2">
+      <div className="grid gap-6 xl:grid-cols-2 xl:gap-8">
         <div className="min-w-0 space-y-3" data-testid="manual-post-post">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-sm font-medium text-foreground">1 · โพสต์ออกมาแบบนี้</p>

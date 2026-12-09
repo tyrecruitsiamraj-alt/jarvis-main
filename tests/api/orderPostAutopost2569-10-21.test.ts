@@ -13,7 +13,7 @@ describe('ฟอร์มสั่ง So Scraping ในป๊อปประก
   const dialog = read('src/components/jobs/AutopostDialog.tsx');
 
   it('เลือกว่าสั่งอะไรจาก dropdown · Autopost ฝังเป็นฟอร์มเดิม · กดส่งไม่ได้ระหว่างมีคำสั่งค้าง (เช็กใน AutopostBody)', () => {
-    expect(order).toContain('testId="so-order-kind"');
+    expect(order).toContain('data-testid="so-order-kind"'); // 9 ธ.ค. 2569 ปุ่มเรียงแถว Autopost / Scrap / โพสต์เอง
     expect(order).toContain('data-testid="so-order-autopost"');
     expect(dialog).toContain('disabled={busy !== null || problems.length > 0 || openOrder !== null}');
   });

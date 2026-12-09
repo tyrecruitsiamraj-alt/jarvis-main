@@ -52,7 +52,7 @@ describe('ป๊อปโพสต์ประกาศ — ของที่�
     expect(src).toContain('<SummaryRow label="ตำแหน่ง">{postingPositionText(jobWithPatch)}</SummaryRow>');
     // 4 พ.ย. 2569 ปุ่ม Gen link อยู่ในชิ้นกลาง ApplyLinksPanel ซึ่งอยู่ในกล่อง Autopost / Scrap / Gen link
     // 11 พ.ย. 2569 กล่องเดียว "Autopost / Scrap / โพสต์เอง" — Gen link อยู่ใน โพสต์เอง › ช่องทางอื่น
-    expect(src).toContain('caption={postText} onLinksChanged=');
+    expect(src).toMatch(/caption=\{postText\}\s*onLinksChanged=/);
     expect(readFileSync('src/components/jobs/ApplyLinksPanel.tsx', 'utf8')).toContain('data-testid="gen-link-toggle"');
     expect(src).not.toContain('id="posting-want-link"');
   });

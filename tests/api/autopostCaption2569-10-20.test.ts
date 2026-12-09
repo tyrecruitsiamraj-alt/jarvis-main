@@ -115,7 +115,9 @@ describe('ขาดแล้วกดส่งไม่ได้', () => {
     expect(dlg).toContain("disabled={busy !== null || problems.length > 0 || openOrder !== null}");
     expect(dlg).toContain('data-testid="autopost-problems"');
     expect(read('src/components/jobs/BoardJobCard.tsx')).toContain('data-testid="board-card-autopost"');
-    expect(read('src/components/jobs/JobBoardView.tsx')).toContain('onAutopost={setAutopostJob}');
+    // 9 ธ.ค. 2569 ป๊อปเดียวต่อใบ: ปุ่มบนการ์ดเปิดป๊อปใบขอที่แท็บสั่งโพสต์ · ทางถอย ?popup=sheet ยังเปิดป๊อป Autopost เดิม
+    expect(read('src/components/jobs/JobBoardView.tsx')).toContain("setPostingView('order');");
+    expect(read('src/components/jobs/JobBoardView.tsx')).toContain(': setAutopostJob');
   });
 });
 

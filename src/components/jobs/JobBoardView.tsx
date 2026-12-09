@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import type { BoardPostingView } from '@/pages/jobs/BoardPostingPage';
 import { useOptionalAuthUser } from '@/contexts/AuthContext';
 import { RM_JOB_ALL_PARAM } from '@/lib/recruitRm';
 import { fetchSoPostSummary } from '@/lib/soPostGroupsApi';
@@ -1223,6 +1224,14 @@ const JobBoardView: React.FC<JobBoardViewProps> = ({
    * ทำเสร็จต้องได้อยู่ที่กล่องงานต่อ ไม่ต้องเดินกลับ
    */
   const [postingJob, setPostingJob] = useState<JobRequest | null>(null);
+  /**
+   * แท็บที่ป๊อปใบขอเปิดอยู่ (9 ธ.ค. 2569 เจ้าของเคาะแบบร่าง "ป๊อปเดียว 3 แท็บ") — ปุ่ม Autopost บนการ์ดเปิดที่ "สั่งโพสต์"
+   * อยู่แท็บสั่งโพสต์ = ป๊อปกว้างขึ้น (จอใหญ่ข้อ 1 กับ 2 อยู่ซ้ายขวา) · ปิดป๊อปแล้วกลับเป็นตรวจสอบ
+   */
+  const [postingView, setPostingView] = useState<BoardPostingView>('review');
+  useEffect(() => {
+    if (!postingJob) setPostingView('review');
+  }, [postingJob]);
   /** ใบที่เปิดป๊อป Autopost อยู่ (20 ต.ค. 2569) — เปิดจากปุ่มบนการ์ด · ป๊อปอยู่นอกการ์ด (คลิกในป๊อปไม่ทะลุไปเปิดการ์ด) */
   const [autopostJob, setAutopostJob] = useState<JobRequest | null>(null);
   const [autopostBox, setAutopostBox] = useState<AutopostBox | null>(null);
@@ -1881,7 +1890,15 @@ const JobBoardView: React.FC<JobBoardViewProps> = ({
                 onImport={onImportJob}
                 so={soByJob ? soByJob.get(job.id) ?? [] : null}
                 postGroups={soPostSummary ? { statuses: soPostSummary.statuses, mine: soPostSummary.byRequest[requestNoOf(job.id)] ?? null } : null}
-                onAutopost={setAutopostJob}
+                // ป๊อปเดียวต่อใบ (9 ธ.ค. 2569): ปุ่ม Autopost / Scrap / โพสต์เอง เปิดป๊อปใบขอที่แท็บสั่งโพสต์ · ทางถอย ?popup=sheet ใช้ป๊อปเดิม
+                onAutopost={
+                  stepsPopup
+                    ? (j) => {
+                        setPostingView('order');
+                        setPostingJob(j);
+                      }
+                    : setAutopostJob
+                }
                 actions={jobActions ? jobActions[job.id] ?? EMPTY_JOB_POST_ACTIONS : null}
                 onActions={isStaff ? (j, tab) => setActionsOf({ job: { id: j.id, title: `${jobBoardCardTitle(j)} · ${requestNoOf(j.id)}` }, tab }) : undefined}
               />
@@ -2499,7 +2516,11 @@ const JobBoardView: React.FC<JobBoardViewProps> = ({
           className={cn(
             'flex max-h-[min(92dvh,860px)] max-w-none flex-col gap-0 overflow-hidden border-border/80 p-0',
             // ป๊อปหน้าเดียวกว้างกว่า (ซ้ายตัวอย่างคนนอก · ขวาช่องที่จะขึ้นประกาศ) · ป๊อป 4 ขั้นเดิมเท่าเดิม
-            stepsPopup ? 'w-[min(calc(100vw-1.25rem),40rem)]' : 'w-[min(calc(100vw-1.25rem),52rem)]',
+            stepsPopup
+              ? postingView === 'order'
+                ? 'w-[min(calc(100vw-1.25rem),80rem)]'
+                : 'w-[min(calc(100vw-1.25rem),40rem)]'
+              : 'w-[min(calc(100vw-1.25rem),52rem)]',
             // พื้นทึบใต้ไล่เฉดของ jarvis-frost — เดิมโปร่ง ~5% ตัวหนังสือการ์ดกล่องงานข้างหลังลอยทะลุช่องว่างระหว่างการ์ด
             '!bg-background',
             EVEN_TYPE,
@@ -2539,6 +2560,8 @@ const JobBoardView: React.FC<JobBoardViewProps> = ({
                       id={postingUnitId(postingJob)}
                       chrome={false}
                       flow={postingFlow}
+                      initialView={postingView}
+                      onViewChange={setPostingView}
                       onSearchAllPools={onSearchAllPools}
                       onDone={onDone}
                     />

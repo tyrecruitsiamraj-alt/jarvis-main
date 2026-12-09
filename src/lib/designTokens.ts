@@ -689,3 +689,20 @@ export const HOME_MAUVE = {
   bar: 'bg-[hsl(var(--mauve))]',
   track: 'bg-[hsl(var(--mauve-soft))]',
 } as const;
+
+/**
+ * พื้นหลังโพสต์ Facebook — ค่าจริงจากหน้าสร้างโพสต์ (อ่าน 9 ธ.ค. 2569 · แบบ 6 Facebook ใช้รูป ค่านี้ไล่สีใกล้เคียง)
+ * เลข = ลำดับพื้นหลังใน Facebook (ตรงกับ `SO_POST_BACKGROUNDS` / `post_bg`) · ใช้วาดปุ่มสีและตัวอย่างในป๊อปสั่งโพสต์
+ * เป็นสีของ Facebook ต้องเป๊ะ ไม่ใช่สีธีมของระบบ
+ */
+export const FB_POST_BG: Readonly<Record<number, string>> = {
+  1: '#c600ff',
+  2: '#e2013b',
+  3: '#111111',
+  4: 'linear-gradient(45deg, #ff0047, #2c34c7)',
+  5: 'linear-gradient(45deg, #5d3fda, #fc36fd)',
+  6: 'linear-gradient(180deg, #ffc93c, #ff7a3c, #f5487a)',
+  7: 'linear-gradient(45deg, #5d6374, #16181d)',
+};
+/** ตัวหนังสือบนพื้นหลังสีของ Facebook (ขาวแบบโพสต์จริง · หนาสุด medium ตามกติกาตัวอักษรของระบบ) */
+export const FB_POST_BG_TEXT = 'text-white font-medium';

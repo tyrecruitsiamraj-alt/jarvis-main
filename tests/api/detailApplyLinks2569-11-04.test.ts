@@ -22,7 +22,7 @@ describe('Gen link รวมในกล่อง Autopost / Scrap', () => {
 
   it('ช่อง "สั่งอะไร" 3 อย่างทุกที่ · โพสต์เอง = เลือกช่องทางแบบ Gen link ในที่เดียว ไม่แยก กลุ่ม Facebook / ช่องทางอื่น (13 พ.ย. 2569)', () => {
     const order = read('src/components/jobs/OrderPostButton.tsx');
-    expect(order).toContain('options={KIND_OPTIONS}');
+    expect(order).toContain('{KIND_OPTIONS.map((o) => ('); // 9 ธ.ค. 2569 ปุ่มเรียงแถวแทนช่องเลือก
     expect(order).not.toContain("label: 'ช่องทางอื่น (Tiktok · Facebook Page · LINE · Webjob …)'");
     expect(order).toContain('<ManualPostPanel job={job} onChanged={onLinksChanged} />');
     expect(read('src/components/jobs/ApplyLinksPanel.tsx')).not.toContain('formOpen');
@@ -30,7 +30,7 @@ describe('Gen link รวมในกล่อง Autopost / Scrap', () => {
 
   it('ป๊อปประกาศ: Gen link รวมในกล่องเดียวกับหน้าใบขอ (เจ้าของ 4 พ.ย. 2569 "ทำไมไม่รวมกันแบบหน้าใบขอ") · ไม่มีการ์ดลิงก์สมัครแยก', () => {
     const board = read('src/pages/jobs/BoardPostingPage.tsx');
-    expect(board).toContain('caption={postText} onLinksChanged={() => void loadPostings()}');
+    expect(board).toMatch(/caption=\{postText\}\s*onLinksChanged=\{\(\) => void loadPostings\(\)\}/); // แท็บสั่งโพสต์ (9 ธ.ค. 2569)
     expect(board).not.toContain('<ApplyLinksPanel');
     expect(board).not.toContain('title="ลิงก์สมัคร"');
     expect(board).not.toContain('wantLink');

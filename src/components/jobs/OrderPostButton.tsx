@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { FieldSelect } from '@/components/shared/FieldSelect';
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { useOptionalAuthUser } from '@/contexts/AuthContext';
 import { actorNameOf } from '@/lib/actorName';
 import { cn } from '@/lib/utils';
@@ -56,11 +57,11 @@ type OrderKind = 'autopost' | 'scrap' | 'manual';
  * 🔴 เหลือ 3 อย่าง (เจ้าของ 11 พ.ย. 2569 "เอามันมารวมกันจะง่ายกว่าไหมจะได้เหลือแค่ 1. Autopost 2. Scrap 3. โพสต์เอง"
  * → Choice "เลือกช่องทางก่อน") — Gen link เดิมย้ายมาอยู่ในโพสต์เอง › ช่องทางอื่น
  */
-const KIND_OPTIONS: Array<{ value: OrderKind; label: string }> = [
-  { value: 'autopost', label: 'Autopost — โพสต์ลงกลุ่ม Facebook' },
-  { value: 'scrap', label: 'Scrap — ดึงผู้สมัครจาก JobThai / JobBKK' },
+const KIND_OPTIONS: Array<{ value: OrderKind; short: string; label: string }> = [
+  { value: 'autopost', short: 'Autopost', label: 'Autopost — โพสต์ลงกลุ่ม Facebook' },
+  { value: 'scrap', short: 'Scrap', label: 'Scrap — ดึงผู้สมัครจาก JobThai / JobBKK' },
   // เจ้าของ 9 พ.ย. 2569 "ฉันจะให้คนสามารถโพสต์เองได้"
-  { value: 'manual', label: 'โพสต์เอง — เอาลิงก์ไปโพสต์เอง' },
+  { value: 'manual', short: 'โพสต์เอง', label: 'โพสต์เอง — เอาลิงก์ไปโพสต์เอง' },
 ];
 
 export default function OrderPostButton({
@@ -236,23 +237,29 @@ export default function OrderPostButton({
         {loadError ? <p className={cn('text-xs', TONE.danger.value)}>{loadError}</p> : null}
       </div>
 
-      <div className="space-y-1">
-        <Label htmlFor={`so-order-kind-${job.id}`} className="text-sm font-medium">
-          สั่งอะไร
-        </Label>
-        <FieldSelect
-          id={`so-order-kind-${job.id}`}
-          value={kind}
-          onChange={(v) => {
-            setKind(v as OrderKind);
-            setError(null);
-            setConfirmText(null);
-          }}
-          ariaLabel="สั่งอะไร"
-          testId="so-order-kind"
-          options={KIND_OPTIONS}
-        />
-      </div>
+      {/* สั่งอะไร = ปุ่มเรียงแถวเดียว Autopost / Scrap / โพสต์เอง (เจ้าของเคาะแบบร่าง 9 ธ.ค. 2569 · เดิมเป็นช่องเลือกจากรายการ)
+          เห็นครบ 3 ทางตั้งแต่เปิด กดครั้งเดียวสลับ · กดซ้ำตัวเดิม Radix ส่งค่าว่าง = ไม่เปลี่ยน */}
+      <ToggleGroup
+        type="single"
+        variant="outline"
+        size="sm"
+        value={kind}
+        onValueChange={(v) => {
+          if (!v) return;
+          setKind(v as OrderKind);
+          setError(null);
+          setConfirmText(null);
+        }}
+        aria-label="สั่งอะไร"
+        className="flex-wrap justify-start"
+        data-testid="so-order-kind"
+      >
+        {KIND_OPTIONS.map((o) => (
+          <ToggleGroupItem key={o.value} value={o.value} title={o.label} className="px-4" data-testid={`so-order-kind-${o.value}`}>
+            {o.short}
+          </ToggleGroupItem>
+        ))}
+      </ToggleGroup>
 
       {kind === 'autopost' ? (
         <div data-testid="so-order-autopost">

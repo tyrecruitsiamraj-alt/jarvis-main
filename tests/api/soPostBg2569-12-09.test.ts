@@ -1,6 +1,7 @@
 /** พื้นหลังสีของโพสต์ข้อความสั้น (เจ้าของ 9 ธ.ค. 2569 เลือกสีในป๊อปสั่งโพสต์) */
 import { describe, expect, it } from 'vitest';
 import { SO_POST_BACKGROUNDS, SO_POST_BG_DEFAULT, soPostBgOf, soPostSnapshot } from '@/lib/soScraping';
+import { FB_POST_BG } from '@/lib/designTokens';
 
 const base = { position: 'พนักงานขับรถ', location: 'สาทร' };
 const groups = ['111', '222'];
@@ -23,9 +24,12 @@ describe('soPostSnapshot post_bg', () => {
 });
 
 describe('soPostBgOf', () => {
-  it('ค่าเริ่ม = แดง และอยู่บนสุดของรายการ', () => {
+  it('ค่าเริ่ม = แดง · เรียงตามแถวพื้นหลังของ Facebook (ไม่มีพื้นหลัง ม่วง แดง ดำ …)', () => {
     expect(SO_POST_BG_DEFAULT).toBe(2);
-    expect(SO_POST_BACKGROUNDS[0]).toEqual({ value: 2, label: 'แดง' });
+    expect(SO_POST_BACKGROUNDS.map((b) => b.value)).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
+  });
+  it('ทุกพื้นหลังที่เลือกได้มีสีให้วาดตัวอย่าง', () => {
+    for (const b of SO_POST_BACKGROUNDS) if (b.value) expect(FB_POST_BG[b.value]).toBeTruthy();
   });
   it('อ่านเลขจากใบเดิม · อ่านไม่ออก = ค่าเริ่ม', () => {
     expect(soPostBgOf(3)).toBe(3);

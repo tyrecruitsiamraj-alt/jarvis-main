@@ -55,7 +55,7 @@ describe('ป๊อปตามแบบร่าง', () => {
       const src = read(f);
       expect(src).toContain("{parts.caption === 'post' ? captionBlock : null}");
       expect(src).toContain("{parts.caption === 'comment' ? captionBlock : null}");
-      expect(src).toContain('lg:grid-cols-2');
+      expect(src).toContain('xl:grid-cols-2');
     }
   });
   it('ลิงก์สมัครพาไป LINE เมื่อ BU เปิดสวิตช์ · ไม่มีลิงก์บอกตรง ๆ', () => {

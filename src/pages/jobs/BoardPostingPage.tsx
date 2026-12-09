@@ -30,7 +30,7 @@ import { copyText } from '@/lib/copyText';
 import React from 'react';
 import { lazyPage } from '@/lib/staleChunkReload';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
-import { Check, ChevronDown, ChevronRight, ClipboardCheck, Copy, Send, UserMinus, Users } from 'lucide-react';
+import { Check, ChevronDown, ChevronRight, ClipboardCheck, Copy, Megaphone, Send, UserMinus, Users } from 'lucide-react';
 
 import PageHeader from '@/components/shared/PageHeader';
 import GenderPicker from '@/components/jobs/GenderPicker';
@@ -87,7 +87,7 @@ import { resignedMonthlyNetAverage } from '@/lib/resignedIncome';
 import { jobAverageIncome, jobIncomeLine, jobMonthlyBase } from '@/lib/jobPublicFacts';
 import { averageBelowBase } from '@/lib/incomeShown';
 import PublicJobCardPreview from '@/components/jobs/PublicJobCardPreview';
-import { OrderPostFold } from '@/components/jobs/OrderPostButton';
+import OrderPostButton from '@/components/jobs/OrderPostButton';
 import { EVEN_TYPE, TONE } from '@/lib/designTokens';
 import { cn } from '@/lib/utils';
 import { SEARCH_ALL_POOLS_AND_CALL } from '@/lib/candidateSearchLabels';
@@ -183,9 +183,16 @@ function SummaryRow({
   );
 }
 
+/** แท็บของป๊อปใบขอ — ตรวจสอบ · สั่งโพสต์ · รายชื่อ (เจ้าของเคาะแบบร่าง 9 ธ.ค. 2569 "เอาแบบนี้ ทำเลยแล้วขึ้นเว็บ") */
+export type BoardPostingView = 'review' | 'order' | 'people';
+
 export type BoardPostingStepsProps = {
   /** เลขที่ใบ / id ของใบขอ */
   id: string;
+  /** เปิดมาที่แท็บไหน — "เปิดดู" = ตรวจสอบ · ปุ่ม "Autopost / Scrap / โพสต์เอง" บนการ์ด = สั่งโพสต์ */
+  initialView?: BoardPostingView;
+  /** สลับแท็บแล้ว — ป๊อปแม่ขยายความกว้างตอนอยู่แท็บสั่งโพสต์ */
+  onViewChange?: (view: BoardPostingView) => void;
   /** ปลายทางของปุ่มย้อนกลับ/ยกเลิก — popup ส่ง `onDone` มาแทน */
   backPath?: string;
   /** popup: ปิดกล่องแล้วอยู่หน้าเดิม (เจ้าของสั่ง 28 ส.ค. 2569) */
@@ -231,6 +238,8 @@ export const BoardPostingSteps: React.FC<BoardPostingStepsProps> = ({
   chrome = true,
   onSearchAllPools,
   flow = 'steps',
+  initialView = 'review',
+  onViewChange,
 }) => {
   const quick = flow === 'quick';
   const one = flow === 'one';
@@ -263,8 +272,15 @@ export const BoardPostingSteps: React.FC<BoardPostingStepsProps> = ({
   }, [onDone, navigate]);
 
   const [job, setJob] = React.useState<JobRequest | null>(null);
-  /** ช่องที่เปิดอยู่ — **เริ่มที่ "ตรวจสอบ" เสมอ** ตามที่เจ้าของสั่ง */
-  const [view, setView] = React.useState<'review' | 'people'>('review');
+  /** ช่องที่เปิดอยู่ — "เปิดดู" เริ่มที่ "ตรวจสอบ" ตามที่เจ้าของสั่ง · ปุ่ม Autopost บนการ์ดเริ่มที่ "สั่งโพสต์" (9 ธ.ค. 2569) */
+  const [view, setViewState] = React.useState<BoardPostingView>(initialView);
+  const setView = React.useCallback(
+    (v: BoardPostingView) => {
+      setViewState(v);
+      onViewChange?.(v);
+    },
+    [onViewChange],
+  );
   const [error, setError] = React.useState<string | null>(null);
   /** ค่าที่เพิ่งแก้ — ทับบนฟอร์มทันทีโดยไม่ต้องโหลดใบใหม่ */
   const [publicPatch, setPublicPatch] = React.useState<Partial<JobRequest>>({});
@@ -498,7 +514,21 @@ export const BoardPostingSteps: React.FC<BoardPostingStepsProps> = ({
                 {/* ผู้สมัครจะเห็นแบบไหน (เจ้าของ 4 ต.ค. 2569: *"หน้าสรุปต้องบอกว่าผู้สมัครจะเห็นหน้าตาแบบไหน จะได้ตรวจว่าครบไหม"*)
                     การ์ดตัวเดียวกับหน้าประกาศ — ช่องที่ติ๊กซ่อนก็ซ่อนในนี้ด้วย */}
                 <StepCard title="ผู้สมัครจะเห็นแบบนี้">
-                  {jobWithPatch ? <PublicJobCardPreview job={jobWithPatch} action={<OrderPostFold className="rounded-xl border border-border/70 p-3" job={jobWithPatch} caption={postText} onLinksChanged={() => void loadPostings()} onCaptionSaved={(t) => setPublicPatch((p) => ({ ...p, public_post_text: t ?? undefined }))} />} /> : <Loading />}
+                  {/* กล่อง Autopost / Scrap / โพสต์เอง ย้ายไปแท็บ "สั่งโพสต์" (9 ธ.ค. 2569) — ตรงนี้เหลือปุ่มพาไปแท็บนั้น ไม่มีฟอร์มซ้ำสองที่ */}
+                  {jobWithPatch ? (
+                    <PublicJobCardPreview
+                      job={jobWithPatch}
+                      action={
+                        <Button type="button" variant="outline" className="w-full justify-start" onClick={() => setView('order')} data-testid="posting-go-order">
+                          <Megaphone aria-hidden />
+                          Autopost / Scrap / โพสต์เอง
+                          <ChevronRight className="ml-auto" aria-hidden />
+                        </Button>
+                      }
+                    />
+                  ) : (
+                    <Loading />
+                  )}
                 </StepCard>
 
     </>
@@ -986,16 +1016,42 @@ export const BoardPostingSteps: React.FC<BoardPostingStepsProps> = ({
          * ═══ สองช่องบนสุด: **ตรวจสอบ** กับ **รายชื่อ** (เจ้าของสั่ง 21 ก.ย. 2569) ═══
          * 🔴 **ห้ามเอารายชื่อไปต่อท้ายขั้นตอน** (เคยทำแบบนั้นแล้วเจ้าของตีกลับ) — สองช่องแยกกันที่กดสลับ
          */}
-        <Tabs value={view} onValueChange={(v) => setView(v as 'review' | 'people')}>
+        <Tabs value={view} onValueChange={(v) => setView(v as BoardPostingView)}>
           {/* แถบกระจก (เจ้าของ 19 ต.ค. 2569 "อยากได้แบบ Glass Menu") */}
           <TabsList variant="glass" className="w-full">
             <TabsTrigger value="review" className="flex-1">
               <ClipboardCheck aria-hidden /> ตรวจสอบ
             </TabsTrigger>
+            <TabsTrigger value="order" className="flex-1" data-testid="posting-tab-order">
+              <Megaphone aria-hidden /> สั่งโพสต์
+            </TabsTrigger>
             <TabsTrigger value="people" className="flex-1">
               <Users aria-hidden /> รายชื่อ
             </TabsTrigger>
           </TabsList>
+
+          {/* ═══ สั่งโพสต์ (เจ้าของเคาะแบบร่าง 9 ธ.ค. 2569) — ฟอร์มตัวเดียวกับป๊อปเดิมของปุ่ม Autopost บนการ์ด ═══
+              ข้อความโพสต์ร่างจากช่องที่ตรวจในแท็บตรวจสอบ · ใบยังขาดช่องไหน บอกพร้อมปุ่มกลับไปแก้ */}
+          <TabsContent value="order" className="mt-4 space-y-3" data-testid="posting-order">
+            {gaps && gaps.length > 0 ? (
+              <p className={cn('flex flex-wrap items-center gap-x-2 text-sm', TONE.warn.value)} data-testid="posting-order-gaps">
+                ยังขาด{gaps.map((g) => PUBLISH_GAP_LABEL[g]).join(' · ')}
+                <Button type="button" variant="link" size="xs" className="h-auto p-0" onClick={() => setView('review')}>
+                  ไปแก้ที่แท็บตรวจสอบ
+                </Button>
+              </p>
+            ) : null}
+            {jobWithPatch ? (
+              <OrderPostButton
+                job={jobWithPatch}
+                caption={postText}
+                onLinksChanged={() => void loadPostings()}
+                onCaptionSaved={(t) => setPublicPatch((p) => ({ ...p, public_post_text: t ?? undefined }))}
+              />
+            ) : (
+              <Loading />
+            )}
+          </TabsContent>
 
           <TabsContent value="people" className="mt-4 space-y-3">
             {onSearchAllPools ? (

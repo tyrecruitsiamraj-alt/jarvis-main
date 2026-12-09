@@ -86,14 +86,15 @@ export const SHORT_POST_MAX = 130;
  * 0 = ไม่มีพื้นหลัง · ใช้ได้เฉพาะไม่แนบรูป (Facebook ใส่พื้นหลังกับรูปไม่ได้)
  */
 export const SO_POST_BACKGROUNDS: readonly { value: number; label: string }[] = [
-  { value: 2, label: 'แดง' },
+  // เรียงตามแถวพื้นหลังในหน้าสร้างโพสต์ Facebook (เจ้าของ 9 ธ.ค. 2569 "เลือกแล้วเห็นตัวอย่างแบบ Facebook")
+  { value: 0, label: 'ไม่มีพื้นหลัง' },
   { value: 1, label: 'ม่วง' },
+  { value: 2, label: 'แดง' },
   { value: 3, label: 'ดำ' },
   { value: 4, label: 'ไล่สีแดง–ฟ้า' },
   { value: 5, label: 'ไล่สีม่วงอมแดง' },
   { value: 6, label: 'ไล่สีเหลือง ส้ม ชมพู' },
   { value: 7, label: 'ไล่สีเทาดำ' },
-  { value: 0, label: 'ไม่มีพื้นหลัง' },
 ];
 /** ค่าเริ่ม = แดง ตามคลิปที่เจ้าของส่ง */
 export const SO_POST_BG_DEFAULT = 2;

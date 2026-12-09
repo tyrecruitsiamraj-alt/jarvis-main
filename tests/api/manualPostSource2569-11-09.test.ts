@@ -52,7 +52,7 @@ describe('ตารางช่องทางชั้นที่ 4', () => {
   });
   it('ปุ่มโพสต์เองอยู่ในช่อง "สั่งอะไร" · ลิงก์จด note โพสต์เอง', () => {
     const order = readFileSync('src/components/jobs/OrderPostButton.tsx', 'utf8');
-    expect(order).toContain("{ value: 'manual', label: 'โพสต์เอง — เอาลิงก์ไปโพสต์เอง' }");
+    expect(order).toContain("{ value: 'manual', short: 'โพสต์เอง', label: 'โพสต์เอง — เอาลิงก์ไปโพสต์เอง' }");
     // 13 พ.ย. 2569 "ทำเหมือนตอน gen link" — เลือกช่องทางหลัก → รอง ในที่เดียว · Facebook Group ค่อยเลือกกลุ่ม · ช่องทางอื่นช่องละลิงก์ (note โพสต์เอง)
     const manual = readFileSync('src/components/jobs/ManualPostPanel.tsx', 'utf8');
     expect(manual).toContain('<MultiChannelPicker value={channels} onChange={setChannels} />');
