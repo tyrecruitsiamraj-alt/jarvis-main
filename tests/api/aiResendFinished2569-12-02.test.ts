@@ -30,7 +30,7 @@ describe('ส่ง AI ซ้ำคนที่จบรอบไปแล้ว
   it('🔴 เฉพาะปุ่มที่คนกด — ตัวส่งอัตโนมัติไม่ส่ง reviveFinished (ไม่งั้นวนโทรคนที่จบแล้วทุกรอบ)', () => {
     const manual = read('api/_handlers/application-call-choice.ts');
     expect(manual).toContain('offerIds, reviveFinished: true');
-    expect(manual).toContain('enqueueLumosGreetingForApplications(greet, { autoPush: true, reviveFinished: true })');
+    expect(manual).toContain('enqueueLumosGreetingForApplications(greet, { autoPush: true, reviveFinished: true, pace: true })');
     for (const auto of ['api/_lib/callChoiceWorker.ts', 'api/_lib/incomeReadyDispatch.ts', 'api/_lib/applicationDispatchRetry.ts']) {
       expect(read(auto)).not.toContain('reviveFinished');
     }

@@ -3,6 +3,7 @@ import type { GreetingHeard } from '@/lib/greetingCall';
 import { apiFetch } from '@/lib/apiFetch';
 import type { PrepChecklist, SelectionStatus } from '@/lib/selectionProgress';
 import type { CallChoice } from '@/lib/callChoiceGuard';
+import type { AiCallPaceSummary } from '@/lib/aiCallPacing';
 
 /** ใบสมัครที่ผู้สมัครกรอกผ่านฟอร์มหน้า /apply */
 export type PublicApplication = {
@@ -719,6 +720,8 @@ export type CallChoiceOutcome = {
   choice: 'manual' | 'ai' | 'release';
   done: number;
   skipped: Array<{ name: string; reason: string }>;
+  /** ส่ง AI: โทรเสร็จกี่โมง · กี่คนเลื่อนไปโทรวันรุ่งขึ้น (9 ธ.ค. 2569) */
+  pace?: AiCallPaceSummary | null;
 };
 
 export async function chooseApplicationCall(
@@ -751,7 +754,12 @@ export async function chooseApplicationCall(
   }
   // 🔴 คำตอบไม่ครบรูป ห้ามพังที่ `skipped.length` (QA 5 ต.ค. 2569: ขึ้นอังกฤษดิบ "reading 'length'")
   const out = (await r.json().catch(() => null)) as Partial<CallChoiceOutcome> | null;
-  return { choice: out?.choice ?? choice, done: out?.done ?? 0, skipped: Array.isArray(out?.skipped) ? out.skipped : [] };
+  return {
+    choice: out?.choice ?? choice,
+    done: out?.done ?? 0,
+    skipped: Array.isArray(out?.skipped) ? out.skipped : [],
+    ...(out?.pace ? { pace: out.pace } : {}),
+  };
 }
 
 /**

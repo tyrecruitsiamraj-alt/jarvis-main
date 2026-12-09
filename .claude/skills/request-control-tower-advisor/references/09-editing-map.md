@@ -15202,3 +15202,17 @@ Choice: ข้อ 5 "เหลือแค่ที่ยังไม่จบ" 
 - ใบส่งคนแทนใน ERP มีเลขใบขอแค่ราว 4% ⇒ จับด้วยไซต์ + วัน ให้ใบที่ต้องการก่อนก่อน (ตัวแบ่งเดิมในสมุด)
 - ลาป่วย/ลากิจ/พักร้อน (001–006) ของคนที่ยังทำงานอยู่ ไม่หักให้ใบขอ (ตำแหน่งไม่ได้ว่าง)
 - เมนูใบขอ (`jobPenalty`) ยังหักด้วยตาราง WL ไม่ได้ใช้คนแทน ERP — ตัวเลขรายใบยังไม่เท่าหน้าหลัก
+
+## กดส่ง AI เป็นก้อน → คิดเวลาโทรเสร็จ · ห้ามโทรผู้สมัครหลัง 19:00 (เจ้าของ 9 ธ.ค. 2569)
+
+ที่มา: 8 ธ.ค. 2569 กดส่ง AI 519 ใบตอน 15:48–16:08 · Lumos โทรได้ราว 200 สาย/ชม. ⇒ 19:10 ค้าง 244 สาย โทรต่อถึง 20:08
+(หลัง 19:00 โทร 267 สาย คุยได้จริง 9 · 42 สายเลย 20:00) · Choice: "ก. ตอนกดส่ง ให้ระบบคิดเวลาโทรเสร็จ" + "ข. ห้ามโทรผู้สมัครหลัง 19:00" · ข้อ ค (เตือนคิวค้าง 30 นาที) ไม่ทำ
+
+- `src/lib/aiCallPacing.ts` (ใหม่ · ไฟล์เปล่า) — 200 สาย/ชม. ถึง 19:00 · `paceSlot(k)` ช่องเวลาของสายลำดับ k (null = ส่งทันที · เกินวันนี้ = วันรุ่งขึ้น 09:00 ชั่วโมงละ 200 สาย เต็มวันต่อวันถัดไป) · `paceSummary` / `mergePaceSummaries` / `paceLine` (คำบนจอ)
+- `api/_lib/lumosDispatch.ts` — `aiCallBacklog(startAt)` นับสายสัมภาษณ์ที่รอโทร (ไม่รวม follow · ขยับใน 20 ชม.) · `insertQueueItems(..., { pace })` ตั้ง `next_attempt_at` ตามช่อง (ไม่ทับเวลาที่ผู้สมัครเลือก `scheduledFor`) · คืน `pace` · `enqueueLumosInterviewForApplications` / `enqueueLumosGreetingForApplications` รับ `pace`
+  ⚠️ แถวที่ช่องเป็นเวลาอนาคต → `pushQueuedRows` จด `quiet_wait` → `lumosPushRetryWorker` ยิงล่วงหน้า ≤60 นาทีพร้อม `scheduled_at` = ช่อง (ทางเดียวกับเพดานเบอร์ละ 2 สาย/วัน)
+- `api/_handlers/application-call-choice.ts` — ปุ่ม "ส่งให้ AI" ส่ง `pace: true` ทั้งใบขอและทักทาย · คืน `pace` + จดลง audit `after.pace` · 🔴 ตัวส่งอัตโนมัติ (callChoiceWorker · incomeReadyDispatch · applicationDispatchRetry) ห้ามใช้ `pace` (เทสต์คุม)
+- `src/lib/callChoiceSummary.ts` — บรรทัด "AI โทรเสร็จราว 18:40 · อีก 120 คนเลื่อนไปโทรพรุ่งนี้ 09:00" ต่อท้ายหัว (เฉพาะส่ง AI) · `publicApplicationsApi.ts` อ่าน `pace` กลับ
+- `migrations/210_call_quiet_from_19.sql` — `quietFromHour` = 19 ในฐาน · ค่าเริ่มในโค้ด `DEFAULT_CALL_FOLLOWUP_POLICY.quietFromHour` = 19 · สายติดตาม (`follow`) ยังยกเว้นที่ `policyForQueueRef`
+- `docs/lumos/lumos-brief-2569-12-09-call-cutoff.md` — **ร่าง** ขอ Lumos รับช่อง "ห้ามโทรหลังเวลา" ต่อสาย + ตัวเลขความจุ · เจ้าของยังไม่ส่ง
+- เทสต์: `tests/api/aiCallPacing2569-12-09.test.ts` · แก้ `lumosPushRetryPolicy.test.ts` (19:00) · 3 เทสต์ที่จับรูปการเรียก (aiNotSentBoxes · aiResendFinished · greetingCall)

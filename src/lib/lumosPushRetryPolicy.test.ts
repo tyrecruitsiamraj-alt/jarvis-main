@@ -11,13 +11,16 @@ import { DEFAULT_CALL_FOLLOWUP_POLICY as POLICY } from './callFollowupPolicy';
 /** เวลาไทย → Date (ไทยไม่มีเวลาออมแสง) */
 const bkk = (s: string) => new Date(`${s}+07:00`);
 
-describe('ช่วงห้ามโทร (นโยบายกลาง 20:00–08:00)', () => {
-  it('20:00–07:59 ห้าม · 08:00–19:59 ได้', () => {
+// ช่วงห้ามโทรผู้สมัครเริ่ม 19:00 (เดิม 20:00 · เจ้าของ 9 ธ.ค. 2569 · migration 210)
+describe('ช่วงห้ามโทร (นโยบายกลาง 19:00–08:00)', () => {
+  it('19:00–07:59 ห้าม · 08:00–18:59 ได้', () => {
+    expect(isQuietAt(bkk('2026-09-28T19:00:00'), POLICY)).toBe(true);
     expect(isQuietAt(bkk('2026-09-28T20:00:00'), POLICY)).toBe(true);
     expect(isQuietAt(bkk('2026-09-29T02:14:00'), POLICY)).toBe(true);
     expect(isQuietAt(bkk('2026-09-29T07:59:00'), POLICY)).toBe(true);
     expect(isQuietAt(bkk('2026-09-29T08:00:00'), POLICY)).toBe(false);
-    expect(isQuietAt(bkk('2026-09-29T19:59:00'), POLICY)).toBe(false);
+    expect(isQuietAt(bkk('2026-09-29T18:59:00'), POLICY)).toBe(false);
+    expect(isQuietAt(bkk('2026-09-29T19:59:00'), POLICY)).toBe(true);
   });
 });
 

@@ -150,7 +150,7 @@ describe('ตัวส่งจดเหตุลงใบทุกทาง + �
     const h = readFileSync('api/_handlers/application-call-choice.ts', 'utf8');
     expect(h).toContain('if (r.job_id?.trim() && closedJobIds.has(r.job_id.trim())) movedFromClosed.add(r.id);');
     expect(h).toContain('closedJobIds, movedFromClosed);');
-    expect(h).toContain('{ autoPush: true, offerIds, reviveFinished: true }');
+    expect(h).toContain('{ autoPush: true, offerIds, reviveFinished: true, pace: true }');
     const d = readFileSync('api/_lib/lumosDispatch.ts', 'utf8');
     expect(d).toContain('matchRank: opts?.offerIds?.has(app.id) ? MATCH_RANK_UNKNOWN : null');
   });

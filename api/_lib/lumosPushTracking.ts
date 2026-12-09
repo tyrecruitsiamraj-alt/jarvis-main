@@ -188,7 +188,7 @@ export async function pushQueuedRows(
     const rows = all.filter((r) => !notDue.includes(r));
     // ช่วงห้ามโทร (เจ้าของ 24 พ.ย. 2569 ตั้ง 20:00–08:00 · เฉพาะสายผู้สมัคร) — เดิมรอบแรกยิงทันทีไม่ดูเวลา
     // ⇒ คนกรอกตอนตี 4 ถูกโทรตอนตี 4 · ตอนนี้จด `quiet_wait` ให้ตัวส่งซ้ำยิงตอนพ้นช่วง (เวลานัด = next_attempt_at ที่เข้าคิวตั้งไว้)
-    // อ่านนโยบายไม่ได้ = ค่าเริ่มต้นในโค้ด (ห้าม 20:00–08:00) — เข้มไว้ก่อน
+    // อ่านนโยบายไม่ได้ = ค่าเริ่มต้นในโค้ด (ห้าม 19:00–08:00 · 9 ธ.ค. 2569) — เข้มไว้ก่อน
     // แถวพวกนี้คือแถวที่เพิ่งเข้าคิว/ฟื้นจากยกเลิก (`added`) ⇒ จดทับ push_state เดิมได้ (แถวฟื้นอาจค้าง 'pushed' ของรอบก่อน)
     const policy = policyForQueueRef(await getCallFollowupPolicy().catch(() => DEFAULT_CALL_FOLLOWUP_POLICY), jobRef);
     if (isQuietAt(new Date(), policy)) {

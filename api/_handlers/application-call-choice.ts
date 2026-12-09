@@ -53,6 +53,7 @@ import { recordAiBlockReasons } from '../_lib/aiBlockRecord.js';
 import { auditFromAuthed } from '../_lib/audit.js';
 import { logError } from '../_lib/logger.js';
 import { getSiamrajUnitRequestById, loadScopedJobIdSet } from '../_lib/siamrajUnitRequests.js';
+import { mergePaceSummaries, type AiCallPaceSummary } from '../../src/lib/aiCallPacing.js';
 
 const tbl = tableInAppSchema('public_job_applications');
 const queueTbl = tableInAppSchema('lumos_dispatch_queue');
@@ -87,6 +88,8 @@ export type CallChoiceResult = {
   done: number;
   /** ทำไม่ได้ + เหตุผลรายคน (ต้องเห็นบนจอ ไม่ใช่หายเงียบ) */
   skipped: Array<{ name: string; reason: string }>;
+  /** ส่ง AI: โทรเสร็จกี่โมง · กี่คนเลื่อนไปโทรวันรุ่งขึ้น 09:00 (`aiCallPacing.ts` · เจ้าของ 9 ธ.ค. 2569) */
+  pace?: AiCallPaceSummary | null;
 };
 
 function isUndefinedColumn(e: unknown): boolean {
@@ -283,6 +286,8 @@ export async function chooseAi(
   }
 
   let done = 0;
+  /** ช่องเวลาของแต่ละใบขอในก้อนนี้ — รวมเป็นบรรทัดเดียวบนจอ */
+  const paces: Array<AiCallPaceSummary | null | undefined> = [];
   /**
    * ส่ง AI ใหม่ (เจ้าของ 19 ต.ค. 2569 · Choice "ปุ่ม ส่ง AI ใหม่ + ส่งหลักฐานให้ Lumos") — สายเดิมส่งถึง Lumos แล้วเงียบเกิน 24 ชม.
    * (`push_gave_up` + `needs_human`) ⇒ ตั้งเป็นโทรซ้ำ "ตอนนี้" ให้ตัวส่งซ้ำยิงเป็นงานรอบใหม่ที่ Lumos (รหัสรอบใหม่ ไม่ชนงานเดิม)
@@ -301,8 +306,9 @@ export async function chooseAi(
     // ปั๊มก่อนส่ง — ล้มกลางทางแล้วใบยังออกจากกองรอ ดีกว่ารอบถัดไปยิงซ้ำคนเดิม
     await stampChoice(apps.map((a) => a.id), 'ai', actorName);
     // คนกดเอง = แถวเดิมที่จบแล้ว (โทรไม่ติดครบรอบ/คุยจบ) เปิดโทรใหม่ได้ — 2 ธ.ค. 2569 ข้าม 198 คน "อยู่ในคิว AI อยู่แล้ว" ทั้งที่จบแล้ว
-    const outcome = await enqueueLumosInterviewForApplications(jobId, apps, { autoPush: true, offerIds, reviveFinished: true });
+    const outcome = await enqueueLumosInterviewForApplications(jobId, apps, { autoPush: true, offerIds, reviveFinished: true, pace: true });
     done += outcome.queued;
+    paces.push(outcome.pace);
     for (const s of outcome.skipped) {
       skipped.push({ name: s.name, reason: s.reason });
     }
@@ -317,8 +323,9 @@ export async function chooseAi(
   // บททักทายทั่วไป — ใบที่ไม่ผูกใบขอ (อายุเกิน/เบอร์ใช้ไม่ได้ ตัวส่งข้ามพร้อมเหตุผลเอง)
   if (greet.length > 0) {
     await stampChoice(greet.filter((a) => !isOverAge(a.age, appBu.get(a.id))).map((a) => a.id), 'ai', actorName);
-    const outcome = await enqueueLumosGreetingForApplications(greet, { autoPush: true, reviveFinished: true });
+    const outcome = await enqueueLumosGreetingForApplications(greet, { autoPush: true, reviveFinished: true, pace: true });
     done += outcome.queued;
+    paces.push(outcome.pace);
     for (const s of outcome.skipped) skipped.push({ name: s.name, reason: s.reason });
     await recordAiBlockReasons(outcome.skipped);
     for (const ref of outcome.duplicated) {
@@ -326,7 +333,7 @@ export async function chooseAi(
       if (app) skipped.push({ name: app.full_name, reason: 'อยู่ในคิว AI อยู่แล้ว' });
     }
   }
-  return { choice: 'ai', done, skipped };
+  return { choice: 'ai', done, skipped, pace: mergePaceSummaries(paces) };
 }
 
 async function handler(req: AuthedReq, res: ApiRes) {
@@ -430,7 +437,7 @@ async function handler(req: AuthedReq, res: ApiRes) {
       action: `application.call_choice.${choice}`,
       entityType: 'job_application',
       entityId: allowed.length === 1 ? allowed[0].id : `bulk:${allowed.length}`,
-      after: { choice, done: result.done, skipped: result.skipped.length },
+      after: { choice, done: result.done, skipped: result.skipped.length, ...(result.pace ? { pace: result.pace } : {}) },
     });
 
     return res.status(200).json(result);

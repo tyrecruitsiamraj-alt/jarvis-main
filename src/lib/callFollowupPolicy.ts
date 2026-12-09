@@ -6,7 +6,7 @@
  * ไฟล์นี้คือ "สมอง" ที่ตัดสินว่าโทรซ้ำ · นัดใหม่ · ส่งให้คนตาม · หรือจบ
  *
  * เจ้าของกำหนด (6 ส.ค. 2569): โทรซ้ำสูงสุด 3 ครั้ง เว้น 24 ชม. · ขอเลื่อนใช้เวลาที่เขาบอก
- * ไม่บอกใช้ +4 ชม. · ห้ามโทร 20:00–08:00 · "ไม่หางานแล้ว" พักเบอร์ 30 วัน
+ * ไม่บอกใช้ +4 ชม. · ห้ามโทร 19:00–08:00 (เดิม 20:00 · เจ้าของ 9 ธ.ค. 2569) · "ไม่หางานแล้ว" พักเบอร์ 30 วัน
  */
 
 /** ผลโทรที่รับได้ — ชุดเดียวกับที่ Lumos ส่งกลับ (ดู api/_handlers/lumos-reminder.ts) */
@@ -77,7 +77,7 @@ export const DEFAULT_CALL_FOLLOWUP_POLICY: CallFollowupPolicy = {
   maxAttempts: 18,
   retryGapHours: 24,
   rescheduleDefaultHours: 4,
-  quietFromHour: 20,
+  quietFromHour: 19,
   quietToHour: 8,
   suppressDays: 30,
   roundCalls: 3,

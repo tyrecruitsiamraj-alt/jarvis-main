@@ -6,12 +6,15 @@
  * = คนเข้าใจผิดว่าปลอดภัยแล้ว (บทเรียนเดิม: ปุ่มที่กดแล้วเงียบ)
  */
 import { CALL_CHOICE_LABEL, type CallChoice } from '@/lib/callChoiceGuard';
+import { paceLine, type AiCallPaceSummary } from '@/lib/aiCallPacing';
 
 export type CallChoiceLike = {
   /** `release` = ปุ่ม "ลบออก" ในแท็บการติดตาม (1 ต.ค. 2569) — เป็นการกระทำ ไม่ใช่ค่าที่เก็บใน `call_choice` */
   choice: Extract<CallChoice, 'manual' | 'ai'> | 'release';
   done: number;
   skipped: Array<{ name: string; reason: string }>;
+  /** ส่ง AI เป็นก้อน — โทรเสร็จกี่โมง · กี่คนเลื่อนไปโทรวันรุ่งขึ้น (`aiCallPacing.ts` · 9 ธ.ค. 2569) */
+  pace?: AiCallPaceSummary | null;
 };
 
 /** จำนวนชื่อที่พิมพ์ในเหตุผลก่อนยุบเป็น "และอีก N คน" */
@@ -21,14 +24,14 @@ const NAMES_SHOWN = 3;
  * 🔴 ส่งกลับแท็บผู้สมัคร (ลบออก / ถอย Lead) ทำสำเร็จ = ไม่ขึ้นแถบเลย (เจ้าของ 14 ต.ค. 2569 *"เอาออกไปเลยจากทุกหน้า"*)
  * คืน '' ⇒ ผู้เรียกส่งเข้า `say()` แล้วแถบไม่ขึ้น · ข้ามบางคนยังบอกเฉพาะคนที่ข้าม (ทำไม่ได้ต้องเห็น)
  */
-export function summarizeCallChoice(outcome: CallChoiceLike): string {
+export function summarizeCallChoice(outcome: CallChoiceLike, now: Date = new Date()): string {
   const verb =
     outcome.choice === 'release'
       ? 'ส่งกลับแท็บผู้สมัคร'
       : outcome.choice === 'manual'
         ? CALL_CHOICE_LABEL.manual
         : CALL_CHOICE_LABEL.ai;
-  const head =
+  let head =
     outcome.done > 0
       ? outcome.choice === 'manual'
         ? `${verb} ${outcome.done} คน — จองใบ + ล็อกเบอร์กัน AI โทรทับแล้ว`
@@ -37,6 +40,9 @@ export function summarizeCallChoice(outcome: CallChoiceLike): string {
           : `${verb} ${outcome.done} คน — เข้าคิวแล้ว`
       : `ยัง${verb}ไม่ได้เลย`;
   const quietRelease = outcome.choice === 'release' && outcome.done > 0;
+  // ส่ง AI เป็นก้อน: บรรทัดเวลาโทรเสร็จต่อท้ายหัว (เจ้าของ 9 ธ.ค. 2569 "บนจอบอกเวลาโทรเสร็จ และบอกว่ามีกี่คนเลื่อนไปโทรพรุ่งนี้")
+  const pace = outcome.choice === 'ai' && outcome.done > 0 ? paceLine(outcome.pace, now) : '';
+  if (pace) head = `${head}\n${pace}`;
   if (outcome.skipped.length === 0) return quietRelease ? '' : head;
 
   // จัดกลุ่มตามเหตุผล — เหตุผลเดียวกันหลายคนอ่านง่ายกว่ารายคนยาวเป็นพืด
