@@ -55,9 +55,13 @@ describe('สถานะพักจาก phone-box (GET /v1/accounts)', () =>
     expect(m.get('fb-usb-a4')).toEqual({ paused: true, reason: null, until: null });
     expect(accountStatesOf(null).size).toBe(0);
   });
-  it('คำเตือน = เหตุของ phone-box · เวลาเปิด หรือ "ยังไม่มีกำหนดเปิดโพสต์"', () => {
+  it('คำเตือน = เหตุของ phone-box · ครบกำหนดพัก (เวลาไทย) หรือ "ยังไม่มีกำหนดเปิดโพสต์"', () => {
     expect(phoneBoxPausedWarning('บัญชีนี้ถูกพักโพสต์', null)).toBe('บัญชีนี้ถูกพักโพสต์ · ยังไม่มีกำหนดเปิดโพสต์');
-    expect(phoneBoxPausedWarning('Facebook จำกัดการโพสต์', '2026-12-17T16:59:00Z')).toMatch(/^Facebook จำกัดการโพสต์ · เปิดโพสต์ .*23:59/);
+    expect(phoneBoxPausedWarning('Facebook จำกัดการโพสต์', '2026-12-17T16:59:00Z')).toMatch(/^Facebook จำกัดการโพสต์ · ครบกำหนดพัก .*23:59/);
+    // ค่าจริงจาก phone-box (Gring) — 17:00 UTC = เที่ยงคืนวันที่ 18 เวลาไทย · ครบกำหนดแล้วยังต้องปลดพักเอง ห้ามบอกว่า "เปิดโพสต์"
+    const w = phoneBoxPausedWarning('บัญชีนี้ถูก Facebook จำกัดการโพสต์ หลังครบกำหนดยังต้องปลดพักใน Phone Box ก่อนโพสต์', '2026-12-17T17:00:00+00:00');
+    expect(w).toBe('บัญชีนี้ถูก Facebook จำกัดการโพสต์ หลังครบกำหนดยังต้องปลดพักใน Phone Box ก่อนโพสต์ · ครบกำหนดพัก 18 ธ.ค. 00:00');
+    expect(w).not.toContain('เปิดโพสต์ 18');
     expect(phoneBoxPausedWarning(null, null)).toBe(`${PHONE_BOX_PAUSED_TEXT} · ยังไม่มีกำหนดเปิดโพสต์`);
   });
 });

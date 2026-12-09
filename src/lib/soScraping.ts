@@ -614,12 +614,14 @@ export function soDefaultAccount<A extends Pick<SoOptAccount, 'recommended' | 'd
 
 /**
  * คำเตือนบัญชีที่ phone-box พัก (9 ธ.ค. 2569 · GET /v1/accounts `paused_reason` · `paused_until`)
- * เหตุ = คำของ phone-box (ภาษาไทย) · ไม่มีกำหนดเปิด = "ยังไม่มีกำหนดเปิดโพสต์" ตามที่ phone-box ขอ
+ * เหตุ = คำของ phone-box (ภาษาไทย) · ไม่มีกำหนด = "ยังไม่มีกำหนดเปิดโพสต์" ตามที่ phone-box ขอ
+ * 🔴 paused_until = วันที่ข้อจำกัดของ Facebook หมด ไม่ใช่วันที่โพสต์ได้เอง (phone-box 9 ธ.ค. 2569: ครบแล้วยังต้องปลดพักใน
+ * Phone Box ก่อน posting_paused ถึงเป็น false) ⇒ ป้าย "ครบกำหนดพัก …" ห้ามใช้ "เปิดโพสต์ …"
  */
 export function phoneBoxPausedWarning(reason: string | null, until: string | null): string {
   const why = (reason ?? '').trim() || PHONE_BOX_PAUSED_TEXT;
   const when = bkkWhen(until);
-  return `${why} · ${when ? `เปิดโพสต์ ${when}` : 'ยังไม่มีกำหนดเปิดโพสต์'}`;
+  return `${why} · ${when ? `ครบกำหนดพัก ${when}` : 'ยังไม่มีกำหนดเปิดโพสต์'}`;
 }
 
 /** ไม่มีบัญชีพร้อมโพสต์ — บอกเวลาที่บัญชีแรกจะกลับมาใช้ได้ (`paused_until` ที่ใกล้สุด) */
