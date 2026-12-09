@@ -383,8 +383,9 @@ const RmTable: React.FC<{
           เกิน 2 บรรทัดค่อยตัด (ชี้แล้วเห็นเต็มจาก title) */}
       <div className="overflow-x-auto">
         <table className="w-full text-left text-sm">
+          {/* หัวตารางห้ามตัดคำกลางคำ ("เจ้าของ/งาน" บนมือถือ · QA 5 ธ.ค. 2569 ข้อ 27) ⇒ หัวบรรทัดเดียว ตารางเลื่อนในกล่องเอง */}
           <thead className={cn('text-xs', DASH.tableHead)}>
-            <tr>
+            <tr className="whitespace-nowrap">
               <th className="w-8 px-1.5 py-2">
                 <input
                   type="checkbox"

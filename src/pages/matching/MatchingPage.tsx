@@ -3747,7 +3747,8 @@ const MatchingPage: React.FC<{ embedded?: boolean; lockedJob?: JobRequest | null
               <span>กำลังโหลดรายการ…</span>
             </p>
           ) : null}
-          <div className="ml-auto flex shrink-0 flex-wrap items-center gap-2">
+          {/* มือถือ (QA 5 ธ.ค. 2569 ข้อ 27): ตัวเลือกยาว "เรียงตาม" เคยล้นขอบจอ ⇒ หดได้ ไม่ตรึงความกว้าง */}
+          <div className="ml-auto flex min-w-0 max-w-full flex-wrap items-center gap-2">
             <label className="flex items-center gap-1 text-xs text-muted-foreground">
               <span>หน้าละ</span>
               <select
@@ -3763,13 +3764,13 @@ const MatchingPage: React.FC<{ embedded?: boolean; lockedJob?: JobRequest | null
                 ))}
               </select>
             </label>
-            <label className="flex items-center gap-1 text-xs text-muted-foreground">
-              <span>เรียงตาม</span>
+            <label className="flex min-w-0 max-w-full items-center gap-1 text-xs text-muted-foreground">
+              <span className="shrink-0">เรียงตาม</span>
               <select
                 value={sortBy}
                 disabled={serverListLoading}
                 onChange={(e) => setSortBy(e.target.value as MatchingListSort)}
-                className="rounded-lg border border-border bg-background px-2 py-1 text-xs font-medium text-foreground disabled:cursor-wait"
+                className="min-w-0 max-w-full truncate rounded-lg border border-border bg-background px-2 py-1 text-xs font-medium text-foreground disabled:cursor-wait"
               >
                 {(
                   [
@@ -3838,7 +3839,7 @@ const MatchingPage: React.FC<{ embedded?: boolean; lockedJob?: JobRequest | null
               🔴 ป้ายอายุใช้ getJobAgeChipInfo ตัวเดียวกับโพสต์ประกาศ (ห้ามสเกลสีอายุชุดที่สอง) */}
           <div
             className={cn(
-              'grid gap-3 transition-opacity duration-200 sm:grid-cols-2 lg:grid-cols-3',
+              'grid grid-cols-1 gap-3 transition-opacity duration-200 sm:grid-cols-2 lg:grid-cols-3',
               rows.length > 0 && serverListLoading && 'pointer-events-none opacity-50',
             )}
             data-testid="matching-job-grid"

@@ -22,7 +22,7 @@ describe('หน้าจับคู่งาน = โฉมโพสต์ป�
   });
 
   it('การ์ดใบขอ = กริด 3 คอลัมน์ + Card · ชื่อ/ป้ายอายุชุดเดียวกับการ์ดโพสต์ประกาศ · ไม่มีแถบสีซ้าย', () => {
-    expect(page).toContain("'grid gap-3 transition-opacity duration-200 sm:grid-cols-2 lg:grid-cols-3'");
+    expect(page).toContain("'grid grid-cols-1 gap-3 transition-opacity duration-200 sm:grid-cols-2 lg:grid-cols-3'");
     expect(page).toContain('jobBoardCardTitle(j)');
     expect(page).toContain('publicJobTitle(j)');
     expect(page).toContain('JOB_AGE_CHIP_META[age.level].chipCls');

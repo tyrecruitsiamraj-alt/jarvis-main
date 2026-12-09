@@ -182,7 +182,8 @@ const AppNavDrawer: React.FC<Props> = ({
                   )}
                   aria-hidden
                 />
-                <span className="truncate">{step.label}</span>
+                {/* ชื่อยาว "ติดตามคนเริ่มงาน / ติดตามส่งคนแทน" เคยถูกตัด (QA 5 ธ.ค. 2569 ข้อ 27) ⇒ ขึ้นบรรทัดใหม่ได้ ไม่ตัด */}
+                <span className="min-w-0 text-left">{step.label}</span>
               </button>
             );
           })}

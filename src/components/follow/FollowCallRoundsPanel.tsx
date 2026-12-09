@@ -448,7 +448,8 @@ export default function FollowCallRoundsPanel({
                 </colgroup>
                 <thead>
                   <tr className="text-xs text-muted-foreground">
-                    <th className="pt-1 text-left font-normal" rowSpan={2} />
+                    {/* มือถือ (QA 5 ธ.ค. 2569 ข้อ 26 "เห็นแค่คอลัมน์ AI"): ชื่อแถวตรึงซ้าย เลื่อนดู คน/รวม แล้วยังรู้ว่าแถวไหน */}
+                    <th className="sticky left-0 z-10 bg-card pt-1 text-left font-normal" rowSpan={2} />
                     {callerCols.map((c) => (
                       <th key={c.key} colSpan={2} className="border-l border-border/60 pt-1 text-center font-medium text-foreground">
                         {c.label}
@@ -468,7 +469,7 @@ export default function FollowCallRoundsPanel({
                     const dot = line.indent === 2 && line.box && line.box !== 'total' ? TONE[FOLLOW_MATRIX_COL_TONE[line.box]].dot : null;
                     return (
                       <tr key={line.key} className={cn(line.indent < 2 && 'border-t border-border/60')} data-testid={`panel-${line.key}`}>
-                        <td className={cn('py-0.5 text-xs', line.indent === 1 && 'pl-3', line.indent === 2 && 'pl-7')}>
+                        <td className={cn('sticky left-0 z-10 bg-card py-0.5 text-xs', line.indent === 1 && 'pl-3', line.indent === 2 && 'pl-7')}>
                           <span className={cn('inline-flex items-center gap-2 text-foreground', line.indent === 0 && 'font-medium')}>
                             {dot ? <span className={cn('h-2 w-2 shrink-0 rounded-full', dot)} aria-hidden /> : null}
                             {line.label}

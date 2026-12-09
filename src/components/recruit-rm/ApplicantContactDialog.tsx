@@ -934,7 +934,14 @@ export default function ApplicantContactDialog({
         </p>
       ) : null}
       {/* แถบปุ่มติดล่างของป๊อป (QA รอบ 3 ข้อ 26 · เดิมปุ่มบันทึกอยู่หลังประวัติทั้งหน้า ต้องเลื่อน 1,884px) */}
-      <div className="sticky bottom-0 z-10 flex flex-wrap justify-end gap-2 border-t border-border/70 bg-background pb-1 pt-3">
+      {/* ป๊อปเดี่ยว: กรอบมีขอบใน 24px · ติดที่ bottom-0 แล้วเนื้อหาโผล่ใต้แถบ ดูเหมือนแถบลอยกลางป๊อป (QA 5 ธ.ค. 2569 ข้อ 27)
+          ⇒ ติดชิดขอบล่างจริง (-bottom-6) แล้วกินขอบในส่วนล่างแทน (-mb-6 pb-6) · ฝังในป๊อปอื่นใช้แบบเดิม */}
+      <div
+        className={cn(
+          'sticky z-10 flex flex-wrap justify-end gap-2 border-t border-border/70 bg-background pt-3',
+          embedded ? 'bottom-0 pb-1' : '-bottom-6 -mb-6 pb-6',
+        )}
+      >
         {/* ปุ่มบันทึกปิดอยู่ต้องบอกเหตุ (QA 5 ต.ค. 2569: กดแล้วเงียบ ไม่รู้ว่าทำไมไม่ไป) */}
         {editing && !dirty ? <span className="self-center text-xs text-muted-foreground">ยังไม่ได้แก้</span> : null}
         {mode !== 'profile' || editing ? (
