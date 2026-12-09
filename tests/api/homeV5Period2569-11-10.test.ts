@@ -45,10 +45,11 @@ describe('หน้าหลักโฉมต้นแบบ: เปลี่�
 });
 
 describe('โฉม Codex = ค่าเริ่ม (เจ้าของ 10 พ.ย. 2569 Choice "ใช้โฉม Codex เป็นค่าเริ่ม" · คงแถบบนเดิม)', () => {
-  it('หน้าหลักไม่ส่ง ?home = v5 · โฉมก่อนหน้า ?home=overview · ภาพรวมงานสรรหาไม่ส่ง dash = v5 · โฉมก่อนหน้า &dash=prev', () => {
+  // 9 ธ.ค. 2569 ค่าตั้งต้นหน้าหลักย้ายเป็นโฉมเดโม v6 (เจ้าของ "หน้าหลักใหม่ใช้เลย") · v5 เหลือเป็นทางถอย ?home=v5
+  it('หน้าหลักไม่ส่ง ?home = v6 (เดิม v5) · โฉม Codex ?home=v5 · ภาพรวมงานสรรหาไม่ส่ง dash = v5 · โฉมก่อนหน้า &dash=prev', () => {
     const v = readFileSync('src/lib/homeV3.ts', 'utf8');
-    expect(v).toContain("if (typeof window === 'undefined') return 'v5';");
-    expect(v).toContain(": v === 'classic' ? 'classic' : 'v5';");
+    expect(v).toContain("if (typeof window === 'undefined') return 'v6';");
+    expect(v).toContain(": v === 'classic' ? 'classic' : 'v6';");
     const ov = readFileSync('src/components/dashboard-trends/RecruitOverview.tsx', 'utf8');
     expect(ov).toContain("const v5 = !legacyCards && searchParams.get('dash') !== 'prev';");
   });

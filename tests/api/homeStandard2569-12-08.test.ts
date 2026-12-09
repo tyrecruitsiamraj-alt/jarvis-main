@@ -166,9 +166,10 @@ describe('หน้า', () => {
     expect(p).toMatchObject({ page: 3, pages: 3 });
     expect(p.rows).toEqual([20, 21, 22]);
   });
-  it('โฉมเดโมขึ้นแบบซ่อน ?home=v6 (ไม่จำ) · ค่าเริ่มยังเป็นโฉม Codex จนเจ้าของเคาะ · ห้ามเขียน CSS เอง', () => {
+  // 9 ธ.ค. 2569 เจ้าของ "หน้าหลักใหม่ใช้เลย" — โฉมเดโมเป็นค่าตั้งต้น · โฉม Codex เหลือที่ ?home=v5 (ไม่จำ)
+  it('โฉมเดโม = ค่าตั้งต้นหน้าหลัก · โฉม Codex เป็นทางถอย ?home=v5 (ไม่จำ) · ห้ามเขียน CSS เอง', () => {
     const v = readFileSync('src/lib/homeV3.ts', 'utf8');
-    expect(v).toContain(": v === 'classic' ? 'classic' : 'v5';");
+    expect(v).toContain(": v === 'classic' ? 'classic' : 'v6';");
     expect(v).toContain("forced === 'v5' || forced === 'v6') window.localStorage.removeItem(HOME_V3_KEY);");
     const page = readFileSync('src/pages/HomePage.tsx', 'utf8');
     expect(page).toContain('<HomeOverviewPage layout="v6" />');

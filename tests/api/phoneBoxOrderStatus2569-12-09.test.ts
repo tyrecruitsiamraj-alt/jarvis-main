@@ -74,4 +74,8 @@ describe('สถานะใบสั่งโพสต์ที่ส่งผ�
     const all = src.slice(src.indexOf('export async function runPhoneBoxOrderStatusSync'), src.indexOf('async function loadOrders'));
     expect(all).toContain('syncPhoneBoxOrderStatus(id, now).catch(');
   });
+  it('webhook ของ phone-box ตั้งสถานะใบทันทีเมื่อผลเปลี่ยน', () => {
+    const wh = readFileSync('api/_handlers/phone-box-webhook.ts', 'utf8');
+    expect(wh).toContain('await syncPhoneBoxOrderStatus(orderId).catch(');
+  });
 });

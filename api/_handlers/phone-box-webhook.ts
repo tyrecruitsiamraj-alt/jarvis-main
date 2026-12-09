@@ -16,7 +16,7 @@ import { dbTransaction } from '../_lib/postgres.js';
 import { tableInAppSchema } from '../_lib/schema.js';
 import { logError, logInfo } from '../_lib/logger.js';
 import { withIntegrationKey } from '../_lib/integrationKeyAuth.js';
-import { mergeBackfill, orderIdOfRequestId } from '../_lib/phoneBoxTracking.js';
+import { mergeBackfill, orderIdOfRequestId, syncPhoneBoxOrderStatus } from '../_lib/phoneBoxTracking.js';
 import { parsePhoneBoxPost, PHONE_BOX_ACTIVE_STATUSES, type PhoneBoxTrackedPost } from '../../src/lib/phoneBoxPosts.js';
 
 export const PHONE_BOX_WEBHOOK_PATH = '/api/integrations/phone-box/status';
@@ -110,6 +110,10 @@ async function handler(req: ApiReq, res: ApiRes): Promise<void> {
   try {
     for (const [orderId, items] of byOrder) {
       const out = await applyToOrder(orderId, items, nowIso);
+      // ผลเปลี่ยน = ตั้งสถานะใบตามกติกา So Scraping ทันที (9 ธ.ค. 2569) · พังไม่ทำให้ webhook ล้ม — ตัวเฝ้าทำซ้ำทุก 10 นาที
+      if (out.found && out.changed > 0) {
+        await syncPhoneBoxOrderStatus(orderId).catch((e: unknown) => logError('phoneBox.orderStatus.one', e, { id: orderId }));
+      }
       for (const it of items) {
         const matched = out.found && out.matchedReqs.has(it.request_id as string);
         const dup = out.duplicates.has(it.request_id as string);

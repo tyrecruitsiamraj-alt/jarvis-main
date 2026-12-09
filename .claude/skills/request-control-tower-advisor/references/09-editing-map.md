@@ -15171,3 +15171,7 @@ Choice: ข้อ 5 "เหลือแค่ที่ยังไม่จบ" 
 | `api/_lib/phoneBoxTracking.ts` | `syncPhoneBoxOrderStatus` หลังบันทึกผลทุกใบ + `runPhoneBoxOrderStatusSync` ทุก 10 นาที ทุกใบไม่จำกัดวัน (รอบแรกหลัง deploy = แก้ใบย้อนหลังที่ขึ้นโพสต์แล้วทั้งที่ไม่มีลิงก์) |
 | `api/_handlers/matching-job-postings.ts` | 202 = "รับเข้าคิว" ใบยัง in_progress (เดิม posted ทันที) |
 | เทสต์ | `tests/api/phoneBoxOrderStatus2569-12-09.test.ts` |
+
+## หน้าหลักโฉมเดโม = ค่าตั้งต้น (เจ้าของ 9 ธ.ค. 2569 "หน้าหลักใหม่ใช้เลย")
+
+`src/lib/homeV3.ts` ไม่ส่ง `?home` = v6 (`HomeOverviewPage layout="v6"`) · โฉม Codex เดิมเหลือที่ `?home=v5` เป็นทางถอย (ไม่จำ) · webhook phone-box (`api/_handlers/phone-box-webhook.ts`) เรียก `syncPhoneBoxOrderStatus` เมื่อผลเปลี่ยน
