@@ -438,20 +438,26 @@ export default function FollowCallRoundsPanel({
                */}
               {/* แบบ A (เจ้าของ Choice 11 พ.ย. 2569 "ทำให้ดูสวย สะอาดตา"): AI | คน | รวม แยกคอลัมน์ย่อย คน · สาย
                   ตัวเลขเปล่าไม่ต้องมีคำว่า "คน" "สาย" ทุกช่อง · ชื่อแถวสีเดียว มีจุดสีบอกผลแทน · กดได้เหมือนเดิม */}
-              <table className="w-full min-w-[30rem] border-collapse text-xs tabular-nums" data-testid="call-panel">
+              {/* จัดแนว (เจ้าของ 9 ธ.ค. 2569 "จัดเรียงดีๆทำไมมันสะเปะสะปะขนาดนี้"): ตารางไม่ยืดเต็มการ์ด · คอลัมน์เลขกว้างเท่ากัน
+                  · หัว "คน/สาย" ชิดขวาตรงกับเลข (ระยะเท่าขอบปุ่ม) · เส้นแบ่งกลุ่ม AI | คน | รวม */}
+              <table className="w-full min-w-[30rem] max-w-4xl table-fixed border-collapse text-xs tabular-nums" data-testid="call-panel">
+                <colgroup>
+                  <col className="w-40" />
+                  {callerCols.flatMap((c) => [<col key={`${c.key}-p`} />, <col key={`${c.key}-c`} />])}
+                </colgroup>
                 <thead>
                   <tr className="text-xs text-muted-foreground">
                     <th className="pt-1 text-left font-normal" rowSpan={2} />
                     {callerCols.map((c) => (
-                      <th key={c.key} colSpan={2} className="pt-1 text-center font-medium text-foreground">
+                      <th key={c.key} colSpan={2} className="border-l border-border/60 pt-1 text-center font-medium text-foreground">
                         {c.label}
                       </th>
                     ))}
                   </tr>
                   <tr className="text-xs text-muted-foreground">
                     {callerCols.flatMap((c) => [
-                      <th key={`${c.key}-p`} className="pb-1.5 text-right font-normal">คน</th>,
-                      <th key={`${c.key}-c`} className="pb-1.5 text-right font-normal">สาย</th>,
+                      <th key={`${c.key}-p`} className="border-l border-border/60 pb-1.5 pr-2.5 text-right font-normal">คน</th>,
+                      <th key={`${c.key}-c`} className="pb-1.5 pr-2.5 text-right font-normal">สาย</th>,
                     ])}
                   </tr>
                 </thead>
@@ -488,7 +494,7 @@ export default function FollowCallRoundsPanel({
                             });
                           };
                           const cell = (value: number, part: 'p' | 'c') => (
-                            <td key={`${c.key}-${part}`} className="py-0.5 text-right">
+                            <td key={`${c.key}-${part}`} className={cn('py-0.5 text-right', part === 'p' && 'border-l border-border/60')}>
                               <Button
                                 type="button"
                                 variant="ghost"

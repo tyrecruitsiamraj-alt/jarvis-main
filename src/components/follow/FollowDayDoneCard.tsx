@@ -17,7 +17,7 @@ import {
 import { cn } from '@/lib/utils';
 import { followPersonName } from '@/lib/followApi';
 import { followCustomerOf } from '@/lib/followCustomer';
-import { Phone } from 'lucide-react';
+import { ArrowDown, ArrowUp, ArrowUpDown, Phone } from 'lucide-react';
 
 /** 🔴 คำ/สีเดียวกับกล่องบนแผง (7 ต.ค. 2569 — เดิม "สำเร็จ" รวมคนที่ไม่ไปด้วย) */
 const KINDS: readonly FollowDayDoneKind[] = ['agreed', 'lost', 'other', 'cancelled'];
@@ -28,6 +28,10 @@ const KIND_LABEL: Record<FollowDayDoneKind, string> = {
   cancelled: FOLLOW_CALL_CATEGORY_LABEL.cancelled,
 };
 const PAGE = 10;
+
+/** กดหัวคอลัมน์เรียง ก→ฮ / ฮ→ก (เจ้าของ 9 ธ.ค. 2569 "กดแล้วเรียงมากไปน้อย น้อยไปมาก") */
+type SortKey = 'name' | 'unit' | 'customer' | 'result' | 'who';
+const COLLATOR = new Intl.Collator('th', { numeric: true, sensitivity: 'base' });
 
 /** ผลของคนนั้น — ผลปิดงานของสายล่าสุดที่คนปิด · ไม่มีคนปิด = ป้ายของสายที่ตัดสิน (ผลจาก AI) */
 function resultOf(p: FollowDayPerson, kind: FollowDayDoneKind): string {
@@ -85,7 +89,47 @@ export default function FollowDayDoneCard({
   const [page, setPage] = React.useState(1);
   const counts: Record<FollowDayDoneKind, number> = { agreed: 0, lost: 0, other: 0, cancelled: 0 };
   for (const p of people) counts[p.kind] += 1;
+  const [sort, setSort] = React.useState<{ key: SortKey; dir: 'asc' | 'desc' } | null>(null);
+  const valueOf = (p: FollowDayPerson, k: SortKey): string => {
+    if (k === 'name') return p.row.group.name ?? '';
+    if (k === 'unit') return p.row.group.unitName ?? '';
+    if (k === 'customer') return followCustomerOf(p.row.group.rounds)?.name ?? '';
+    if (k === 'result') return resultOf(p, kind);
+    return whoOf(p, kind);
+  };
   const ofKind = people.filter((p) => p.kind === kind);
+  if (sort) {
+    // ค่าว่างอยู่ท้ายเสมอ ไม่ว่าเรียงทางไหน
+    ofKind.sort((a, b) => {
+      const x = valueOf(a.person, sort.key);
+      const y = valueOf(b.person, sort.key);
+      if (!x || !y) return x ? -1 : y ? 1 : 0;
+      return sort.dir === 'asc' ? COLLATOR.compare(x, y) : COLLATOR.compare(y, x);
+    });
+  }
+  const toggleSort = (k: SortKey) => {
+    setSort((s) => (s?.key === k ? { key: k, dir: s.dir === 'asc' ? 'desc' : 'asc' } : { key: k, dir: 'asc' }));
+    setPage(1);
+  };
+  const head = (k: SortKey, label: string, className: string) => {
+    const on = sort?.key === k;
+    const Icon = !on ? ArrowUpDown : sort.dir === 'asc' ? ArrowUp : ArrowDown;
+    return (
+      <th className={className} aria-sort={on ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'}>
+        <Button
+          type="button"
+          variant="ghost"
+          size="xs"
+          className={cn('-ml-2.5 font-medium', on ? 'text-foreground' : 'text-muted-foreground')}
+          onClick={() => toggleSort(k)}
+          data-testid={`follow-done-sort-${k}`}
+        >
+          {label}
+          <Icon aria-hidden />
+        </Button>
+      </th>
+    );
+  };
   const pageCount = Math.max(1, Math.ceil(ofKind.length / PAGE));
   const safePage = Math.min(page, pageCount);
   const shown = ofKind.slice((safePage - 1) * PAGE, safePage * PAGE);
@@ -117,11 +161,11 @@ export default function FollowDayDoneCard({
         <table className="min-w-full border-collapse text-xs">
           <thead>
             <tr className="border-b border-border/70 text-left text-[11px] text-muted-foreground">
-              <th className="px-4 py-2 font-medium md:px-5">ชื่อ</th>
-              <th className="px-3 py-2 font-medium">หน่วยงาน</th>
-              {withCustomer ? <th className="px-3 py-2 font-medium">ลูกค้า</th> : null}
-              <th className="px-3 py-2 font-medium">ผล</th>
-              <th className="px-3 py-2 font-medium">ใครจัดการ</th>
+              {head('name', 'ชื่อ', 'px-4 py-1 font-medium md:px-5')}
+              {head('unit', 'หน่วยงาน', 'px-3 py-1 font-medium')}
+              {withCustomer ? head('customer', 'ลูกค้า', 'px-3 py-1 font-medium') : null}
+              {head('result', 'ผล', 'px-3 py-1 font-medium')}
+              {head('who', 'ใครจัดการ', 'px-3 py-1 font-medium')}
               <th className="px-4 py-2 md:px-5" />
             </tr>
           </thead>
