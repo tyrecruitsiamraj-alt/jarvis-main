@@ -170,9 +170,11 @@ export function SoGroupFilterPicker({
   }
   return (
     <div className="space-y-2" data-testid={`${testPrefix}-groups`}>
-      <div className="grid gap-2 sm:grid-cols-3">
-        <div className="space-y-1">
-          <Label className="text-xs text-muted-foreground">ธุรกิจ</Label>
+      {/* ตัวกรอง 3 ช่องแถวเดียว ป้ายไม่ตัดบรรทัด ช่องเลือกตรงแนวกัน · คอลัมน์แคบ = ลงแถวใหม่ทั้งช่อง ไม่บีบจนค่าในช่องขาด
+          (เจ้าของ 8 ธ.ค. 2569 "เวลาจัดเรียงมันต้องตรงกัน Grid รักษาแนวหน่อย") */}
+      <div className="flex flex-wrap gap-2">
+        <div className="min-w-32 flex-1 space-y-1">
+          <Label className="block whitespace-nowrap text-xs text-muted-foreground">ธุรกิจ</Label>
           <FieldSelect
             value={bu ?? NONE_KEY}
             onChange={(v) => setBuPick(v === NONE_KEY ? null : v)}
@@ -182,8 +184,8 @@ export function SoGroupFilterPicker({
             options={bus.map((b) => ({ value: b.value ?? NONE_KEY, label: b.label }))}
           />
         </div>
-        <div className="space-y-1">
-          <Label className="text-xs text-muted-foreground">เอกชน / ราชการ</Label>
+        <div className="min-w-36 flex-1 space-y-1">
+          <Label className="block whitespace-nowrap text-xs text-muted-foreground">เอกชน / ราชการ</Label>
           <FieldSelect
             value={sector ?? NONE_KEY}
             onChange={(v) => setSectorPick(v === NONE_KEY ? null : (v as UnitSector))}
@@ -193,8 +195,8 @@ export function SoGroupFilterPicker({
             options={sectors.map((x) => ({ value: x.value ?? NONE_KEY, label: x.label }))}
           />
         </div>
-        <div className="space-y-1">
-          <Label className="text-xs text-muted-foreground">จังหวัด</Label>
+        <div className="min-w-44 flex-1 space-y-1">
+          <Label className="block whitespace-nowrap text-xs text-muted-foreground">จังหวัด</Label>
           <FieldSelect
             value={prov || ALL_PROVINCES}
             onChange={(v) => setProvince(v === ALL_PROVINCES ? '' : v)}

@@ -831,11 +831,12 @@ export function AutopostBody({
                         const tone = w.online ? TONE.success : TONE.neutral;
                         return (
                           <SelectItem key={w.name} value={w.name} disabled={!w.online}>
-                            <span className="flex items-center gap-2">
+                            {/* บรรทัดเดียวเสมอ — ชื่อเครื่อง/สถานะห้ามตัดบรรทัด ส่วนท้ายยาวไป = ตัดเป็น … (เจ้าของ 8 ธ.ค. 2569 ช่องสูงเกินเพราะตัด 2 บรรทัด) */}
+                            <span className="flex min-w-0 items-center gap-2 whitespace-nowrap">
                               <span className={cn('h-2 w-2 shrink-0 rounded-full', tone.dot)} aria-hidden />
-                              <span className="text-foreground">{w.name}</span>
-                              <span className={cn('text-xs font-medium', tone.value)}>{w.online ? 'ออนไลน์' : soWorkerOfflineText(w)}</span>
-                              <span className="text-xs text-muted-foreground">{extra}</span>
+                              <span className="shrink-0 text-foreground">{w.name}</span>
+                              <span className={cn('shrink-0 text-xs font-medium', tone.value)}>{w.online ? 'ออนไลน์' : soWorkerOfflineText(w)}</span>
+                              <span className="min-w-0 truncate text-xs text-muted-foreground">{extra}</span>
                             </span>
                           </SelectItem>
                         );
@@ -845,7 +846,7 @@ export function AutopostBody({
                 )}
               </div>
               <div className="space-y-2">
-                <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
                   <p className="text-sm font-medium text-foreground">กลุ่ม Facebook</p>
                   {account && cap !== null ? (
                     <span className={cn('text-xs tabular-nums', picked.length > cap ? TONE.danger.value : DASH.muted)} data-testid="autopost-group-count">
