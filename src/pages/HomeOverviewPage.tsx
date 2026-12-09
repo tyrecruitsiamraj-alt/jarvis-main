@@ -23,6 +23,7 @@ import ExecDrill, { useDrill } from '@/components/home-exec/ExecDrill';
 import JourneyNamesDialog from '@/components/dashboard-trends/JourneyNamesDialog';
 import TimeDrillSheet from '@/components/home-overview/TimeDrillSheet';
 import { isDrillBoxKey, type DrillBoxKey } from '@/lib/homeDrill';
+import { fetchHomeDrill } from '@/lib/homeDrillApi';
 import FollowNamesDialog from '@/components/home-overview/FollowNamesDialog';
 import type { FollowBucketKey } from '@/lib/homeLumosSummary';
 import {
@@ -232,6 +233,13 @@ const HomeOverviewPage: React.FC<{
   // ผู้ใช้ BU เดียว: หน้าส่ง bu=null แต่เซิร์ฟเวอร์ตอบ BU ที่ล็อกไว้ (ไม่มีตัวเลือก) — เดิมเทียบ bu ตรง ๆ แล้วผู้สมัครค้าง "กำลังโหลด" ตลอด (ตรวจ 10 พ.ย. 2569)
   const roBuOk = (r: NonNullable<typeof ro>) => r.bu === bu || (bu === null && r.bu != null && !r.buChoices?.length);
   const roNow = ro && roWin && ro.window.from === roWin.from && ro.window.to === roWin.to && roBuOk(ro) ? ro : null;
+  // โหลดข้อมูลป๊อปการ์ดรายชื่อไว้ก่อน หลังเลขบนหน้าขึ้นแล้ว (เจ้าของ 9 ธ.ค. 2569 "พอกดรายชื่อช่วงนี้ไม่ขึ้นมาเลย")
+  // โหลดครั้งแรกจากฐาน ~13 วิ · server จำไว้ 2 นาที ⇒ กดการ์ดแล้วไม่ต้องรอ · พังไม่เป็นไร กดแล้วโหลดใหม่เอง
+  const roReady = roNow !== null;
+  useEffect(() => {
+    if (!v5 || !roReady) return;
+    fetchHomeDrill(bu).catch(() => undefined);
+  }, [v5, roReady, bu]);
   const apps = useMemo(() => (roNow?.apps ? appsInWindow(roNow.apps, range.from, range.to) : null), [roNow, range]);
   const funnel = useMemo(() => (apps ? buildApplicantFunnel(apps) : null), [apps]);
   const backlog = roNow?.backlog ?? null;

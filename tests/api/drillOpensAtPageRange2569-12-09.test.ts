@@ -36,5 +36,7 @@ describe('ป๊อปเปิดที่ช่วงวันที่บน�
   it('หน้าหลักส่งช่วงวันที่เข้าป๊อป (ไม่เลือกวันที่ = ไม่ส่ง)', () => {
     expect(readFileSync('src/pages/HomeOverviewPage.tsx', 'utf8')).toContain('range={win.from ? range : null}');
     expect(readFileSync('src/components/home-overview/TimeDrillSheet.tsx', 'utf8')).toContain('setScope(drillScopeOfRange(range))');
+    // โหลดข้อมูลป๊อปไว้ก่อนหลังเลขบนหน้าขึ้น — กดแล้วไม่ต้องรอ 13 วิ
+    expect(readFileSync('src/pages/HomeOverviewPage.tsx', 'utf8')).toContain('fetchHomeDrill(bu).catch(() => undefined)');
   });
 });
