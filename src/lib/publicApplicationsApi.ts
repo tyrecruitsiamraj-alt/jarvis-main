@@ -589,6 +589,22 @@ export async function updateApplicationProfile(
   return ((await r.json()) as { item: PublicApplication }).item;
 }
 
+/**
+ * ย้าย BU ของผู้สมัครที่ไม่ผูกใบขอ (เจ้าของ Choice 8 ธ.ค. 2569 "คนกดย้าย BU เอง")
+ * server เช็กสิทธิ์ BU ปลายทาง + จด log ว่าใครย้าย · ผูกใบขอแล้วย้ายไม่ได้
+ */
+export async function moveApplicationBu(id: string, bu: string): Promise<PublicApplication> {
+  const r = await apiFetch('/api/job-applications', {
+    method: 'PATCH',
+    body: JSON.stringify({ id, move_bu: bu }),
+  });
+  if (!r.ok) {
+    const body = (await r.json().catch(() => null)) as { message?: string } | null;
+    throw new Error(body?.message || 'ย้าย BU ไม่สำเร็จ');
+  }
+  return ((await r.json()) as { item: PublicApplication }).item;
+}
+
 /** แท็บ "ประวัติการสมัคร" — ใบอื่นของเบอร์เดียวกัน (เฉพาะที่ผู้ใช้มีสิทธิ์เห็น) */
 export type ApplicantHistoryItem = {
   id: string;

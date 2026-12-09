@@ -16,6 +16,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import DateSelectDmyBe from '@/components/shared/DateSelectDmyBe';
+import ApplicantBuMover from '@/components/recruit-rm/ApplicantBuMover';
 import ApplicantInfoPanel from '@/components/recruit-rm/ApplicantInfoPanel';
 import ApplicantPhoneFix from '@/components/recruit-rm/ApplicantPhoneFix';
 import {
@@ -842,6 +843,8 @@ export default function ApplicantContactDialog({
             recruiterName={recruiterName}
             jobRecruiterName={jobRecruiterName === undefined ? recruiterName : jobRecruiterName}
           />
+          {/* ย้าย BU ของผู้สมัครที่ไม่ผูกใบขอ (Choice 8 ธ.ค. 2569) — ผูกใบขอแล้วไม่แสดง */}
+          <ApplicantBuMover application={a} onMoved={onSaved} />
           {/* กล่อง "ส่งเอกสาร" ถอดออกจากป๊อปนี้ (เจ้าของ 26 พ.ย. 2569 "ถอดออกด้วย") — ส่งเอกสารจากปุ่มบนแถวแท็บการติดต่อ (`docsApp` ใน RmWorkspace) */}
           {/* ยกเลิกข้อมูลผู้สมัคร (รูป iRecruit · Choice "ซ่อนจากรายชื่อหลัก กู้คืนได้" 4 ต.ค. 2569) */}
           {mode === 'profile' && !a.cancelled_at ? (

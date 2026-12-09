@@ -15220,3 +15220,10 @@ Choice: ข้อ 5 "เหลือแค่ที่ยังไม่จบ" 
 - 9 ธ.ค. 2569 เจ้าของ Choice "Dashboard กราฟรายเดือนของกล่องใบขอทั้งหมด" — **กด "ใบขอทั้งหมด" = ตารางรายเดือนสมการเดียวกับกล่อง** ยกมา + ขอใหม่ + ขอคนแทน − ปิดแล้ว − ยกเลิก = เหลือหา (อัตรา) · เหลือหาปลายเดือน = ยกมาเดือนถัดไป · แถวรวม (ยกมาเดือนแรก · ผลบวก · เหลือหาเดือนสุดท้าย) = กล่อง
   · ตัวคิด `src/lib/dashboard/workFlow.ts` (`workFlowMonthWindows` · `toWorkFlowMonthRow` · `buildFlowMonths` · `scopeWorkFlowMonths` · `workFlowReplacementByMonth`) · `?flow=1` ส่ง `months` เพิ่ม (`api/_lib/dashboardWorkFlow.ts`) · จอ `src/components/dashboard/analytics/DashboardWorkFlowMonths.tsx` (**ใหม่**) · กราฟเดิม `DashboardWorkMonths` = ทางถอยเมื่อไม่มีสมการเดียว (`?done=cohort` / `?done=event`)
   · 🔴 ช่วงหลายเดือน: คนแทนของกล่อง = ผลรวมรายเดือน (`workFlowRowsOf(..., replacementOf)`) — ใบที่ ERP ปิดเพราะแจ้งเข้าครบเดือนหนึ่งแล้วมีคนแจ้งเข้าเดือนถัดไป ช่วงยาวรวดเดียวจะกลืนเป็นหาได้ของใบ · ⚠️ ห้ามแก้ด้วยการตัดแจ้งเข้าที่วันปิดใบ: ERP ลงวันปิดใบ (update_date) ก่อนวันแจ้งเข้าจริงได้ ทำคนตัวจริงกลายเป็นคนแทนซ้ำ (ลองแล้ว LBD พ.ย. เกิน 25) · เทสต์ `tests/api/dashboardWorkFlowMonths2569-12-09.test.ts`
+
+## ย้าย BU ของผู้สมัครที่ไม่ผูกใบขอ (9 ธ.ค. 2569)
+
+เจ้าของ Choice 8 ธ.ค. 2569 "คงทุก BU เห็น + คนกดย้าย BU เอง" (ผู้สมัครไม่มี BU ราว 500 คน ส่วนใหญ่ดึงจาก iRecruit)
+- ปุ่ม: `src/components/recruit-rm/ApplicantBuMover.tsx` ในแท็บ "ข้อมูล" ของ `ApplicantContactDialog` · ผูกใบขอแล้วไม่แสดง · เลือก BU → "ย้าย BU" → "ย้ายเลย"
+- server: `patchMoveBu` ใน `api/_handlers/job-applications.ts` (PATCH `{ id, move_bu }`) · เขียนใบได้ + มีสิทธิ์ BU ปลายทาง · `job_id is null` ในคำสั่ง update · audit `job_application.move_bu`
+- ระบบไม่เดา BU ให้ (กติกา 24 พ.ย.) · เทสต์ `src/components/recruit-rm/ApplicantBuMover.test.tsx`

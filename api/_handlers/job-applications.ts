@@ -1,4 +1,4 @@
-import { APP_DEPARTMENT_CODES } from '../../src/lib/departmentCodes.js';
+import { APP_DEPARTMENT_CODES, normalizeAppDepartmentCode } from '../../src/lib/departmentCodes.js';
 import { loadAiAgePolicy } from '../_lib/aiAgePolicyStore.js';
 import { makeLimiter } from '../_lib/limiter.js';
 import { checkFunctionAccess } from '../_lib/roleFunctionGrants.js';
@@ -1554,6 +1554,48 @@ async function patchProfile(req: AuthedReq, res: ApiRes, id: string, raw: unknow
 }
 
 /**
+ * PATCH `{ id, move_bu }` — ย้าย BU ของผู้สมัครที่ไม่ผูกใบขอ (เจ้าของ Choice 8 ธ.ค. 2569
+ * "คงทุก BU เห็น + คนกดย้าย BU เอง" · ไม่มี BU ราว 500 คน ส่วนใหญ่ดึงจาก iRecruit)
+ * ระบบไม่เดา BU ให้ (กติกา 24 พ.ย.) · ผูกใบขอ = BU ตามใบขอ ย้ายไม่ได้ · ต้องเขียนใบนี้ได้ + มีสิทธิ์ BU ปลายทาง
+ * ย้ายแล้วคนที่ไม่เห็น BU ปลายทางจะมองไม่เห็นคนนี้อีก (ตั้งใจ) · จด audit ค่าก่อน/หลัง
+ */
+async function patchMoveBu(req: AuthedReq, res: ApiRes, id: string, raw: unknown) {
+  const toBu = normalizeAppDepartmentCode(typeof raw === 'string' ? raw : null);
+  if (!toBu) return sendError(res, 400, 'Bad request', 'ต้องเลือก BU');
+  const { rows } = await dbQuery<{ job_id: string | null; department_code: string | null }>(
+    `select job_id, department_code, created_by_name from ${tbl} where id = $1 limit 1`,
+    [id],
+  );
+  const cur = rows[0];
+  if (!cur) return sendError(res, 404, 'Not found');
+  if (!(await isApplicationInWriteScope(req.user, cur))) return sendError(res, 403, 'Forbidden', OUT_OF_SCOPE);
+  if (cur.job_id) return sendError(res, 409, 'Conflict', 'ผู้สมัครที่ผูกใบขอ ใช้ BU ตามใบขอ ย้ายไม่ได้');
+  const dept = await loadUserDepartmentScope(req.user);
+  if (dept.mode !== 'all' && !(dept.mode === 'code' && dept.codes.includes(toBu))) {
+    return sendError(res, 403, 'Forbidden', `ย้ายไป ${toBu} ไม่ได้ ไม่มีสิทธิ์ BU นี้`);
+  }
+  const from = (cur.department_code ?? '').trim().toUpperCase() || null;
+  if (from !== toBu) {
+    // job_id is null ซ้ำในคำสั่ง — กันใบที่เพิ่งถูกผูกใบขอระหว่างกด
+    const upd = await dbQuery<{ id: string }>(
+      `update ${tbl} set department_code = $2, updated_at = now() where id = $1 and job_id is null returning id`,
+      [id, toBu],
+    );
+    if (upd.rows.length === 0) return sendError(res, 409, 'Conflict', 'ผู้สมัครที่ผูกใบขอ ใช้ BU ตามใบขอ ย้ายไม่ได้');
+    await auditFromAuthed(req, {
+      action: 'job_application.move_bu',
+      entityType: 'job_application',
+      entityId: id,
+      before: { department_code: from },
+      after: { department_code: toBu },
+    });
+  }
+  const out = await queryWithLegacyFallback(`select {{cols}} from ${tbl} a where a.id = $1`, [id]);
+  if (!out[0]) return sendError(res, 404, 'Not found');
+  return res.status(200).json({ item: toApplication(out[0], req.user.sub), from, to: toBu });
+}
+
+/**
  * ยกเลิกข้อมูลผู้สมัคร (ซ่อนจากรายชื่อหลัก) / กู้คืน — Choice ของเจ้าของ 4 ต.ค. 2569
  * จำกัดตาม BU เหมือนทุก action · บันทึก audit ว่าใครกด (ประวัติไม่โชว์บนจอ)
  */
@@ -1612,6 +1654,8 @@ async function patchStatus(req: AuthedReq, res: ApiRes) {
   if (b.profile !== undefined) return patchProfile(req, res, id, b.profile);
   // ยกเลิกข้อมูลผู้สมัคร / กู้คืน (135 · 4 ต.ค. 2569) — ซ่อนจากรายชื่อหลัก AI ไม่โทรเอง
   if (typeof b.cancelled === 'boolean') return patchCancelled(req, res, id, b.cancelled, b.cancel_reason);
+  // ย้าย BU ของผู้สมัครที่ไม่ผูกใบขอ (Choice 8 ธ.ค. 2569)
+  if (b.move_bu !== undefined) return patchMoveBu(req, res, id, b.move_bu);
 
   const hasStatus = b.status !== undefined;
   const hasNote = b.admin_note !== undefined;
