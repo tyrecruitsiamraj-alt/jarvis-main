@@ -433,10 +433,10 @@ const HomePage: React.FC = () => {
       ) : variant === 'exec' ? (
         <HomeExecPage />
       ) : variant === 'v6' ? (
-        // โฉมเดโม 5 แท็บ (เจ้าของ 8 ธ.ค. 2569 · ค่าตั้งต้น) — ข้อมูล/แผงชุดเดียวกับ v5 วางใหม่
+        // โฉมเดโม 5 แท็บ (เจ้าของ 8 ธ.ค. 2569 · ขึ้นแบบซ่อน `?home=v6`) — ข้อมูล/แผงชุดเดียวกับ v5 วางใหม่
         <HomeOverviewPage layout="v6" />
       ) : variant === 'v5' ? (
-        // โฉมต้นแบบ SO Recruit (10 พ.ย. 2569) — ทางถอย `?home=v5`
+        // โฉมต้นแบบ SO Recruit (10 พ.ย. 2569) — ข้อมูล/การกดชุดเดียวกับหน้าหลักสรุป ต่างแค่หน้าตา
         <HomeOverviewPage layout="v5" />
       ) : (
         <HomeOverviewPage />

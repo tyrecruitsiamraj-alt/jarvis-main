@@ -15142,7 +15142,7 @@ Choice: ข้อ 5 "เหลือแค่ที่ยังไม่จบ" 
 
 | ไฟล์ | ทำอะไร |
 |---|---|
-| `src/lib/homeV3.ts` · `src/pages/HomePage.tsx` | ค่าตั้งต้นของ `/` = `v6` · โฉม Codex เดิม = `?home=v5` (ทางถอย ไม่จำ) · ทางถอยเก่าทุกตัวยังอยู่ |
+| `src/lib/homeV3.ts` · `src/pages/HomePage.tsx` | `?home=v6` = โฉมเดโม (ขึ้นแบบซ่อนให้เจ้าของดูก่อน พิมพ์เองเท่านั้น ไม่จำ) · ค่าตั้งต้นยัง `v5` จนเจ้าของเคาะ |
 | `src/pages/HomeOverviewPage.tsx` | `layout="v6"` ใช้ state/ตัวดึง/ป๊อปของ v5 ทั้งหมด — ก้อน JSX ของ v5 ถูกยกเป็นตัวแปร (`kpiMoney` `ledgerCard` `funnelCard` ฯลฯ) แล้วส่งเข้า `HomeStandardView` · ห้ามเพิ่ม `<TabsTrigger value=` ในไฟล์นี้ (เทสต์นับ 4 ตัว) แท็บใหม่อยู่ในไฟล์ view |
 | `src/components/home-standard/HomeStandardView.tsx` | หัวไล่สี (ใบสมัคร + AI โทรแล้ว) · งานที่ต้องตาม · ช่องทาง 4 อันดับ · แท็บ `?tab=` req/order/channel/follow/area |
 | `src/components/home-standard/HsRequestsTab.tsx` | แท็บใบขอ + แท็บพื้นที่ (`HsAreaTab`) · ยอดเหลือหาย้อนหลัง = ยอดที่จดทุกคืน (`recruit-stuck` part=daily) ก่อนเริ่มจด = ขีด |
