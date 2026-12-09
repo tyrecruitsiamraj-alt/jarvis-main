@@ -77,12 +77,18 @@ export function boxScrapPlaceOf(postings: readonly RecruitPosting[]): string | n
 export default function OrderPostButton({
   job,
   onCaptionSaved,
+  onPostTextSaved,
   defaultKind = 'autopost',
   onSent,
   onLinksChanged,
   box = null,
 }: {
   job: JobRequest;
+  /**
+   * ข้อความโพสต์ลงฐานแล้ว (Autopost หรือโพสต์เอง) — หน้าแม่แปะทับใบขอที่ถืออยู่ สลับแท็บกลับมาจะได้ข้อความล่าสุด
+   * (9 ธ.ค. 2569 เจ้าของ "แก้แคปชั่นแล้ว พอกดเข้ามาใหม่ข้อมูลแคปชั่นมันกลับเป็นเหมือนเดิม")
+   */
+  onPostTextSaved?: (text: string | null) => void;
   /**
    * กล่องลอย (9 ธ.ค. 2569 เจ้าของเลือก "ใช้เลขกล่องแทนเลขใบขอ") — Autopost (phone-box) + Scrap · ไม่มีโพสต์เอง (อยู่ป๊อปทำอะไรไปแล้ว)
    * Scrap: server ออกเลขกล่องและใส่ตำแหน่ง/จังหวัด/รายละเอียดจากประกาศของกล่องเอง (`boxScrapSnapshot`) · จอส่งแค่บัญชี จำนวน เครื่อง
@@ -99,6 +105,22 @@ export default function OrderPostButton({
   onLinksChanged?: () => void;
 }) {
   const [kind, setKind] = React.useState<OrderKind>(defaultKind);
+  /**
+   * ข้อความโพสต์ล่าสุดที่ฟอร์มในนี้บันทึก (`undefined` = ยังไม่ได้บันทึก ใช้ของใบขอ) — สลับ Autopost/โพสต์เอง ฟอร์มเกิดใหม่
+   * ต้องเห็นข้อความที่เพิ่งแก้ ไม่ใช่ของตอนเปิดป๊อป (9 ธ.ค. 2569)
+   */
+  const [postTextSaved, setPostTextSaved] = React.useState<{ text: string | null } | null>(null);
+  const formJob = React.useMemo(
+    () => (postTextSaved ? ({ ...job, post_text_edited: postTextSaved.text } as JobRequest) : job),
+    [job, postTextSaved],
+  );
+  const onFormPostTextSaved = React.useCallback(
+    (text: string | null) => {
+      setPostTextSaved({ text });
+      onPostTextSaved?.(text);
+    },
+    [onPostTextSaved],
+  );
   const actor = actorNameOf(useOptionalAuthUser());
   const [latest, setLatest] = React.useState<JobPostingRequest[] | null>(null);
   const [loadError, setLoadError] = React.useState<string | null>(null);
@@ -284,9 +306,10 @@ export default function OrderPostButton({
         <div data-testid="so-order-autopost">
           <AutopostBody
             embedded
-            job={job}
+            job={formJob}
             box={box}
             onCaptionSaved={onCaptionSaved}
+            onPostTextSaved={onFormPostTextSaved}
             onSent={(item) => {
               setLatest((prev) => [item, ...(prev ?? []).filter((p) => p.request_type !== 'content')]);
               onSent?.(item);
@@ -298,7 +321,7 @@ export default function OrderPostButton({
       ) : kind === 'manual' ? (
         <div className="space-y-3" data-testid="so-order-manual">
           {/* 13 พ.ย. 2569 เจ้าของ "อย่าแยกแบบนี้ ทำเหมือนตอน gen link" — ช่องทางหลัก → รอง → (Facebook Group) กลุ่ม ในที่เดียว */}
-          <ManualPostPanel job={job} onChanged={onLinksChanged} />
+          <ManualPostPanel job={formJob} onChanged={onLinksChanged} onPostTextSaved={onFormPostTextSaved} />
         </div>
       ) : (
         <div className="space-y-3" data-testid="so-order-scrap-form">

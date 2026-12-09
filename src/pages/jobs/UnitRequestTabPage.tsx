@@ -137,7 +137,12 @@ const UnitRequestTabPage: React.FC<{ tab: UnitRequestSubTab }> = ({ tab }) => {
                 <JobPostActionsPanel jobId={job.id} tab={actionsTab} onTabChange={setActionsTab} reloadKey={actionsRev} />
               </section>
               <section className="space-y-3 rounded-2xl border border-border bg-card p-4" data-testid="unit-actions-order">
-                <OrderPostButton job={job} onLinksChanged={() => setActionsRev((n) => n + 1)} />
+                <OrderPostButton
+                  job={job}
+                  onLinksChanged={() => setActionsRev((n) => n + 1)}
+                  // สลับแท็บแล้วกลับมา ต้องเห็นข้อความที่เพิ่งแก้ (9 ธ.ค. 2569)
+                  onPostTextSaved={(t) => setJob((j) => (j ? { ...j, post_text_edited: t } : j))}
+                />
               </section>
             </>
           ) : (

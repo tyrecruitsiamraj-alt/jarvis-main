@@ -47,7 +47,9 @@ describe('แคปชั่นบันทึกด้วยคีย์ที�
     it(`${f} บันทึกข้อความโพสต์ด้วย unitRequestNoteKey`, () => {
       const src = read(f);
       // 8 ธ.ค. 2569 ข้อความโพสต์เก็บ post_text (แยกจากการ์ดผู้สมัคร)
-      expect(src).toMatch(/saveUnitFieldOverridesPatch\(noteKey, \{ post_text/);
+      // 9 ธ.ค. 2569 บันทึกผ่าน usePostTextSaveOnLeave ตัวเดียว (บันทึกตอนปิดฟอร์มด้วย)
+      expect(src).toMatch(/usePostTextSaveOnLeave\(noteKey, /);
+      expect(read('src/hooks/usePostTextSave.ts')).toMatch(/saveUnitFieldOverridesPatch\(key, \{ post_text/);
       // กล่องลอย (8 ธ.ค. 2569) ไม่มีโน้ตใบขอ = null · ใบขอยังใช้คีย์เดิม
       expect(src).toMatch(/const noteKey = (box \? null : )?unitRequestNoteKey\(job\);/);
     });

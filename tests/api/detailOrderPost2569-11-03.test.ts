@@ -9,7 +9,7 @@ describe('ใบขอมีแท็บ Autopost / Scrap / โพสต์เ�
   it('ใช้ OrderPostButton ตัวเดียวกับป๊อปประกาศ + ทำอะไรไปแล้ว · หน้ารายละเอียดไม่มีกล่องนี้แล้ว', () => {
     const tab = readFileSync('src/pages/jobs/UnitRequestTabPage.tsx', 'utf8');
     expect(tab).toContain("{tab === 'actions' ? (");
-    expect(tab).toContain('<OrderPostButton job={job} onLinksChanged={() => setActionsRev((n) => n + 1)} />');
+    expect(tab).toMatch(/<OrderPostButton\s+job=\{job\}\s+onLinksChanged=\{\(\) => setActionsRev\(\(n\) => n \+ 1\)\}/);
     expect(tab).toContain('<JobPostActionsPanel jobId={job.id} tab={actionsTab} onTabChange={setActionsTab} reloadKey={actionsRev} />');
     expect(tab.indexOf('data-testid="unit-actions-done"')).toBeLessThan(tab.indexOf('data-testid="unit-actions-order"'));
     const detail = readFileSync('src/pages/jobs/SiamrajUnitRequestDetailPage.tsx', 'utf8');

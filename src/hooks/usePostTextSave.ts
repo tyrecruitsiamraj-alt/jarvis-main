@@ -1,0 +1,46 @@
+import * as React from 'react';
+import { saveUnitFieldOverridesPatch } from '@/lib/siamrajUnitRequestsApi';
+
+/**
+ * บันทึกข้อความโพสต์ (`post_text` ของใบขอ) — ตัวเดียวของป๊อป Autopost กับโพสต์เอง (9 ธ.ค. 2569)
+ *
+ * เจ้าของ "แก้แคปชั่นแล้ว พอกดเข้ามาใหม่ข้อมูลแคปชั่นมันกลับเป็นเหมือนเดิม" — ต้นเหตุสองข้อ:
+ * 1. บันทึกลงฐานแล้ว แต่ใบขอที่หน้าแม่ถืออยู่ยังเป็นข้อความเก่า ⇒ สลับ Autopost/โพสต์เอง หรือสลับแท็บ ฟอร์มเกิดใหม่จากของเก่า
+ *    ⇒ บันทึกสำเร็จแล้วเรียก `onSaved` ให้หน้าแม่แปะทับ
+ * 2. พิมพ์แล้วปิด/สลับภายใน 0.9 วิ ตัวจับเวลาถูกล้าง ข้อความไม่ถูกบันทึก ⇒ ฟอร์มหายไปตอนยังมีที่ค้างบันทึก = บันทึกทันที
+ *
+ * เปิดดูเฉย ๆ ไม่เขียนฐาน — บันทึกเฉพาะเมื่อมี `dirty` (บทเรียน 27 ก.ย. 2569 ฟอร์มเซฟเองตอนเปิดดู)
+ * คืน `flush(pending)` ไว้ให้ตัวจับเวลาของฟอร์มเรียก
+ */
+export function usePostTextSaveOnLeave(
+  noteKey: string | null,
+  dirty: { text: string | null } | null,
+  onSaved?: (text: string | null) => void,
+): (pending: { text: string | null }) => Promise<void> {
+  const keyRef = React.useRef(noteKey);
+  keyRef.current = noteKey;
+  const dirtyRef = React.useRef(dirty);
+  dirtyRef.current = dirty;
+  const onSavedRef = React.useRef(onSaved);
+  onSavedRef.current = onSaved;
+  /** ข้อความล่าสุดที่ลงฐานแล้ว — กันบันทึกซ้ำตอนฟอร์มหายไป */
+  const savedRef = React.useRef<{ text: string | null } | null>(null);
+
+  const flush = React.useCallback(async (pending: { text: string | null }) => {
+    const key = keyRef.current;
+    if (!key) return;
+    await saveUnitFieldOverridesPatch(key, { post_text: pending.text });
+    savedRef.current = pending;
+    onSavedRef.current?.(pending.text);
+  }, []);
+
+  React.useEffect(
+    () => () => {
+      const pending = dirtyRef.current;
+      if (!pending || savedRef.current === pending) return;
+      void flush(pending).catch(() => undefined);
+    },
+    [flush],
+  );
+  return flush;
+}

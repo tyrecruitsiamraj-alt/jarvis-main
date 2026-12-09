@@ -37,7 +37,8 @@ describe('ปุ่ม แก้ในการ์ดผู้สมัครด
   it('แก้ข้อความ = บันทึก post_text อย่างเดียว · กดปุ่มถึงบันทึก post_caption · ถอนได้', () => {
     for (const f of ['src/components/jobs/AutopostDialog.tsx', 'src/components/jobs/ManualPostPanel.tsx']) {
       const src = read(f);
-      expect(src).toContain('saveUnitFieldOverridesPatch(noteKey, { post_text: pending.text })');
+      expect(src).toContain('usePostTextSaveOnLeave(noteKey, ');
+      expect(read('src/hooks/usePostTextSave.ts')).toContain('saveUnitFieldOverridesPatch(key, { post_text: pending.text })');
       expect(src).not.toContain('{ post_caption: pending.text }');
       expect(src).toContain('<PostCardSync job={job} postText={caption}');
       expect(src).toContain('<ApplyPathLine job={job} linkWhere={parts.caption}');

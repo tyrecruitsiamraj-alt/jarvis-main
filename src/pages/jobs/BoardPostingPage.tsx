@@ -1047,6 +1047,8 @@ export const BoardPostingSteps: React.FC<BoardPostingStepsProps> = ({
                 caption={postText}
                 onLinksChanged={() => void loadPostings()}
                 onCaptionSaved={(t) => setPublicPatch((p) => ({ ...p, public_post_text: t ?? undefined }))}
+                // สลับแท็บตรวจสอบ/รายชื่อแล้วกลับมา ฟอร์มเกิดใหม่จากใบนี้ — ต้องเป็นข้อความที่เพิ่งแก้ (9 ธ.ค. 2569)
+                onPostTextSaved={(t) => setPublicPatch((p) => ({ ...p, post_text_edited: t }))}
               />
             ) : (
               <Loading />

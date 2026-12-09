@@ -24,7 +24,7 @@ describe('Gen link รวมในกล่อง Autopost / Scrap', () => {
     const order = read('src/components/jobs/OrderPostButton.tsx');
     expect(order).toContain("{KIND_OPTIONS.filter((o) => !box || o.value !== 'manual').map((o) => ("); // 9 ธ.ค. 2569 ปุ่มเรียงแถวแทนช่องเลือก
     expect(order).not.toContain("label: 'ช่องทางอื่น (Tiktok · Facebook Page · LINE · Webjob …)'");
-    expect(order).toContain('<ManualPostPanel job={job} onChanged={onLinksChanged} />');
+    expect(order).toContain('<ManualPostPanel job={formJob} onChanged={onLinksChanged} onPostTextSaved={onFormPostTextSaved} />');
     expect(read('src/components/jobs/ApplyLinksPanel.tsx')).not.toContain('formOpen');
   });
 

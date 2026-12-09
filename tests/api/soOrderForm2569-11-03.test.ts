@@ -47,6 +47,6 @@ describe('ฟอร์มเดียว 3 ที่', () => {
     for (const t of ['บัญชี Facebook</p>', 'เครื่อง</p>', 'กลุ่ม Facebook</p>']) expect(dialog).toContain(t);
     expect(dialog).toContain('<OrderPostButton key={job.id} job={job} defaultKind="autopost" onSent={onSent} />');
     expect(readFileSync('src/components/jobs/BoardJobCard.tsx', 'utf8')).toContain('Autopost / Scrap / โพสต์เอง');
-    expect(readFileSync('src/pages/jobs/UnitRequestTabPage.tsx', 'utf8')).toContain('<OrderPostButton job={job}');
+    expect(readFileSync('src/pages/jobs/UnitRequestTabPage.tsx', 'utf8')).toMatch(/<OrderPostButton\s+job=\{job\}/);
   });
 });

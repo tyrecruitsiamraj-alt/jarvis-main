@@ -16,7 +16,8 @@ import { applyLinkPath, recruitChannelLabel, type RecruitChannelMatch, type Recr
 import { AUTOPOST_LINK_PLACEHOLDER, savedPostTextOf } from '@/lib/postText';
 import { AUTOPOST_CAPTION_MAX, buildAutopostCaption, buildShortPostText, SHORT_POST_MAX } from '@/lib/autopostCaption';
 import { FieldSelect } from '@/components/shared/FieldSelect';
-import { saveUnitFieldOverridesPatch, unitRequestNoteKey } from '@/lib/siamrajUnitRequestsApi';
+import { unitRequestNoteKey } from '@/lib/siamrajUnitRequestsApi';
+import { usePostTextSaveOnLeave } from '@/hooks/usePostTextSave';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { ensureSoGroupLinks } from '@/lib/soGroupLinks';
@@ -57,7 +58,16 @@ type Row = { key: string; name: string; group: SoOptGroup | null; link: RecruitP
  * ข้อความ = ที่แก้บันทึกไว้กับใบขอ (ช่อง "ข้อความประกาศ" ของ Autopost) · ไม่เคยแก้ = ข้อความที่ระบบร่าง
  * รูป (17 พ.ย. 2569 · `PostImageField`): ใส่รูป/โหลดรูป ทั้งตอนเลือกและหลังเตรียมโพสต์ · รูปเดียวกับ Autopost ของใบนี้
  */
-export default function ManualPostPanel({ job, onChanged }: { job: JobRequest; onChanged?: () => void }) {
+export default function ManualPostPanel({
+  job,
+  onChanged,
+  onPostTextSaved,
+}: {
+  job: JobRequest;
+  onChanged?: () => void;
+  /** ข้อความโพสต์ลงฐานแล้ว — หน้าแม่แปะทับใบขอที่ถืออยู่ (`usePostTextSaveOnLeave` · 9 ธ.ค. 2569) */
+  onPostTextSaved?: (text: string | null) => void;
+}) {
   const looked = useRecruiterContact(job.recruiter_contact ? null : job.recruiter_name);
   const contact = job.recruiter_contact ?? looked;
   /**
@@ -110,6 +120,18 @@ export default function ManualPostPanel({ job, onChanged }: { job: JobRequest; o
   React.useEffect(() => {
     if (!edited) setCaption(draft);
   }, [draft, edited]);
+
+  /**
+   * ใบขอที่หน้าแม่ถืออยู่ได้ข้อความใหม่ (อีกฟอร์มบันทึกไว้ เช่น แก้ในAutopostแล้วสลับมา · 9 ธ.ค. 2569) — ฟอร์มนี้ยังไม่ได้พิมพ์ = ใช้ข้อความใหม่
+   * กำลังพิมพ์อยู่ (`dirty`) = ไม่ทับของที่คนพิมพ์
+   */
+  React.useEffect(() => {
+    if (dirty) return;
+    const mine = edited ? caption.trim() || null : null;
+    if (mine === saved) return;
+    setCaption(saved ?? draft);
+    setEdited(Boolean(saved));
+  }, [saved]); // eslint-disable-line react-hooks/exhaustive-deps
   /**
    * แบบโพสต์ (เจ้าของ 8 ธ.ค. 2569 Choice "โพสต์เองแบบสั้น + คอมเมนต์") — ข้อความสั้น ≤130 ตัว (โพสต์พื้นหลังสี)
    * แล้วข้อความเต็ม + ลิงก์สมัครไปวางเป็นคอมเมนต์แรก · ข้อความสั้นแก้ได้ ไม่บันทึกกับใบขอ (ร่างใหม่ทุกครั้งที่เปิด)
@@ -126,13 +148,14 @@ export default function ManualPostPanel({ job, onChanged }: { job: JobRequest; o
   const captionBad = parts.caption !== null && (!caption.includes(AUTOPOST_LINK_PLACEHOLDER) || caption.length > AUTOPOST_CAPTION_MAX);
   // คีย์เดียวกับที่ API อ่านกลับ — ใบขอล่วงหน้าใช้ siamraj-pre:<เลข> (13 พ.ย. 2569 แคปชั่น Bitkub เด้งกลับเพราะเคยบันทึกด้วยเลขเปล่า)
   const noteKey = unitRequestNoteKey(job);
+  const flushCaption = usePostTextSaveOnLeave(noteKey, dirty, onPostTextSaved);
   React.useEffect(() => {
     if (!dirty) return;
     if (!noteKey) return;
     const pending = dirty;
     const t = window.setTimeout(() => {
       setCaptionSave('saving');
-      saveUnitFieldOverridesPatch(noteKey, { post_text: pending.text })
+      flushCaption(pending)
         .then(() => {
           setCaptionSave('saved');
           setDirty((cur) => (cur === pending ? null : cur));
@@ -140,7 +163,7 @@ export default function ManualPostPanel({ job, onChanged }: { job: JobRequest; o
         .catch(() => setCaptionSave('error'));
     }, 900);
     return () => window.clearTimeout(t);
-  }, [dirty, noteKey]);
+  }, [dirty, noteKey, flushCaption]);
   const [groups, setGroups] = React.useState<SoOptGroup[] | null>(null);
   const [postings, setPostings] = React.useState<RecruitPosting[] | null>(null);
   const [picked, setPicked] = React.useState<string[]>([]);

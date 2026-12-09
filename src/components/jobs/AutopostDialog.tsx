@@ -24,7 +24,8 @@ import { jobPostingBody } from '@/lib/recruitPostingDraft';
 import { ensureSoGroupLinks } from '@/lib/soGroupLinks';
 import { releaseJobsToPublic } from '@/lib/jobPublicReleaseApi';
 import { AUTOPOST_LINK_PLACEHOLDER, savedPostTextOf } from '@/lib/postText';
-import { saveUnitFieldOverridesPatch, unitRequestNoteKey } from '@/lib/siamrajUnitRequestsApi';
+import { unitRequestNoteKey } from '@/lib/siamrajUnitRequestsApi';
+import { usePostTextSaveOnLeave } from '@/hooks/usePostTextSave';
 import { applyLinkPath, type RecruitPosting } from '@/lib/recruitPostings';
 import {
   composeJobSnapshot,
@@ -162,10 +163,16 @@ export function AutopostBody({
   onClose,
   embedded = false,
   onCaptionSaved,
+  onPostTextSaved,
   onOrderChanged,
   box = null,
 }: {
   job: JobRequest;
+  /**
+   * ข้อความโพสต์ (`post_text`) บันทึกลงฐานแล้ว — หน้าแม่แปะทับใบขอที่ถืออยู่ (9 ธ.ค. 2569 เจ้าของ "แก้แคปชั่นแล้วกดเข้ามาใหม่กลับเป็นเหมือนเดิม")
+   * ไม่แปะ = สลับ Autopost/โพสต์เอง หรือสลับแท็บแล้วฟอร์มเกิดใหม่จากใบขอเก่าในหน่วยความจำ ข้อความที่แก้หาย
+   */
+  onPostTextSaved?: (text: string | null) => void;
   /** กล่องลอย — ดู `AutopostBox` */
   box?: AutopostBox | null;
   onSent?: (item: JobPostingRequest) => void;
@@ -232,6 +239,7 @@ export function AutopostBody({
   // คีย์เดียวกับที่ API อ่านกลับ — ใบขอล่วงหน้าใช้ siamraj-pre:<เลข> (13 พ.ย. 2569 แคปชั่น Bitkub เด้งกลับเพราะเคยบันทึกด้วยเลขเปล่า)
   // กล่องลอยไม่มีที่บันทึกข้อความต่อใบ — แก้ข้อความได้ แต่ไม่บันทึก
   const noteKey = box ? null : unitRequestNoteKey(job);
+  const flushCaption = usePostTextSaveOnLeave(noteKey, captionDirty, onPostTextSaved);
   React.useEffect(() => {
     if (!captionDirty) return;
     if (!noteKey) return;
@@ -239,7 +247,7 @@ export function AutopostBody({
     const t = window.setTimeout(() => {
       setCaptionSave('saving');
       // เก็บเป็นข้อความโพสต์ (`post_text`) ไม่ใช่การ์ดผู้สมัคร — การ์ดเปลี่ยนเมื่อกด "แก้ในการ์ดผู้สมัครด้วย" (8 ธ.ค. 2569)
-      saveUnitFieldOverridesPatch(noteKey, { post_text: pending.text })
+      flushCaption(pending)
         .then(() => {
           setCaptionSave('saved');
           setCaptionDirty((cur) => (cur === pending ? null : cur));
@@ -247,7 +255,7 @@ export function AutopostBody({
         .catch(() => setCaptionSave('error'));
     }, 900);
     return () => window.clearTimeout(t);
-  }, [captionDirty, noteKey]);
+  }, [captionDirty, noteKey, flushCaption]);
   const [busy, setBusy] = React.useState<'send' | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   const [sent, setSent] = React.useState<JobPostingRequest | null>(null);
@@ -346,6 +354,20 @@ export function AutopostBody({
     // ⇒ ลิงก์สมัครทุกอันในข้อความ = ลิงก์ที่เลือกอยู่เสมอ (รวมตัวแทนลิงก์)
     else setCaption((c) => syncCaptionLink(c, captionLink));
   }, [draft, captionLink, captionEdited]);
+  /**
+   * ใบขอที่หน้าแม่ถืออยู่ได้ข้อความใหม่ (แก้ในโพสต์เองแล้วสลับมา · 9 ธ.ค. 2569 เจ้าของ "กดเข้ามาใหม่กลับเป็นเหมือนเดิม")
+   * ฟอร์มนี้ยังไม่ได้พิมพ์ = ใช้ข้อความใหม่ (ลิงก์สมัคร = ลิงก์ที่เลือกอยู่) · กำลังพิมพ์ (`captionDirty`) = ไม่ทับ
+   */
+  React.useEffect(() => {
+    if (captionDirty) return;
+    if (savedCaption === null) {
+      setCaptionEdited(false);
+      return;
+    }
+    const next = syncCaptionLink(savedCaption, captionLink);
+    setCaption((c) => (c.trim() === next.trim() ? c : next));
+    setCaptionEdited(true);
+  }, [savedCaption]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ลิงก์ไม่ต้องมีก่อนแล้ว — กดส่งสร้างให้ (ใบที่ข้อมูลขาดยังกดส่งไม่ได้ · เจ้าของ 3 พ.ย. 2569 Choice)
   const missing = box ? (openPosting ? [] : ['ประกาศของกล่อง — กด Gen link ของกล่องก่อน']) : autopostMissing(job, { hasLink: true });
