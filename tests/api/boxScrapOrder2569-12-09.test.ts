@@ -91,11 +91,25 @@ describe('หน้าจอ', () => {
     expect(d).toContain('<OrderPostButton key={`standalone:${box.kind}`} job={boxPseudoJob(box)} box={box} defaultKind="autopost" onSent={onSent} />');
     const o = read('src/components/jobs/OrderPostButton.tsx');
     expect(o).toContain("KIND_OPTIONS.filter((o) => !box || o.value !== 'manual')");
-    expect(o).toContain("const scrapMissing = box ? (boxProvince ? [] : ['จังหวัด']) : soScrapMissing(job, title);");
+    expect(o).toContain("const scrapMissing = box ? (boxProvince ? [] : ['จังหวัดหรือที่ทำงาน']) : soScrapMissing(job, title);");
   });
   it('การ์ดกล่องมีกล่อง Scrap · ป๊อปทำอะไรไปแล้วของกล่องเห็นคำสั่ง Scrap', () => {
     expect(read('src/components/jobs/BoardCardActions.tsx')).toContain('{manualOnly ? null : (');
     expect(read('src/components/jobs/JobPostActionsDialog.tsx')).toContain(".filter((x) => !standalone || x.key !== 'autopost')");
     expect(read('api/_lib/jobPostActions.ts')).toContain('const [links, orders] = await Promise.all([loadLinks(jobId), loadOrders(jobId)]);');
+  });
+});
+
+describe('พื้นที่ของกล่อง (ประกาศล่าสุดที่มีจังหวัดหรือที่ทำงาน)', () => {
+  const post = (o: Record<string, unknown>) => ({ status: 'open', province: null, locationText: null, createdAt: '2026-12-01T00:00:00Z', ...o }) as never;
+  it('ข้ามประกาศล่าสุดที่ไม่มีพื้นที่ · จังหวัดก่อนที่ทำงาน · ประกาศปิดไม่นับ', async () => {
+    const { boxScrapPlaceOf } = await import('../../src/components/jobs/OrderPostButton');
+    expect(boxScrapPlaceOf([post({ createdAt: '2026-12-03T00:00:00Z' }), post({ locationText: 'เขตตัวอย่าง', createdAt: '2026-12-02T00:00:00Z' })])).toBe('เขตตัวอย่าง');
+    expect(boxScrapPlaceOf([post({ province: 'จังหวัดตัวอย่าง', locationText: 'เขตตัวอย่าง' })])).toBe('จังหวัดตัวอย่าง');
+    expect(boxScrapPlaceOf([post({ status: 'closed', province: 'จังหวัดตัวอย่าง' })])).toBeNull();
+    expect(boxScrapPlaceOf([])).toBeNull();
+  });
+  it('server เลือกประกาศด้วยกติกาเดียวกัน', () => {
+    expect(read('api/_lib/boxJob.ts')).toContain("order by (coalesce(btrim(p.province), '') <> '' or coalesce(btrim(p.location_text), '') <> '') desc, p.created_at desc limit 1");
   });
 });

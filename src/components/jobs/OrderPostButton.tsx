@@ -12,6 +12,7 @@ import { cn } from '@/lib/utils';
 import { DASH, TONE } from '@/lib/designTokens';
 import type { JobRequest } from '@/types';
 import { publicJobTitle } from '@/lib/publicJobTitle';
+import type { RecruitPosting } from '@/lib/recruitPostings';
 import { createJobPostingRequest, fetchSoOptions, fetchSoRunMessage, listLatestJobPostingsForJob, type JobPostingRequest } from '@/lib/jobPostingRequestsApi';
 import {
   SO_SCRAP_REASON,
@@ -63,6 +64,15 @@ const KIND_OPTIONS: Array<{ value: OrderKind; short: string; label: string }> = 
   // เจ้าของ 9 พ.ย. 2569 "ฉันจะให้คนสามารถโพสต์เองได้"
   { value: 'manual', short: 'โพสต์เอง', label: 'โพสต์เอง — เอาลิงก์ไปโพสต์เอง' },
 ];
+
+/** พื้นที่ที่ส่งให้ Scrap ของกล่องลอย — ประกาศเปิดล่าสุดที่มีจังหวัดหรือที่ทำงาน · จังหวัดก่อน แล้วค่อยที่ทำงาน (ตรงกับ `boxScrapSnapshot`) */
+export function boxScrapPlaceOf(postings: readonly RecruitPosting[]): string | null {
+  const open = postings
+    .filter((p) => p.status === 'open' && (p.province?.trim() || p.locationText?.trim()))
+    .sort((a, b) => String(b.createdAt ?? '').localeCompare(String(a.createdAt ?? '')));
+  const p = open[0];
+  return p ? p.province?.trim() || p.locationText?.trim() || null : null;
+}
 
 export default function OrderPostButton({
   job,
@@ -154,9 +164,9 @@ export default function OrderPostButton({
   const contentView = content ? soStatusView(content) : null;
   const scrapingView = scraping ? soStatusView(scraping) : null;
   const title = publicJobTitle(job);
-  /** จังหวัดของกล่อง = ประกาศเปิดล่าสุดของกล่อง (ตัวเดียวกับที่ server ใช้) */
-  const boxProvince = box ? (box.postings.find((p) => p.status === 'open')?.province?.trim() || null) : null;
-  const scrapMissing = box ? (boxProvince ? [] : ['จังหวัด']) : soScrapMissing(job, title);
+  /** พื้นที่ของกล่อง = ประกาศเปิดล่าสุดที่มีจังหวัดหรือที่ทำงาน (กติกาเดียวกับ server `loadBoxJob`) */
+  const boxProvince = box ? boxScrapPlaceOf(box.postings) : null;
+  const scrapMissing = box ? (boxProvince ? [] : ['จังหวัดหรือที่ทำงาน']) : soScrapMissing(job, title);
   const scrapeAccount = scrapeAccounts?.find((s) => s.id === scrapeId) ?? null;
   /** เพดานจำนวน = โควต้าที่เว็บนั้นเหลือวันนี้ (So Scraping ส่ง `platform_cap`/`platform_used_today`) · ไม่รู้ = ไม่จำกัด */
   const scrapeMax = scrapeAccount ? soScrapeRemaining(scrapeAccount) : null;

@@ -67,7 +67,8 @@ export async function loadBoxJob(user: Viewer, kind: string, bu: string | null =
       where p.job_id is null and p.standalone_kind = $1 and p.status = 'open'
         and ($2::text[] is null or upper(btrim(p.department_code)) = any($2::text[]))
         and ($3::text is null or upper(btrim(p.department_code)) = $3)
-      order by p.created_at desc limit 1`,
+      -- ประกาศเปิดล่าสุดที่มีจังหวัดหรือที่ทำงานก่อน (9 ธ.ค. 2569 · 37/50 ประกาศกล่องมีแค่ที่ทำงาน ไม่มีจังหวัด) — กติกาเดียวกับจอ boxScrapPlaceOf
+      order by (coalesce(btrim(p.province), '') <> '' or coalesce(btrim(p.location_text), '') <> '') desc, p.created_at desc limit 1`,
     [kind, buSet, bu ? bu.trim().toUpperCase() : null],
   );
   const r = rows[0];
