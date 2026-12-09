@@ -21,8 +21,10 @@ describe('บัญชีไหนส่งผ่าน phone-box', () => {
     expect(phoneBoxRouteFor([route('Clarissa Glady')], null)).toBeNull();
   });
   it('ช่องบัญชีใน Autopost บอกว่า "ส่งผ่าน phone-box" และเลือกได้แม้ RM009 ปิด', () => {
-    const c = soAccountChoice({ id: 'fb_1', name: 'Clarissa Glady', status: 'paused', sessionWorkers: [], remainingToday: 0, worker: 'RM009', warning: 'x', phoneBox: true } as never, []);
-    expect(c).toMatchObject({ label: 'Clarissa Glady · ส่งผ่าน phone-box', disabled: false });
+    // สถานะของ RM009 ไม่เกี่ยว — server ตั้ง status ของบัญชี phone-box จากสถานะพักของ phone-box เท่านั้น (9 ธ.ค. 2569 `withPhoneBoxAccounts`)
+    const c = soAccountChoice({ id: 'fb_1', name: 'บัญชีทดสอบ หนึ่ง', status: 'ready', sessionWorkers: [], remainingToday: 0, worker: 'RM009', warning: null, phoneBox: true } as never, []);
+    expect(c).toMatchObject({ label: 'บัญชีทดสอบ หนึ่ง · ส่งผ่าน phone-box', disabled: false });
+    expect(readFileSync('api/_lib/soScrapingOptions.ts', 'utf8')).toContain("{ ...base, status: 'ready' as const, warning: null, pausedUntil: null, pauseReason: null }");
   });
 });
 

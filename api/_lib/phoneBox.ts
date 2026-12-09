@@ -125,6 +125,30 @@ async function getJson(baseUrl: string, path: string, key: string, fetchImpl: ty
   return res.json().catch(() => null);
 }
 
+export type PhoneBoxAccountState = { paused: boolean; reason: string | null; until: string | null };
+
+/**
+ * สถานะพักบัญชีจาก GET /v1/accounts (phone-box เปิดให้ 9 ธ.ค. 2569 หลังคำขอของ Jarvis)
+ * `posting_paused` · `paused_reason` (ไทย) · `paused_until` (ISO หรือ null) · คีย์ = account_id
+ */
+export function accountStatesOf(body: unknown): Map<string, PhoneBoxAccountState> {
+  const out = new Map<string, PhoneBoxAccountState>();
+  const list = (body as { accounts?: unknown } | null)?.accounts;
+  if (!Array.isArray(list)) return out;
+  for (const a of list as Array<Record<string, unknown>>) {
+    const id = str(a.account_id);
+    if (!id) continue;
+    const until = str(a.paused_until);
+    out.set(id, { paused: a.posting_paused === true, reason: str(a.paused_reason), until: until && Number.isFinite(Date.parse(until)) ? until : null });
+  }
+  return out;
+}
+
+/** อ่านสถานะพักของทุกบัญชี (GET อย่างเดียว) · อ่านไม่ได้ = throw ให้ผู้เรียกตัดสิน */
+export async function readPhoneBoxAccountStates(baseUrl: string, key: string, fetchImpl: typeof fetch = fetch): Promise<Map<string, PhoneBoxAccountState>> {
+  return accountStatesOf(await getJson(baseUrl, '/v1/accounts', key, fetchImpl));
+}
+
 /** อ่านสถานะทั้งหมด (GET อย่างเดียว) — เครื่อง · บัญชีที่ผูก · จำนวนกลุ่มของแต่ละบัญชี */
 export async function readPhoneBoxStatus(baseUrl: string, key: string, fetchImpl: typeof fetch = fetch): Promise<PhoneBoxStatus> {
   try {

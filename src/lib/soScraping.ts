@@ -403,8 +403,11 @@ export type SoOptAccount = {
   recommended: boolean;
   /** ส่งผ่าน phone-box แทน So Scraping (ติ๊กที่ ตั้งค่า › เชื่อมระบบภายนอก · 18 พ.ย. 2569) */
   phoneBox?: boolean;
-  /** phone-box พักบัญชีนี้ — เวลาใบล่าสุดที่ตีกลับเพราะพัก · null = ไม่พัก (9 ธ.ค. 2569 · เตือน ไม่กันส่ง) */
-  phoneBoxPausedAt?: string | null;
+  /**
+   * อ่านสถานะพักบัญชีจาก phone-box ไม่ได้ (9 ธ.ค. 2569) — ยังเลือกได้ แต่ไม่ขึ้น "ใช้ได้" เฉย ๆ
+   * บัญชีที่ phone-box บอกว่าพัก = `status: 'paused'` + `warning` จาก `phoneBoxPausedWarning` (เลือกไม่ได้ · เจ้าของ Choice 9 ธ.ค. 2569)
+   */
+  phoneBoxStateUnknown?: boolean;
   /** Facebook ขอยืนยันตัวตนตั้งแต่เมื่อไร · null = ไม่ติด */
   needsVerificationSince: string | null;
   groupIds: string[];
@@ -568,10 +571,10 @@ export function soAccountHasSession(acc: Pick<SoOptAccount, 'id' | 'sessionWorke
  * แดง: `warning` ที่ So Scraping ส่งมาตรง ๆ (ไม่ส่ง = ชื่อสถานะ)
  */
 export function soAccountStatusText(
-  a: Pick<SoOptAccount, 'status' | 'remainingToday' | 'worker' | 'warning' | 'phoneBox' | 'phoneBoxPausedAt'>,
+  a: Pick<SoOptAccount, 'status' | 'remainingToday' | 'worker' | 'warning' | 'phoneBox' | 'phoneBoxStateUnknown'>,
 ): { text: string; tone: SoAccountTone } {
-  // phone-box พักบัญชี = เหลือง เลือกได้ (ไม่รู้ว่าเปิดกลับตอนไหน) แต่ไม่ขึ้น "ใช้ได้" (เจ้าของ 9 ธ.ค. 2569)
-  if (a.phoneBox && a.phoneBoxPausedAt) return { text: `${PHONE_BOX_PAUSED_TEXT} · ตีกลับล่าสุด ${bkkWhen(a.phoneBoxPausedAt) ?? ''}`.trim(), tone: 'warn' };
+  // อ่านสถานะพักจาก phone-box ไม่ได้ = เหลือง ยังเลือกได้ (9 ธ.ค. 2569) · พักอยู่ = status paused ตกไปข้อ default (คำจาก phone-box)
+  if (a.phoneBox && a.phoneBoxStateUnknown && soAccountSelectable(a.status)) return { text: 'ใช้ได้ · อ่านสถานะพักบัญชีจาก phone-box ไม่ได้', tone: 'warn' };
   const tone = soAccountTone(a.status);
   switch (a.status) {
     case 'ready':
@@ -587,11 +590,16 @@ export function soAccountStatusText(
 
 /** ตัวเลือกในช่องบัญชี — ชื่อ · คำสถานะ (+ "ยังไม่ได้ล็อกอิน Facebook" เมื่อไม่มี session · เจ้าของ 3 พ.ย. 2569 เลือกได้ เตือนตอนส่ง) */
 export function soAccountChoice(
-  a: Pick<SoOptAccount, 'id' | 'name' | 'status' | 'sessionWorkers' | 'remainingToday' | 'worker' | 'warning' | 'phoneBox' | 'phoneBoxPausedAt'>,
+  a: Pick<SoOptAccount, 'id' | 'name' | 'status' | 'sessionWorkers' | 'remainingToday' | 'worker' | 'warning' | 'phoneBox' | 'phoneBoxStateUnknown'>,
   workers: readonly Pick<SoOptWorker, 'fbAccountIds'>[],
 ): { label: string; disabled: boolean; tone: SoAccountTone } {
-  // ส่งผ่าน phone-box = ไม่ขึ้นกับเครื่อง/ล็อกอินของ So Scraping (18 พ.ย. 2569) · พักอยู่ = บอกในชื่อ (9 ธ.ค. 2569)
-  if (a.phoneBox) return { label: `${a.name} · ส่งผ่าน phone-box${a.phoneBoxPausedAt ? ' · พักอยู่' : ''}`, disabled: false, tone: soAccountStatusText(a).tone };
+  // ส่งผ่าน phone-box = ไม่ขึ้นกับเครื่อง/ล็อกอินของ So Scraping (18 พ.ย. 2569)
+  // phone-box พักบัญชี = เลือกไม่ได้ + เหตุ/เวลาเปิดต่อท้ายชื่อ (เจ้าของ Choice 9 ธ.ค. 2569 "เลือกไม่ได้ + บอกเหตุ")
+  if (a.phoneBox) {
+    const st = soAccountStatusText(a);
+    const ok = soAccountSelectable(a.status);
+    return { label: `${a.name} · ส่งผ่าน phone-box${ok ? '' : ` · ${st.text}`}`, disabled: !ok, tone: st.tone };
+  }
   const st = soAccountStatusText(a);
   const selectable = soAccountSelectable(a.status);
   const noLogin = selectable && !soAccountHasSession(a, workers) ? ' · ยังไม่ได้ล็อกอิน Facebook' : '';
@@ -599,9 +607,19 @@ export function soAccountChoice(
 }
 
 /** บัญชีตั้งต้น = บัญชีแรกที่ So Scraping แนะนำ (สเปค 6.1) — ธุรกิจของใบขอก่อน แล้วธุรกิจอื่น · ไม่มี = null (ช่องว่าง) · บัญชีเหลือง (รอยืนยันตัวตน) ไม่เป็นค่าเริ่มต้น */
-export function soDefaultAccount<A extends Pick<SoOptAccount, 'recommended' | 'department' | 'status' | 'phoneBoxPausedAt'>>(accounts: readonly A[], jobBu: string | null): A | null {
-  const rec = accounts.filter((a) => a.recommended && soAccountTone(a.status) === 'success' && !a.phoneBoxPausedAt);
+export function soDefaultAccount<A extends Pick<SoOptAccount, 'recommended' | 'department' | 'status'>>(accounts: readonly A[], jobBu: string | null): A | null {
+  const rec = accounts.filter((a) => a.recommended && soAccountTone(a.status) === 'success');
   return (jobBu ? rec.find((a) => a.department === jobBu) : undefined) ?? rec[0] ?? null;
+}
+
+/**
+ * คำเตือนบัญชีที่ phone-box พัก (9 ธ.ค. 2569 · GET /v1/accounts `paused_reason` · `paused_until`)
+ * เหตุ = คำของ phone-box (ภาษาไทย) · ไม่มีกำหนดเปิด = "ยังไม่มีกำหนดเปิดโพสต์" ตามที่ phone-box ขอ
+ */
+export function phoneBoxPausedWarning(reason: string | null, until: string | null): string {
+  const why = (reason ?? '').trim() || PHONE_BOX_PAUSED_TEXT;
+  const when = bkkWhen(until);
+  return `${why} · ${when ? `เปิดโพสต์ ${when}` : 'ยังไม่มีกำหนดเปิดโพสต์'}`;
 }
 
 /** ไม่มีบัญชีพร้อมโพสต์ — บอกเวลาที่บัญชีแรกจะกลับมาใช้ได้ (`paused_until` ที่ใกล้สุด) */

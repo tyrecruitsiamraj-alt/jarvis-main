@@ -158,26 +158,13 @@ const DONE_STATUSES: ReadonlySet<string> = new Set(['failed', 'cancelled', 'send
 
 /* ═══ phone-box พักบัญชี (9 ธ.ค. 2569) ═══
  * วันนี้ 08:50–09:38 คำสั่ง 7 ใบตีกลับเพราะ phone-box ตอบ "Posting is paused for this account" (น่าจะเพราะ Facebook จำกัดการโพสต์)
- * ป๊อปยังขึ้น "ใช้ได้" ทีมกดซ้ำบัญชีเดิม 5 รอบ · เจ้าของเลือก "เตือนในป๊อป + แปลไทย" (ไม่กันส่ง เพราะไม่รู้ว่า phone-box เปิดกลับตอนไหน)
+ * ป๊อปยังขึ้น "ใช้ได้" ทีมกดซ้ำบัญชีเดิม 5 รอบ · บ่ายวันเดียวกัน phone-box ส่งสถานะพักมาเอง (GET /v1/accounts) ป๊อปอ่านตรง (`phoneBoxPausedWarning`)
  */
-const PHONE_BOX_PAUSED = /posting is paused for this account/i;
 export const PHONE_BOX_PAUSED_TEXT = 'phone-box พักการโพสต์ของบัญชีนี้อยู่';
 /** เหตุที่ phone-box ตอบเป็นอังกฤษ → คำไทยบนจอ · ที่ไม่รู้จักคงเดิม */
 export function phoneBoxReasonText(reason: string | null | undefined): string {
   return (reason ?? '').replace(/posting is paused for this account/gi, PHONE_BOX_PAUSED_TEXT);
 }
-/**
- * บัญชีนี้ phone-box พักอยู่ไหม — ดูใบล่าสุดของบัญชี: ส่งไม่ผ่านทุกกลุ่มเพราะพักบัญชี = พักตั้งแต่เวลาใบนั้น
- * ใบหลังจากนั้นมีกลุ่มที่ phone-box รับ = เปิดแล้ว (null)
- */
-export function phoneBoxPausedSince(
-  latestFirst: ReadonlyArray<{ created_at: string; posts: readonly Pick<PhoneBoxTrackedPost, 'status' | 'reason'>[] }>,
-): string | null {
-  const last = latestFirst.find((o) => o.posts.length > 0);
-  if (!last) return null;
-  return last.posts.every((p) => p.status === 'send_failed' && PHONE_BOX_PAUSED.test(p.reason ?? '')) ? last.created_at : null;
-}
-
 export type PhoneBoxOrderVerdict = { status: 'in_progress' | 'posted' | 'rejected'; note: string | null };
 
 export function phoneBoxOrderVerdict(

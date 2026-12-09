@@ -1,14 +1,14 @@
 /**
  * phone-box พักบัญชี (9 ธ.ค. 2569) — คำสั่ง 7 ใบตีกลับ "Posting is paused for this account" ป๊อปยังขึ้น "ใช้ได้" ทีมกดซ้ำ 5 รอบ
- * เจ้าของเลือก "เตือนในป๊อป + แปลไทย" (ไม่กันส่ง)
+ * เช้า: เจ้าของเลือก "เตือนในป๊อป + แปลไทย" · บ่าย: phone-box ส่งสถานะพักมาเอง (GET /v1/accounts) เจ้าของ Choice "เลือกไม่ได้ + บอกเหตุ"
  */
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { PHONE_BOX_PAUSED_TEXT, phoneBoxOrderVerdict, phoneBoxPausedSince, phoneBoxReasonText } from '@/lib/phoneBoxPosts';
-import { soAccountChoice, soAccountStatusText, soDefaultAccount, soRejectReason } from '@/lib/soScraping';
+import { PHONE_BOX_PAUSED_TEXT, phoneBoxOrderVerdict, phoneBoxReasonText } from '@/lib/phoneBoxPosts';
+import { phoneBoxPausedWarning, soAccountChoice, soAccountStatusText, soDefaultAccount, soPickError, soRejectReason } from '@/lib/soScraping';
+import { accountStatesOf } from '../../api/_lib/phoneBox';
 
 const PAUSED = 'Posting is paused for this account';
-const failedPaused = { status: 'send_failed', reason: PAUSED };
 
 describe('แปลเหตุของ phone-box เป็นไทย', () => {
   it('พักบัญชี → คำไทย · เหตุที่ไม่รู้จักคงเดิม · ว่าง = ว่าง', () => {
@@ -37,51 +37,62 @@ describe('แปลเหตุของ phone-box เป็นไทย', () =>
   });
 });
 
-describe('พักอยู่ไหม = ใบล่าสุดของบัญชี', () => {
-  const at1 = '2026-12-09T02:38:00.000Z';
-  const at0 = '2026-12-09T01:50:00.000Z';
-  it('ใบล่าสุดส่งไม่ผ่านทุกกลุ่มเพราะพัก = พักตั้งแต่เวลาใบนั้น', () => {
-    expect(phoneBoxPausedSince([{ created_at: at1, posts: [failedPaused, failedPaused] }, { created_at: at0, posts: [failedPaused] }])).toBe(at1);
+describe('สถานะพักจาก phone-box (GET /v1/accounts)', () => {
+  it('อ่าน posting_paused · paused_reason · paused_until ตาม account_id · เวลาผิดรูป = null', () => {
+    const m = accountStatesOf({
+      accounts: [
+        { account_id: 'fb-usb-a1', account_name: 'บัญชีทดสอบ หนึ่ง', posting_paused: true, paused_reason: 'บัญชีนี้ถูกพักโพสต์', paused_until: null },
+        { account_id: 'fb-usb-a2', account_name: 'บัญชีทดสอบ สอง', posting_paused: true, paused_reason: 'Facebook จำกัดการโพสต์', paused_until: '2026-12-17T16:59:59Z' },
+        { account_id: 'fb-usb-a3', account_name: 'บัญชีทดสอบ สาม', posting_paused: false, paused_reason: null, paused_until: null },
+        { account_id: 'fb-usb-a4', posting_paused: true, paused_reason: '', paused_until: 'ไม่ใช่เวลา' },
+        { account_name: 'ไม่มีรหัส', posting_paused: true },
+      ],
+    });
+    expect(m.size).toBe(4);
+    expect(m.get('fb-usb-a1')).toEqual({ paused: true, reason: 'บัญชีนี้ถูกพักโพสต์', until: null });
+    expect(m.get('fb-usb-a2')?.until).toBe('2026-12-17T16:59:59Z');
+    expect(m.get('fb-usb-a3')?.paused).toBe(false);
+    expect(m.get('fb-usb-a4')).toEqual({ paused: true, reason: null, until: null });
+    expect(accountStatesOf(null).size).toBe(0);
   });
-  it('ใบล่าสุดมีกลุ่มที่ phone-box รับ = เปิดแล้ว', () => {
-    expect(phoneBoxPausedSince([{ created_at: at1, posts: [{ status: 'awaiting_executor', reason: null }] }, { created_at: at0, posts: [failedPaused] }])).toBeNull();
-  });
-  it('ตกด้วยเหตุอื่น / ปนกัน = ไม่นับว่าพัก', () => {
-    expect(phoneBoxPausedSince([{ created_at: at1, posts: [{ status: 'send_failed', reason: 'phone-box ตอบ 500' }] }])).toBeNull();
-    expect(phoneBoxPausedSince([{ created_at: at1, posts: [failedPaused, { status: 'failed', reason: 'ถาวร: ไม่พบกลุ่มในรายชื่อของบัญชี' }] }])).toBeNull();
-  });
-  it('ใบที่ไม่มีผลต่อกลุ่มข้ามไป · ไม่มีใบ = ไม่พัก', () => {
-    expect(phoneBoxPausedSince([{ created_at: at1, posts: [] }, { created_at: at0, posts: [failedPaused] }])).toBe(at0);
-    expect(phoneBoxPausedSince([])).toBeNull();
+  it('คำเตือน = เหตุของ phone-box · เวลาเปิด หรือ "ยังไม่มีกำหนดเปิดโพสต์"', () => {
+    expect(phoneBoxPausedWarning('บัญชีนี้ถูกพักโพสต์', null)).toBe('บัญชีนี้ถูกพักโพสต์ · ยังไม่มีกำหนดเปิดโพสต์');
+    expect(phoneBoxPausedWarning('Facebook จำกัดการโพสต์', '2026-12-17T16:59:00Z')).toMatch(/^Facebook จำกัดการโพสต์ · เปิดโพสต์ .*23:59/);
+    expect(phoneBoxPausedWarning(null, null)).toBe(`${PHONE_BOX_PAUSED_TEXT} · ยังไม่มีกำหนดเปิดโพสต์`);
   });
 });
 
-describe('ป๊อปเตือน ไม่ขึ้น "ใช้ได้" แต่ยังเลือกได้', () => {
+describe('บัญชีที่พัก = เลือกไม่ได้ + บอกเหตุ (เจ้าของ Choice 9 ธ.ค. 2569)', () => {
   const base = { id: 'fb-1', name: 'บัญชีทดสอบ หนึ่ง', status: 'ready' as const, sessionWorkers: [], remainingToday: null, worker: null, warning: null, phoneBox: true };
-  it('พักอยู่ = เหลือง + คำไทย + เวลาตีกลับล่าสุด · ชื่อในช่องเลือกบอก "พักอยู่" · กดเลือกได้', () => {
-    const st = soAccountStatusText({ ...base, phoneBoxPausedAt: '2026-12-09T02:38:00.000Z' });
-    expect(st.tone).toBe('warn');
-    expect(st.text).toContain(PHONE_BOX_PAUSED_TEXT);
-    expect(st.text).toContain('ตีกลับล่าสุด');
-    expect(st.text).toContain('09:38');
-    const c = soAccountChoice({ ...base, phoneBoxPausedAt: '2026-12-09T02:38:00.000Z' }, []);
-    expect(c.label).toBe('บัญชีทดสอบ หนึ่ง · ส่งผ่าน phone-box · พักอยู่');
-    expect(c.disabled).toBe(false);
-    expect(c.tone).toBe('warn');
+  const paused = { ...base, status: 'paused' as const, warning: 'บัญชีนี้ถูกพักโพสต์ · ยังไม่มีกำหนดเปิดโพสต์' };
+  it('พัก = ช่องเลือกกดไม่ได้ ชื่อต่อท้ายเหตุ · สีแดงพร้อมคำ', () => {
+    const c = soAccountChoice(paused, []);
+    expect(c.disabled).toBe(true);
+    expect(c.label).toBe('บัญชีทดสอบ หนึ่ง · ส่งผ่าน phone-box · บัญชีนี้ถูกพักโพสต์ · ยังไม่มีกำหนดเปิดโพสต์');
+    expect(soAccountStatusText(paused)).toEqual({ text: 'บัญชีนี้ถูกพักโพสต์ · ยังไม่มีกำหนดเปิดโพสต์', tone: 'danger' });
   });
-  it('ไม่พัก = ใช้ได้ เหมือนเดิม', () => {
-    expect(soAccountStatusText({ ...base, phoneBoxPausedAt: null }).text).toBe('ใช้ได้');
-    expect(soAccountChoice({ ...base, phoneBoxPausedAt: null }, []).label).toBe('บัญชีทดสอบ หนึ่ง · ส่งผ่าน phone-box');
+  it('ไม่พัก = ใช้ได้ เหมือนเดิม · อ่านสถานะไม่ได้ = เหลือง ยังเลือกได้', () => {
+    expect(soAccountStatusText(base).text).toBe('ใช้ได้');
+    expect(soAccountChoice(base, []).label).toBe('บัญชีทดสอบ หนึ่ง · ส่งผ่าน phone-box');
+    const unknown = { ...base, phoneBoxStateUnknown: true };
+    expect(soAccountStatusText(unknown)).toEqual({ text: 'ใช้ได้ · อ่านสถานะพักบัญชีจาก phone-box ไม่ได้', tone: 'warn' });
+    expect(soAccountChoice(unknown, []).disabled).toBe(false);
   });
   it('บัญชีที่พักไม่เป็นค่าเริ่มต้น', () => {
-    const a = { recommended: true, department: 'LBD', status: 'ready' as const, phoneBoxPausedAt: '2026-12-09T02:38:00.000Z', id: 'a' };
-    const b = { recommended: true, department: 'LBD', status: 'ready' as const, phoneBoxPausedAt: null, id: 'b' };
+    const a = { recommended: true, department: 'LBD', status: 'paused' as const, id: 'a' };
+    const b = { recommended: true, department: 'LBD', status: 'ready' as const, id: 'b' };
     expect(soDefaultAccount([a, b], 'LBD')?.id).toBe('b');
   });
-  it('server ใส่เวลาพักให้บัญชี phone-box จากใบล่าสุด (อ่านไม่ได้ = ไม่เตือน)', () => {
+  it('server กันด้วย: ใบที่เลือกบัญชีพักถูกปัดพร้อมเหตุ', () => {
+    expect(soPickError.length).toBeGreaterThan(0);
+    const src = readFileSync('src/lib/soScraping.ts', 'utf8');
+    expect(src).toContain('if (!soAccountSelectable(acc.status)) return soWarningText(acc.name, acc.status, acc.warning);');
+  });
+  it('server อ่านสถานะจาก phone-box เอง ไม่เดาจากใบที่ตีกลับ', () => {
     const src = readFileSync('api/_lib/soScrapingOptions.ts', 'utf8');
-    expect(src).toContain('listPhoneBoxPausedAccounts().catch(() => new Map<string, string>())');
-    expect(src).toContain('phoneBoxPausedAt: paused.get(route.accountId) ?? null');
+    expect(src).toContain('await readPhoneBoxAccountStates(baseUrl, key).catch(() => null)');
+    expect(src).toContain("status: 'paused' as const, warning: phoneBoxPausedWarning(st.reason, st.until)");
+    expect(src).not.toContain('listPhoneBoxPausedAccounts');
   });
 });
 
