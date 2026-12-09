@@ -271,12 +271,13 @@ export async function sendPhoneBoxPost(
     } finally {
       clearTimeout(timer);
     }
-    const json = (await res.json().catch(() => null)) as { message?: unknown; error?: unknown } | null;
+    const json = (await res.json().catch(() => null)) as { message?: unknown; error?: unknown; detail?: unknown } | null;
     if (res.ok) {
       const p = parsePhoneBoxPost(json);
       return { ...base, ok: true, status: res.status, postId: p.post_id ?? null, message: null, statusUrl: p.status_url ?? null, postStatus: p.status ?? null };
     }
-    const message = str(json?.message) ?? str(json?.error) ?? `phone-box ตอบ ${res.status}`;
+    // 423 = บัญชีถูกพักระหว่างเปิดป๊อปกับกดส่ง (phone-box 9 ธ.ค. 2569) — message เป็นไทยมาแล้ว ส่งต่อตรง ๆ ไม่ลองซ้ำ
+    const message = str(json?.message) ?? str(json?.error) ?? str(json?.detail) ?? `phone-box ตอบ ${res.status}`;
     last = { ...base, ok: false, status: res.status, postId: null, message };
     if (res.status < 500) return last;
   }

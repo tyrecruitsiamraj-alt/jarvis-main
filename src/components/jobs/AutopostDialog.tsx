@@ -589,7 +589,7 @@ export function AutopostBody({
                 .filter((r) => !r.ok)
                 .map((r) => (
                   <p key={r.groupName} className={cn('text-xs', TONE.danger.value)}>
-                    ไม่สำเร็จ {r.groupName}{r.message ? ` · ${r.message}` : ''}
+                    ไม่สำเร็จ {r.groupName}{r.message ? ` · ${phoneBoxReasonText(r.message)}` : ''}
                   </p>
                 ))}
               <PhoneBoxStatusLine orderId={sent.id} />

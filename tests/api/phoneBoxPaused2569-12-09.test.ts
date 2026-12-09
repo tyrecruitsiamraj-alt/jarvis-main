@@ -3,10 +3,10 @@
  * เช้า: เจ้าของเลือก "เตือนในป๊อป + แปลไทย" · บ่าย: phone-box ส่งสถานะพักมาเอง (GET /v1/accounts) เจ้าของ Choice "เลือกไม่ได้ + บอกเหตุ"
  */
 import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { PHONE_BOX_PAUSED_TEXT, phoneBoxOrderVerdict, phoneBoxReasonText } from '@/lib/phoneBoxPosts';
 import { phoneBoxPausedWarning, soAccountChoice, soAccountStatusText, soDefaultAccount, soPickError, soRejectReason } from '@/lib/soScraping';
-import { accountStatesOf } from '../../api/_lib/phoneBox';
+import { accountStatesOf, sendPhoneBoxPost } from '../../api/_lib/phoneBox';
 
 const PAUSED = 'Posting is paused for this account';
 
@@ -101,5 +101,23 @@ describe('ใบ phone-box ที่ยังรอผล ไม่ขึ้น�
     const src = readFileSync('src/components/jobs/AutopostDialog.tsx', 'utf8');
     expect(src).toContain("(runningOrder.job_snapshot as { sent_via?: unknown } | null)?.sent_via === 'phone-box'");
     expect(src).toContain("'ส่งผ่าน phone-box แล้ว รอผลอยู่ — สั่งใหม่ได้เมื่อได้ผล'");
+  });
+});
+
+describe('ส่งแล้วโดน 423 (บัญชีถูกพักระหว่างเปิดป๊อปกับกดส่ง)', () => {
+  it('เหตุภาษาไทยจาก phone-box ไปถึงจอ · ไม่ลองซ้ำ', async () => {
+    const fetchImpl = vi.fn(async () => new Response(JSON.stringify({ message: 'บัญชีนี้ถูกพักโพสต์' }), { status: 423, headers: { 'content-type': 'application/json' } }));
+    const r = await sendPhoneBoxPost('https://pb.test', 'k', { request_id: 'jarvis-x-1', account_id: 'fb-usb-a1', group_name: 'หางาน ลาดพร้าว', content: 'ทดสอบ' }, fetchImpl as unknown as typeof fetch, 0);
+    expect(r).toMatchObject({ ok: false, status: 423, message: 'บัญชีนี้ถูกพักโพสต์' });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+  it('ตอบแบบ detail ก็อ่านได้', async () => {
+    const fetchImpl = vi.fn(async () => new Response(JSON.stringify({ detail: 'บัญชีนี้ถูกพักโพสต์' }), { status: 423 }));
+    const r = await sendPhoneBoxPost('https://pb.test', 'k', { request_id: 'jarvis-x-2', account_id: 'fb-usb-a1', group_name: 'หางาน รังสิต', content: 'ทดสอบ' }, fetchImpl as unknown as typeof fetch, 0);
+    expect(r.message).toBe('บัญชีนี้ถูกพักโพสต์');
+  });
+  it('ใบที่ส่งไม่ผ่านทุกกลุ่ม = ไม่สำเร็จ พร้อมเหตุรายกลุ่ม · ป๊อปขึ้นเหตุต่อกลุ่ม', () => {
+    expect(readFileSync('api/_handlers/matching-job-postings.ts', 'utf8')).toContain("status: sent > 0 ? 'in_progress' : 'rejected', notes");
+    expect(readFileSync('src/components/jobs/AutopostDialog.tsx', 'utf8')).toContain('ไม่สำเร็จ {r.groupName}{r.message ? ` · ${phoneBoxReasonText(r.message)}` : \'\'}');
   });
 });
