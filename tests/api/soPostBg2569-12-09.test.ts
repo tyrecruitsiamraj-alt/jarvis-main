@@ -39,3 +39,12 @@ describe('soPostBgOf', () => {
     expect(soPostBgOf('abc')).toBe(SO_POST_BG_DEFAULT);
   });
 });
+
+describe('ป๊อปใบขอ 3 แท็บ ขนาดคงที่ (เจ้าของ 9 ธ.ค. 2569 "กรอบมันย่อๆหุบๆ")', () => {
+  it('กว้าง·สูงเท่ากันทุกแท็บ ไม่สลับตามแท็บ', async () => {
+    const { readFileSync } = await import('node:fs');
+    const src = readFileSync('src/components/jobs/JobBoardView.tsx', 'utf8');
+    expect(src).toContain("stepsPopup ? 'h-[min(92dvh,860px)] w-[min(calc(100vw-1.25rem),80rem)]'");
+    expect(src).not.toContain("postingView === 'order'\n                ? 'w-");
+  });
+});

@@ -2516,11 +2516,8 @@ const JobBoardView: React.FC<JobBoardViewProps> = ({
           className={cn(
             'flex max-h-[min(92dvh,860px)] max-w-none flex-col gap-0 overflow-hidden border-border/80 p-0',
             // ป๊อปหน้าเดียวกว้างกว่า (ซ้ายตัวอย่างคนนอก · ขวาช่องที่จะขึ้นประกาศ) · ป๊อป 4 ขั้นเดิมเท่าเดิม
-            stepsPopup
-              ? postingView === 'order'
-                ? 'w-[min(calc(100vw-1.25rem),80rem)]'
-                : 'w-[min(calc(100vw-1.25rem),40rem)]'
-              : 'w-[min(calc(100vw-1.25rem),52rem)]',
+            // 9 ธ.ค. 2569 เจ้าของ "กรอบมันย่อๆหุบๆ … คงขนาดที่ใหญ่ที่สุดไว้" ⇒ ป๊อป 3 แท็บกว้าง·สูงเท่าเดิมทุกแท็บ ไม่ยืดหดตามแท็บ/เนื้อหา
+            stepsPopup ? 'h-[min(92dvh,860px)] w-[min(calc(100vw-1.25rem),80rem)]' : 'w-[min(calc(100vw-1.25rem),52rem)]',
             // พื้นทึบใต้ไล่เฉดของ jarvis-frost — เดิมโปร่ง ~5% ตัวหนังสือการ์ดกล่องงานข้างหลังลอยทะลุช่องว่างระหว่างการ์ด
             '!bg-background',
             EVEN_TYPE,

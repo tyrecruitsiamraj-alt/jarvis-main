@@ -979,7 +979,8 @@ export function AutopostBody({
           ) : null}
 
           {/* แถบส่งติดล่างป๊อป (เจ้าของเคาะแบบร่าง 9 ธ.ค. 2569) — ไม่ต้องเลื่อนหาปุ่มส่ง · สรุปว่าจะลงกี่กลุ่ม บัญชีไหน พื้นหลังอะไร */}
-          <div className="sticky bottom-0 z-10 flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-border bg-background py-3" data-testid="autopost-send-bar">
+          {/* -bottom-5 = ชิดขอบล่างป๊อป (ช่องเลื่อนมี pb-5) ไม่ให้ข้อความลอดใต้แถบ · ปุ่มสองตัวอยู่ก้อนเดียว จอแคบขึ้นบรรทัดใหม่พร้อมกัน */}
+          <div className="sticky -bottom-5 z-10 flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-border bg-background py-3" data-testid="autopost-send-bar">
             <div className="mr-auto min-w-0 space-y-0.5">
               <p className="text-sm text-foreground" data-testid="autopost-send-summary">
                 {[
@@ -995,18 +996,20 @@ export function AutopostBody({
                 จะบันทึกในชื่อ {actor}
               </p>
             </div>
-            <Button type="button" variant="ghost" onClick={onClose} disabled={busy !== null}>
-              ยกเลิก
-            </Button>
-            <Button
-              type="button"
-              onClick={() => void send()}
-              disabled={busy !== null || problems.length > 0 || openOrder !== null}
-              data-testid="autopost-send"
-            >
-              {busy === 'send' ? <LoaderCircle className="animate-spin" aria-hidden /> : <Send aria-hidden />}
-              {busy === 'send' ? 'กำลังส่ง…' : retryFrom ? 'สั่งใหม่' : 'ส่ง Autopost'}
-            </Button>
+            <div className="ml-auto flex items-center gap-2">
+              <Button type="button" variant="ghost" onClick={onClose} disabled={busy !== null}>
+                ยกเลิก
+              </Button>
+              <Button
+                type="button"
+                onClick={() => void send()}
+                disabled={busy !== null || problems.length > 0 || openOrder !== null}
+                data-testid="autopost-send"
+              >
+                {busy === 'send' ? <LoaderCircle className="animate-spin" aria-hidden /> : <Send aria-hidden />}
+                {busy === 'send' ? 'กำลังส่ง…' : retryFrom ? 'สั่งใหม่' : 'ส่ง Autopost'}
+              </Button>
+            </div>
           </div>
         </>
       )}
