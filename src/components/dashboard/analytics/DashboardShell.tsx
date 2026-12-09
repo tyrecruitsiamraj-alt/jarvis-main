@@ -13,8 +13,10 @@ import type { UnitRequestFilterState } from '@/hooks/useSiamrajUnitRequestFilter
 import type { DateRangeYmd } from '@/components/shared/DateRangeCalendarPicker';
 import DashboardFilterBar from './DashboardFilterBar';
 import DashboardWorkMonths from './DashboardWorkMonths';
+import DashboardWorkFlowMonths from './DashboardWorkFlowMonths';
 import { WORK_OPEN_LABEL, WORK_REMAIN_LABEL, WORK_STATUS_ADVANCE_LABEL, WORK_STATUS_DUE_ID, WORK_STATUS_DUE_LABEL, parseWorkDoneBoxId } from '@/lib/dashboard/workStatusBox';
 import type { WorkMonthRow } from '@/lib/dashboard/throughput';
+import type { FlowMonthRow } from '@/lib/dashboard/workFlow';
 import DashboardKpiCard from './DashboardKpiCard';
 import DashboardChartSection from './DashboardChartSection';
 import DashboardHeroStrip from './DashboardHeroStrip';
@@ -81,7 +83,16 @@ type Props = {
   /** กล่องที่กดอยู่ (29 ต.ค. 2569 · สถานะทำงาน / ใบขอชั่วคราว / เข้ามา หาได้แล้ว ยกเลิก คงเหลือ)
    *  — การ์ดเร่งด่วนเปลี่ยนเป็นใบของกล่องนี้ · null = การ์ดเดิม */
   /** `months` = กด "ใบขอทั้งหมด" ของสถานะทำงาน → เทียบรายเดือนแทนรายการใบ (23 พ.ย. 2569) */
-  statusPick?: { kpiId: string; label: string; panel: StatusLeadPanel; amountLabel: string; note?: string | null; months?: WorkMonthRow[] } | null;
+  statusPick?: {
+    kpiId: string;
+    label: string;
+    panel: StatusLeadPanel;
+    amountLabel: string;
+    note?: string | null;
+    months?: WorkMonthRow[];
+    /** สมการเดียวทีละเดือน (9 ธ.ค. 2569) — มี = ตารางเทียบรายเดือนแบบ ยกมา + ขอใหม่ + ขอคนแทน − ปิดแล้ว − ยกเลิก = เหลือหา */
+    flowMonths?: FlowMonthRow[];
+  } | null;
   onStatusPickClear?: () => void;
   onOpenJob?: (job: JobRequest) => void;
   /** กราฟ ทั้งหมด/ฉุกเฉิน/ล่วงหน้า (18 ส.ค. 2569) — ไม่ส่ง = ไม่แสดงกราฟ (เช่นโหมด demo) */
@@ -504,7 +515,15 @@ const DashboardShell: React.FC<Props> = ({
 
               {/* กราฟ ทั้งหมด/ฉุกเฉิน/ล่วงหน้า — วางใต้การ์ด KPI ให้เห็นทันทีโดยไม่ต้องกางแผง
                   (เจ้าของสั่ง 18 ส.ค. 2569) · เลขชุดเดียวกับการ์ด「เข้ามา」 เปลี่ยนตามตัวกรองเอง */}
-              {statusPick?.months ? (
+              {statusPick?.flowMonths ? (
+                <DashboardWorkFlowMonths
+                  key={statusPick.kpiId}
+                  label={statusPick.label}
+                  rows={statusPick.flowMonths}
+                  onMonthClick={onMonthClick}
+                  onClear={() => onStatusPickClear?.()}
+                />
+              ) : statusPick?.months ? (
                 <DashboardWorkMonths
                   key={statusPick.kpiId}
                   label={statusPick.label}

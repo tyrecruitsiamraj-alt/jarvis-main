@@ -182,7 +182,7 @@ describe('ต่อสายครบ + ทางถอย', () => {
     expect(lib).toContain('loadPenaltyLedgerRaw(options.departmentScope)');
     expect(lib).toContain('withCancelReasonTags(raw.rows)');
     expect(lib).toContain('informsByInformDate(raw.informs)');
-    expect(lib).toContain('}, informs);');
+    expect(lib).toContain('workFlowRowsOf(requests, options.from, options.to, meta, informs');
     expect(read('api/_lib/siamrajPenaltyLedgerSql.ts')).toContain('IH.inform_date, 120) AS inform_ymd');
   });
   it('หน้า Dashboard: ค่าเริ่ม = สมการเดียว · ?done=event = ปิดแล้วตามวันเหตุการณ์ · ?done=cohort = แบบเดิม', () => {

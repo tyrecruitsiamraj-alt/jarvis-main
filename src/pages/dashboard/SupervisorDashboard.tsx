@@ -30,7 +30,17 @@ import { isPrequestJob } from '@/lib/publicJobVisibility';
 import { LEAD_AMOUNT_LABEL, NO_STATUS_LABEL, buildCohortLeadPanel, buildStatusLeadPanel, filterLeadPanel } from '@/lib/dashboard/statusLeadPanel';
 import { WORK_STATUS_ADVANCE_ID, WORK_STATUS_DUE_ID, advanceStatusBoxId, isAdvanceStatusBoxId, jobInWorkStatusBox, parseWorkDoneBoxId, parseWorkTopTotalId } from '@/lib/dashboard/workStatusBox';
 import { buildWorkMonths, isAdvanceNotDueRecord } from '@/lib/dashboard/throughput';
-import { scopeWorkFlowRows, workFlowAdvanceOf, workFlowDrillRecords, workFlowFilledLabel, WORK_FLOW_DRILL_RANGE, type WorkFlowRow } from '@/lib/dashboard/workFlow';
+import {
+  buildFlowMonths,
+  scopeWorkFlowMonths,
+  scopeWorkFlowRows,
+  workFlowAdvanceOf,
+  workFlowDrillRecords,
+  workFlowFilledLabel,
+  WORK_FLOW_DRILL_RANGE,
+  type WorkFlowMonth,
+  type WorkFlowRow,
+} from '@/lib/dashboard/workFlow';
 import { toYmdBangkok } from '@/lib/dateTh';
 import {
   buildLeadKindBreakdown,
@@ -148,7 +158,7 @@ const SupervisorDashboard: React.FC = () => {
   /** ปิดแล้ว/ยกเลิกตามวันเหตุการณ์ + แจ้งเข้า (30 พ.ย. 2569) — key = ช่วงที่โหลด · null = ยังไม่มี/โหลดไม่ขึ้น (กล่องใช้แบบเดิม) */
   const [doneEvents, setDoneEvents] = useState<{ key: string; data: SiamrajDoneEvents } | null>(null);
   /** สมการเดียวของสถานะทำงาน (30 พ.ย. 2569) — แถวรายใบของช่วง · null = ยังไม่มี/โหลดไม่ขึ้น (ถอยไป doneEvents) */
-  const [workFlow, setWorkFlow] = useState<{ key: string; rows: WorkFlowRow[] } | null>(null);
+  const [workFlow, setWorkFlow] = useState<{ key: string; rows: WorkFlowRow[]; months: WorkFlowMonth[] } | null>(null);
   /** throughput ช่วงกว้าง (ช่วงเดียวกับโหมดทั้งหมด) — แท่งเข้ามารายเดือนบน hero ตอนเลือกงวด · null = ยังไม่ได้โหลด */
   const [heroRecords, setHeroRecords] = useState<{ key: string; records: ThroughputRecord[] } | null>(null);
   /** throughput ช่วงก่อนหน้า — ลูกศรแนวโน้มบนการ์ด 4 ใบ (`kpiTrend.ts`) · null = ยังไม่มี/โหลดไม่ได้ = ไม่มีลูกศร */
@@ -275,8 +285,8 @@ const SupervisorDashboard: React.FC = () => {
     const key = `${period.from}|${period.to}`;
     let cancelled = false;
     void fetchDashboardWorkFlow(period.from, period.to)
-      .then((rows) => {
-        if (!cancelled) setWorkFlow({ key, rows });
+      .then(({ rows, months }) => {
+        if (!cancelled) setWorkFlow({ key, rows, months });
       })
       .catch(() => undefined);
     return () => {
@@ -615,6 +625,11 @@ const SupervisorDashboard: React.FC = () => {
     if (!period || !flowOn || !workFlow || workFlow.key !== `${period.from}|${period.to}`) return null;
     return scopeWorkFlowRows(workFlow.rows, unitFilters.departmentFilter, cohortScope.allowed);
   }, [period, flowOn, workFlow, unitFilters.departmentFilter, cohortScope.allowed]);
+  /** เทียบรายเดือนของกล่อง "ใบขอทั้งหมด" (9 ธ.ค. 2569) — สมการเดียวกับกล่องทีละเดือน · ตัวกรองชุดเดียวกับ `flowScope` */
+  const flowMonthsScope = useMemo(() => {
+    if (!flowScope || !workFlow) return null;
+    return scopeWorkFlowMonths(workFlow.months, unitFilters.departmentFilter, cohortScope.allowed);
+  }, [flowScope, workFlow, unitFilters.departmentFilter, cohortScope.allowed]);
 
   /**
    * ช่วงก่อนต้องผ่านตัวกรองชุดเดียวกับ `cohortScope` — ไม่งั้นลูกศรเทียบของคนละกอง
@@ -960,6 +975,12 @@ const SupervisorDashboard: React.FC = () => {
     if (topTotal) {
       const { from, to, records } = cohortScope;
       const todayYmd = toYmdBangkok(new Date());
+      if (flowMonthsScope && flowMonthsScope.length > 0) {
+        // สมการเดียวกับกล่องทีละเดือน · ล่วงหน้าใช้ตัวตัดสินเดียวกับกล่อง
+        const advanceOf = workFlowAdvanceOf(jobsWithoutAgeFilter, new Date(), todayYmd);
+        const flowMonths = buildFlowMonths(flowMonthsScope, topTotal.advance ? advanceOf : undefined);
+        return { kpiId, label: topTotal.advance ? `ล่วงหน้า · ${label}` : label, panel: buildStatusLeadPanel([]), amountLabel: 'อัตรา', note: null, flowMonths };
+      }
       const months = buildWorkMonths(records, from, to, topTotal.advance ? (r) => isAdvanceNotDueRecord(r, todayYmd) : undefined);
       return { kpiId, label: topTotal.advance ? `ล่วงหน้า · ${label}` : label, panel: buildStatusLeadPanel([]), amountLabel: 'อัตรา', note: null, months };
     }
@@ -1036,7 +1057,7 @@ const SupervisorDashboard: React.FC = () => {
           })();
     const pickLabel = !(kpiId in WORK_STATUS_OF_KPI) ? label : isAdvanceStatusBoxId(kpiId) ? `ล่วงหน้า · ${label}` : `สถานะ ${label}`;
     return { kpiId, label: pickLabel, panel: buildStatusLeadPanel(jobs), amountLabel: LEAD_AMOUNT_LABEL.remaining, note: null };
-  }, [statusPick, period, dateRange, jobsWithoutAgeFilter, cohortScope, doneScope, flowScope, jobById]);
+  }, [statusPick, period, dateRange, jobsWithoutAgeFilter, cohortScope, doneScope, flowScope, flowMonthsScope, jobById]);
 
   const handleKpiClick = useCallback(
     (kpiId: string, label: string, expectedRequests?: number | null) => {

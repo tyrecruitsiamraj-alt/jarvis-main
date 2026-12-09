@@ -71,6 +71,8 @@ export function workFlowRowsOf(
     displayOf?: (r: LedgerRequest) => string;
   },
   informs?: readonly PenaltyInform[],
+  /** ช่วงหลายเดือน: คนแทนของใบ = ผลรวมรายเดือน (`workFlowReplacementByMonth`) ⇒ กล่องเท่าแถวรวมของตารางรายเดือน */
+  replacementOf?: (requestNo: string) => number,
 ): WorkFlowRow[] {
   // คนที่แจ้งเข้าในช่วงต่อใบ (ทุกใบแจ้งเข้าที่ไม่ถูกยกเลิก · ไม่ตัดตามจำนวนที่ขอ)
   const informIn = new Map<string, number>();
@@ -85,8 +87,10 @@ export function workFlowRowsOf(
     const x = requestFlowRole(r, from, to);
     const informed = informIn.get(r.requestNo.trim()) ?? 0;
     // ส่วนของหาได้ในช่วงที่มาจากแจ้งเข้า (เพดาน = หาได้ของใบ) · ที่เกิน = คนแทน
+    // ⚠️ ห้ามตัดที่วันปิดใบ: ERP ลงวันปิดใบ (update_date) ก่อนวันแจ้งเข้าจริงได้ — ตัดแล้วนับคนตัวจริงเป็นคนแทนซ้ำ (LBD พ.ย. 25 ใบ · 9 ธ.ค. 2569)
     const absorbed = x.relevant ? Math.min(x.filled, Math.max(0, filledBy(r.starts, to) - filledBy(r.starts, before))) : 0;
-    const replacement = r.keyYmd <= to ? Math.max(0, informed - absorbed) : 0;
+    const computed = r.keyYmd <= to ? Math.max(0, informed - absorbed) : 0;
+    const replacement = replacementOf ? replacementOf(r.requestNo.trim()) : computed;
     if (!x.relevant && replacement === 0) continue;
     if (!x.carry && !x.isNew && !x.closed && !x.cancelledReq && !x.open && x.filled + x.cancelled + replacement === 0) continue;
     out.push({
@@ -240,7 +244,11 @@ export function workFlowFilledLabel(r: Pick<WorkFlowRow, 'filled' | 'replacement
 }
 
 /** ตัวกรอง BU / ใบ ชุดเดียวกับ throughput ของ Dashboard (`filterThroughputByDepartment` + คีย์ใบที่ผ่านตัวกรองอื่น) */
-export function scopeWorkFlowRows(rows: readonly WorkFlowRow[], departmentFilter: readonly string[], allowed: Set<string> | null): WorkFlowRow[] {
+export function scopeWorkFlowRows<T extends Pick<WorkFlowRow, 'departmentCode' | 'requestNo'>>(
+  rows: readonly T[],
+  departmentFilter: readonly string[],
+  allowed: Set<string> | null,
+): T[] {
   const want = new Set(departmentFilter.map((d) => d.trim().toUpperCase()).filter((d) => d && d !== 'ALL'));
   return rows.filter(
     (r) =>
@@ -254,7 +262,11 @@ export function scopeWorkFlowRows(rows: readonly WorkFlowRow[], departmentFilter
  * ใบนอก feed ไปกอง "ไม่มีสถานะ" ของชุดหลัก จึงไม่ใช่ล่วงหน้า · ใบที่จบแล้วใช้วันที่ต้องการคน (`isAdvanceNotDueRecord`)
  * ⇒ เหลือหาของแถวล่วงหน้า = ผลรวมกล่องสถานะแถวล่วงหน้าเสมอ
  */
-export function workFlowAdvanceOf(openJobs: readonly JobRequest[], today: Date, todayYmd: string): (r: WorkFlowRow) => boolean {
+export function workFlowAdvanceOf(
+  openJobs: readonly JobRequest[],
+  today: Date,
+  todayYmd: string,
+): (r: Pick<WorkFlowRow, 'open' | 'requestNo' | 'leadKind' | 'needYmd'>) => boolean {
   const jobByKey = new Map<string, JobRequest>();
   for (const j of openJobs) for (const k of throughputKeysOfJob(j)) if (!jobByKey.has(k)) jobByKey.set(k, j);
   return (r) => {
@@ -264,4 +276,82 @@ export function workFlowAdvanceOf(openJobs: readonly JobRequest[], today: Date, 
     }
     return isAdvanceNotDueRecord({ leadKind: r.leadKind ?? undefined, requiredDate: r.needYmd }, todayYmd);
   };
+}
+
+/**
+ * ═══ เทียบรายเดือนของกล่อง "ใบขอทั้งหมด" (เจ้าของ Choice 9 ธ.ค. 2569) — สมการเดียวกับกล่อง ทีละเดือน ═══
+ * เดิมกราฟนับตามเดือนที่ต้องการคน (คนละกองกับกล่อง) · ตอนนี้แต่ละเดือน = `workFlowRowsOf` ของเดือนนั้น (ตัดปลายตามช่วงที่เลือก)
+ * เหลือหาปลายเดือน = ยกมาของเดือนถัดไป · แถวรวม: ยกมา = เดือนแรก · ขอใหม่/ขอคนแทน/หาได้/ยกเลิก = ผลบวก · เหลือหา = เดือนสุดท้าย = กล่อง
+ * คนแทนของช่วงยาวคิดจากผลรวมรายเดือน: ใบที่ ERP ปิดเพราะแจ้งเข้าครบในเดือนหนึ่ง แล้วมีคนแจ้งเข้าในเดือนถัดไป
+ * ดูรายเดือนเป็นคนแทน แต่ดูช่วงยาวรวดเดียวจะถูกกลืนเป็นหาได้ของใบ ⇒ ใช้ตัวเลขรายเดือนเป็นหลัก (`workFlowReplacementByMonth`)
+ */
+export type WorkFlowMonthRow = Pick<
+  WorkFlowRow,
+  'requestNo' | 'departmentCode' | 'needYmd' | 'leadKind' | 'open' | 'carryIn' | 'newPositions' | 'replacement' | 'filled' | 'cancelled' | 'remaining'
+>;
+export type WorkFlowMonth = { month: string; rows: WorkFlowMonthRow[] };
+
+/** ช่วง [from, to] → ทีละเดือน (ตัดหัวท้ายตามช่วง) */
+export function workFlowMonthWindows(from: string, to: string): Array<{ month: string; from: string; to: string }> {
+  const out: Array<{ month: string; from: string; to: string }> = [];
+  let [y, m] = from.slice(0, 7).split('-').map(Number);
+  for (let guard = 0; guard < 400 && Number.isFinite(y) && Number.isFinite(m); guard += 1) {
+    const month = `${y}-${String(m).padStart(2, '0')}`;
+    if (month > to.slice(0, 7)) break;
+    const last = new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
+    out.push({ month, from: `${month}-01` < from ? from : `${month}-01`, to: last > to ? to : last });
+    m += 1;
+    if (m > 12) {
+      m = 1;
+      y += 1;
+    }
+  }
+  return out;
+}
+
+export const toWorkFlowMonthRow = (r: WorkFlowRow): WorkFlowMonthRow => ({
+  requestNo: r.requestNo,
+  departmentCode: r.departmentCode,
+  needYmd: r.needYmd,
+  leadKind: r.leadKind,
+  open: r.open,
+  carryIn: r.carryIn,
+  newPositions: r.newPositions,
+  replacement: r.replacement,
+  filled: r.filled,
+  cancelled: r.cancelled,
+  remaining: r.remaining,
+});
+
+/** ยอดต่อเดือน (หน่วยอัตรา) — หาได้แล้ว = หาได้ของใบ + คนแทน (ตัวเดียวกับกล่องปิดแล้ว) */
+export type FlowMonthRow = { month: string; carryIn: number; newPositions: number; replacement: number; found: number; cancelled: number; remaining: number };
+export function buildFlowMonths(
+  months: readonly WorkFlowMonth[],
+  keep: (r: WorkFlowMonthRow) => boolean = () => true,
+): FlowMonthRow[] {
+  return months.map(({ month, rows }) => {
+    const t: FlowMonthRow = { month, carryIn: 0, newPositions: 0, replacement: 0, found: 0, cancelled: 0, remaining: 0 };
+    for (const r of rows) {
+      if (!keep(r)) continue;
+      t.carryIn += r.carryIn;
+      t.newPositions += r.newPositions;
+      t.replacement += r.replacement;
+      t.found += r.filled + r.replacement;
+      t.cancelled += r.cancelled;
+      t.remaining += r.remaining;
+    }
+    return t;
+  });
+}
+
+/** ตัวกรอง BU / ใบ ของแถวรายเดือน — กติกาเดียวกับ `scopeWorkFlowRows` */
+export function scopeWorkFlowMonths(months: readonly WorkFlowMonth[], departmentFilter: readonly string[], allowed: Set<string> | null): WorkFlowMonth[] {
+  return months.map((m) => ({ month: m.month, rows: scopeWorkFlowRows(m.rows, departmentFilter, allowed) }));
+}
+
+/** คนแทนรายใบ = ผลรวมของทุกเดือนในช่วง — ส่งเข้า `workFlowRowsOf(..., replacementOf)` ของช่วงยาว */
+export function workFlowReplacementByMonth(months: readonly WorkFlowMonth[]): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const m of months) for (const r of m.rows) if (r.replacement > 0) out.set(r.requestNo, (out.get(r.requestNo) ?? 0) + r.replacement);
+  return out;
 }

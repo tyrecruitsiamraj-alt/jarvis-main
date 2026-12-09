@@ -1,7 +1,7 @@
 import { apiFetch, HttpError } from '@/lib/apiFetch';
 import { readErrorMessage, readJsonSafe } from '@/lib/api';
 import type { JobRequest } from '@/types';
-import type { WorkFlowRow } from '@/lib/dashboard/workFlow';
+import type { WorkFlowMonth, WorkFlowRow } from '@/lib/dashboard/workFlow';
 
 export type SiamrajFeedMeta = {
   enabled: boolean;
@@ -121,12 +121,12 @@ export async function fetchSiamrajDoneEvents(from: string, to: string): Promise<
 }
 
 /** สถานะทำงานแบบสมการเดียว (30 พ.ย. 2569) — แถวรายใบของช่วง ยกมา · ขอใหม่ · หาได้ · ยกเลิก · เหลือหา (`src/lib/dashboard/workFlow.ts`) */
-export async function fetchDashboardWorkFlow(from: string, to: string): Promise<WorkFlowRow[]> {
+export async function fetchDashboardWorkFlow(from: string, to: string): Promise<{ rows: WorkFlowRow[]; months: WorkFlowMonth[] }> {
   const params = new URLSearchParams({ flow: '1', from, to });
   const r = await apiFetch(`/api/siamraj/unit-requests?${params}`, { cache: 'no-store' });
   if (!r.ok) throw new Error(await readErrorMessage(r, 'โหลดสมการใบขอไม่สำเร็จ'));
-  const data = await readJsonSafe<{ rows?: WorkFlowRow[] }>(r);
-  return Array.isArray(data?.rows) ? data.rows : [];
+  const data = await readJsonSafe<{ rows?: WorkFlowRow[]; months?: WorkFlowMonth[] }>(r);
+  return { rows: Array.isArray(data?.rows) ? data.rows : [], months: Array.isArray(data?.months) ? data.months : [] };
 }
 
 /** รายการใบขอที่ปิด/แจ้งเข้าในช่วง — สำหรับ drill-down การ์ด "ปิดใบขอ" (position_units = จำนวนที่ปิด) */
