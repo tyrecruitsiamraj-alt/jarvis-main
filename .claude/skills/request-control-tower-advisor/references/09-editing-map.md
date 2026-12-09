@@ -15162,3 +15162,12 @@ Choice: ข้อ 5 "เหลือแค่ที่ยังไม่จบ" 
 |---|---|
 | `src/pages/jobs/JobListPage.tsx` | `sumRemaining` + prop `summary` ของแถบแบ่งหน้า: "N ใบ X อัตรา · ทั้งหมดตามตัวกรอง N ใบ Y อัตรา" (เจ้าของสั่งถอดคำ "หน้านี้") แถวเดียวกับ "แสดง x–y จาก N" (เจ้าของสั่งย้ายจากแถวท้ายตาราง) · อัตรา = `remainingPositionsOf` ตัวเดียวกับคอลัมน์ (เทสต์ `tests/api/jobListTotals2569-12-09.test.ts`) |
 | `src/components/shared/ListPaginationBar.tsx` | prop `summary?` (ไม่ส่ง = หน้าตาเดิม ใช้ร่วม 8 หน้า) |
+
+## สถานะใบสั่งโพสต์ที่ส่ง phone-box = กติกาเดียวกับ So Scraping (เจ้าของ 9 ธ.ค. 2569)
+
+| ไฟล์ | ทำอะไร |
+|---|---|
+| `src/lib/phoneBoxPosts.ts` | `phoneBoxOrderVerdict` มีลิงก์ = posted · ยังรอคิว = in_progress · ไม่มีลิงก์รอ 24 ชม. จากวันสั่ง · จบไม่ได้ลิงก์ = "ตีกลับ: …" · `phoneBoxOrderStatusOwnedBySystem` ใบที่คนตีกลับเองไม่แตะ · `soStatusOfPhoneBox(status, postUrl)` รายกลุ่มนับเผยแพร่เมื่อได้ลิงก์ |
+| `api/_lib/phoneBoxTracking.ts` | `syncPhoneBoxOrderStatus` หลังบันทึกผลทุกใบ + `runPhoneBoxOrderStatusSync` ทุก 10 นาที ทุกใบไม่จำกัดวัน (รอบแรกหลัง deploy = แก้ใบย้อนหลังที่ขึ้นโพสต์แล้วทั้งที่ไม่มีลิงก์) |
+| `api/_handlers/matching-job-postings.ts` | 202 = "รับเข้าคิว" ใบยัง in_progress (เดิม posted ทันที) |
+| เทสต์ | `tests/api/phoneBoxOrderStatus2569-12-09.test.ts` |

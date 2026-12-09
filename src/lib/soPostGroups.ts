@@ -195,8 +195,9 @@ export function markPhoneBoxRows(
     const posts = byOrder.get(`${r.requestNo}|${r.account.trim().toLowerCase()}`);
     if (!posts) return r;
     const p = posts.get(groupKey(r.groupName));
-    if (!p || !p.status) return { ...r, status: 'posted', statusLabel: postedLabel, error: SO_POST_VIA_PHONE_BOX, reasonGroup: null };
-    const st = soStatusOfPhoneBox(p.status);
+    // ยังไม่รู้ผลจาก phone-box = รอ (เดิมนับเผยแพร่แล้วตั้งแต่ phone-box รับงาน · 9 ธ.ค. 2569 นับเมื่อได้ลิงก์เท่านั้น)
+    if (!p || !p.status) return { ...r, status: 'waiting', statusLabel: labels.waiting ?? 'รอ', error: SO_POST_VIA_PHONE_BOX, reasonGroup: null };
+    const st = soStatusOfPhoneBox(p.status, p.post_url);
     const text = phoneBoxStatusText(p).text;
     if (st === 'posted') return { ...r, status: 'posted', statusLabel: postedLabel, postLink: p.post_url ?? r.postLink, error: `${SO_POST_VIA_PHONE_BOX} · ${text}`, reasonGroup: null };
     if (st === 'failed') return { ...r, status: 'failed', statusLabel: labels.failed ?? 'ไม่สำเร็จ', error: `${SO_POST_VIA_PHONE_BOX} · ${text}${p.reason ? ` · ${p.reason}` : ''}`, reasonGroup: null };

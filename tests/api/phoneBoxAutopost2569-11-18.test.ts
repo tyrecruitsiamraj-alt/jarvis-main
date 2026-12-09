@@ -1,6 +1,6 @@
 /**
  * Autopost ผ่าน phone-box (เจ้าของ 18 พ.ย. 2569 "ยิงไป Phone box เลย สำหรับ 4 บัญชีนั้น และไม่ปนไปกับ Rm009")
- * กติกาเจ้าของ 17 พ.ย.: 202 = นับว่าโพสต์แล้ว · ห้ามส่งซ้ำ
+ * กติกาเจ้าของ 17 พ.ย.: ห้ามส่งซ้ำ · 202 = รับเข้าคิว นับโพสต์แล้วเมื่อได้ลิงก์ (9 ธ.ค. 2569)
  */
 import { describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
@@ -78,7 +78,9 @@ describe('เส้นสั่ง Autopost', () => {
     const branch = src.slice(src.indexOf('phoneBoxRouteFor('), src.indexOf("return res.status(200).json({ ...done, phone_box"));
     expect(branch).toContain("initialStatus: 'in_progress'");
     expect(branch).not.toContain('startSoRequest');
-    expect(branch).toContain("sent > 0 ? 'posted' : 'rejected'");
+    // 9 ธ.ค. 2569 202 = รับเข้าคิว ใบยังไม่นับโพสต์แล้ว (เดิม 17 พ.ย. นับทันที)
+    expect(branch).toContain("sent > 0 ? 'in_progress' : 'rejected'");
+    expect(branch).toContain('รับเข้าคิว');
   });
   it('migration ตั้งต้น 4 บัญชีที่เจ้าของเลือก (ไม่มี Thom Blake)', () => {
     const sql = readFileSync('migrations/188_phone_box_post_accounts.sql', 'utf8');

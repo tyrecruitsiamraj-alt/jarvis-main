@@ -15,6 +15,8 @@ import { isProductionRuntime } from './runtime.js';
 import { logError, logInfo } from './logger.js';
 import {
   parsePhoneBoxPost,
+  phoneBoxOrderStatusOwnedBySystem,
+  phoneBoxOrderVerdict,
   PHONE_BOX_ACTIVE_STATUSES,
   PHONE_BOX_RECHECK_STATUSES,
   type PhoneBoxTrackedPost,
@@ -29,6 +31,8 @@ export const PHONE_BOX_RECHECK_EVERY_MS = 10 * 60_000;
 export const PHONE_BOX_TRACK_DAYS = 14;
 /** อ่านไม่เกินกี่โพสต์ต่อรอบ — ใบละ ~30 กลุ่ม · รอบละไม่ถึงนาที */
 const MAX_READS_PER_TICK = 150;
+/** ตั้งสถานะทุกใบ phone-box จากผลรายกลุ่มทุกกี่นาที (รอบแรกตอนเปิดเครื่อง = แก้ใบย้อนหลัง) */
+const ORDER_SYNC_EVERY_MS = 10 * 60_000;
 /** ไล่งานเก่าทั้งหมดทุกกี่ชั่วโมง (รอบแรกตอนเปิดเครื่อง) */
 const BACKFILL_EVERY_MS = 6 * 60 * 60_000;
 
@@ -140,6 +144,64 @@ async function savePosts(orderId: string, before: readonly PhoneBoxTrackedPost[]
   });
 }
 
+/**
+ * ตั้งสถานะใบหนึ่งใบจากผลรายกลุ่มที่เก็บไว้ — กติกาเดียวกับ So Scraping (`phoneBoxOrderVerdict` · เจ้าของ 9 ธ.ค. 2569)
+ * แก้ด้วย id ทีละใบ · เขียนเฉพาะเมื่อสถานะต้องเปลี่ยน และสถานะเดิมยังเป็นของระบบ (ใบที่คนตีกลับ/ยกเลิกเองไม่แตะ)
+ * update มีเงื่อนไขสถานะเดิม — ใครเปลี่ยนไปก่อน = ไม่ทับ
+ */
+export async function syncPhoneBoxOrderStatus(orderId: string, now = Date.now()): Promise<{ from: string; to: string } | null> {
+  return dbTransaction(async (client) => {
+    await client.query(`set local lock_timeout = '3s'`);
+    await client.query(`set local statement_timeout = '10s'`);
+    const { rows } = await client.query<{ status: string; notes: string | null; created_at: Date | string; posts: PhoneBoxTrackedPost[] | null }>(
+      `select status, notes, created_at, job_snapshot->'phone_box_posts' as posts from ${ORDERS}
+        where id = $1::uuid and job_snapshot->>'sent_via' = 'phone-box'`,
+      [orderId],
+    );
+    const r = rows[0];
+    if (!r || !phoneBoxOrderStatusOwnedBySystem(r.status, r.notes)) return null;
+    const posts = Array.isArray(r.posts) ? r.posts : [];
+    const v = phoneBoxOrderVerdict(posts, new Date(r.created_at).getTime(), now);
+    if (!v || v.status === r.status) return null;
+    const note =
+      v.note ?? (r.status === 'rejected' ? `ส่ง phone-box · ได้ลิงก์โพสต์ภายหลัง ${posts.filter((p) => p.post_url).length} กลุ่ม` : null);
+    const done = await client.query(
+      `update ${ORDERS} set status = $2, notes = coalesce($3, notes), updated_at = now()
+        where id = $1::uuid and status = $4 returning id`,
+      [orderId, v.status, note, r.status],
+    );
+    return done.rowCount ? { from: r.status, to: v.status } : null;
+  });
+}
+
+export type PhoneBoxOrderSyncRun = { orders: number; changed: number; byChange: Record<string, number> };
+
+/** ทุกใบที่ส่งผ่าน phone-box (ไม่จำกัดวัน — ใบเก่าที่ขึ้นโพสต์แล้วทั้งที่ไม่มีลิงก์ถูกแก้ด้วย · เจ้าของเลือก 9 ธ.ค. 2569) */
+export async function runPhoneBoxOrderStatusSync(now = Date.now()): Promise<PhoneBoxOrderSyncRun> {
+  const out: PhoneBoxOrderSyncRun = { orders: 0, changed: 0, byChange: {} };
+  let ids: string[] = [];
+  try {
+    const { rows } = await dbQuery<{ id: string }>(
+      `select id::text as id from ${ORDERS}
+        where job_snapshot->>'sent_via' = 'phone-box' and status in ('in_progress', 'posted', 'rejected')
+        order by created_at`,
+    );
+    ids = rows.map((r) => r.id);
+  } catch (e) {
+    if (isPgUndefinedTable(e)) return out;
+    throw e;
+  }
+  for (const id of ids) {
+    out.orders += 1;
+    const c = await syncPhoneBoxOrderStatus(id, now);
+    if (!c) continue;
+    out.changed += 1;
+    const k = `${c.from}→${c.to}`;
+    out.byChange[k] = (out.byChange[k] ?? 0) + 1;
+  }
+  return out;
+}
+
 async function loadOrders(sinceDays: number | null): Promise<OrderRow[]> {
   try {
     const { rows } = await dbQuery<OrderRow>(
@@ -180,6 +242,7 @@ export async function runPhoneBoxTrackingOnce(fetchImpl: typeof fetch = fetch, n
       next[pi] = r.post;
     }
     await savePosts(order.id, posts, next);
+    await syncPhoneBoxOrderStatus(order.id, now);
   }
   return out;
 }
@@ -368,12 +431,19 @@ export function startPhoneBoxTrackingWorker(): boolean {
   stopped = false;
   void (async () => {
     let lastBackfill = 0;
+    let lastOrderSync = 0;
     while (!stopped) {
       try {
         if (Date.now() - lastBackfill >= BACKFILL_EVERY_MS) {
           lastBackfill = Date.now();
           const b = await runPhoneBoxBackfill();
           logInfo('phoneBox.backfill', b);
+          lastOrderSync = 0;
+        }
+        if (Date.now() - lastOrderSync >= ORDER_SYNC_EVERY_MS) {
+          lastOrderSync = Date.now();
+          const s = await runPhoneBoxOrderStatusSync();
+          if (s.changed > 0) logInfo('phoneBox.orderStatus', s);
         }
         const r = await runPhoneBoxTrackingOnce();
         if (r.read > 0 || r.skipped) logInfo('phoneBox.track', r);

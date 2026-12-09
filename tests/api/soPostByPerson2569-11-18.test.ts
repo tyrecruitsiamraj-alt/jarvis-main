@@ -54,13 +54,14 @@ describe('ยอดต่อคนสั่ง', () => {
 });
 
 describe('ใบที่ส่งผ่าน phone-box', () => {
-  it('แถวบัญชี/ใบเดียวกันที่ So Scraping ไม่ได้ลอง = เผยแพร่แล้ว + เหตุ "ส่งผ่าน phone-box" · แถวอื่นไม่แตะ', () => {
+  // 9 ธ.ค. 2569 ยังไม่รู้ผลจาก phone-box = รอ (เดิมนับเผยแพร่แล้วตั้งแต่ phone-box รับงาน) · เผยแพร่แล้วเมื่อได้ลิงก์เท่านั้น
+  it('แถวบัญชี/ใบเดียวกันที่ So Scraping ไม่ได้ลอง ยังไม่รู้ผล = รอ + เหตุ "ส่งผ่าน phone-box" · แถวอื่นไม่แตะ', () => {
     const r = markPhoneBoxRows(
       [row({ requestNo: 'OPL6911061', account: 'Gring Magail', status: 'not_tried_unknown', statusLabel: 'ไม่ทราบสาเหตุ' }), row({ requestNo: 'OPL6911061', account: 'Charls Decambra', status: 'failed' })],
       [{ requestNo: 'OPL6911061', account: 'Gring Magail' }],
       'เผยแพร่แล้ว',
     );
-    expect(r[0]).toMatchObject({ status: 'posted', statusLabel: 'เผยแพร่แล้ว', error: SO_POST_VIA_PHONE_BOX });
+    expect(r[0]).toMatchObject({ status: 'waiting', error: SO_POST_VIA_PHONE_BOX });
     expect(r[1].status).toBe('failed');
   });
   it('คำสถานะจาก phone-box (uncertain = รอแอดมินอนุมัติ ตามกติกาเจ้าของ)', () => {

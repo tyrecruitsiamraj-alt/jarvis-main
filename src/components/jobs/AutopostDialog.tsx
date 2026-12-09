@@ -550,7 +550,7 @@ export function AutopostBody({
             /* บัญชีที่ติ๊กไว้ส่งผ่าน phone-box (18 พ.ย. 2569) — ไม่ผ่าน So Scraping/RM009 */
             <div className="space-y-1 text-sm" data-testid="autopost-phone-box">
               <p className={sent.phone_box.sent > 0 ? 'text-foreground' : TONE.danger.value}>
-                ส่ง phone-box ({sent.phone_box.account}) แล้ว {sent.phone_box.sent}/{sent.phone_box.total} กลุ่ม
+                ส่ง phone-box ({sent.phone_box.account}) รับเข้าคิว {sent.phone_box.sent}/{sent.phone_box.total} กลุ่ม
               </p>
               {sent.phone_box.results
                 .filter((r) => !r.ok)

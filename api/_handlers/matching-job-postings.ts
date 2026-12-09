@@ -413,11 +413,12 @@ async function handler(req: AuthedReq, res: ApiRes) {
           const sent = results.filter((r) => r.ok).length;
           const failed = results.filter((r) => !r.ok);
           const notes = [
-            `ส่ง phone-box (${route.accountName}) ${sent}/${results.length} กลุ่ม`,
+            `ส่ง phone-box (${route.accountName}) รับเข้าคิว ${sent}/${results.length} กลุ่ม`,
             ...failed.map((f) => `ไม่สำเร็จ ${f.groupName}: ${f.message ?? ''}`),
           ].join('\n');
-          // กติกาเจ้าของ: phone-box ตอบ 202 = นับว่าโพสต์แล้ว · ส่งไม่ได้สักกลุ่ม = ไม่สำเร็จ (ไม่ลองซ้ำเอง)
-          const done = (await updateJobPostingRequest(item.id, { status: sent > 0 ? 'posted' : 'rejected', notes })) ?? item;
+          // 202 = รับเข้าคิว ใบยัง in_progress · ได้ลิงก์ค่อย posted / จบไม่ได้ลิงก์ = ตีกลับ (ตัวเฝ้า syncPhoneBoxOrderStatus)
+          // กติกาเดียวกับ So Scraping (เจ้าของ 9 ธ.ค. 2569 · เดิม 17 พ.ย. นับโพสต์แล้วตั้งแต่ 202) · ส่งไม่ได้สักกลุ่ม = ไม่สำเร็จ (ไม่ลองซ้ำเอง)
+          const done = (await updateJobPostingRequest(item.id, { status: sent > 0 ? 'in_progress' : 'rejected', notes })) ?? item;
           await auditFromAuthed(req, {
             action: 'job_posting_request.create',
             entityType: 'job_posting_request',

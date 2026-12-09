@@ -43,7 +43,7 @@ describe('คำบนจอตามสเปก', () => {
     const ui = read('src/components/jobs/PhoneBoxStatusLine.tsx');
     expect(ui).toContain('สั่ง ${NUM.format(items.length)} กลุ่ม');
     expect(ui).toContain("label: 'เผยแพร่แล้ว'");
-    expect(ui).toContain('soStatusOfPhoneBox(it.status)');
+    expect(ui).toContain('soStatusOfPhoneBox(it.status, it.post_url)');
     expect(ui).not.toContain('<Table');
     // ปุ่มเปิดโพสต์ขึ้นเฉพาะแถวที่มีลิงก์ (post_url → postLink ผ่าน markPhoneBoxRows) · ไม่มีลิงก์ = เหตุ
     const list = read('src/components/jobs/JobPostActionsDialog.tsx');
@@ -167,7 +167,8 @@ describe('งานเก่า: จับคู่ด้วย id หรือ 
 });
 
 describe('ยอด Autopost ต่อใบนับจากผลจริงรายกลุ่ม', () => {
-  it('โพสต์สำเร็จ = เผยแพร่แล้ว + ลิงก์ · ล้มเหลว = ไม่สำเร็จ + เหตุ · รอ = รอ · ยังไม่มีผล = กติกาเดิม', () => {
+  // 9 ธ.ค. 2569 ยังไม่มีผล = รอ (เดิมนับเผยแพร่แล้ว) — เผยแพร่แล้วเมื่อได้ลิงก์เท่านั้น แบบ So Scraping
+  it('โพสต์สำเร็จมีลิงก์ = เผยแพร่แล้ว + ลิงก์ · ล้มเหลว = ไม่สำเร็จ + เหตุ · รอ = รอ · ยังไม่มีผล = รอ', () => {
     const row = (groupName: string): SoPostGroupRow =>
       ({ requestNo: 'OPL6905114', account: 'บัญชี ก', groupName, status: 'not_tried_unknown', statusLabel: 'ไม่ได้ลอง', postLink: null, error: null, reasonGroup: null }) as unknown as SoPostGroupRow;
     const out = markPhoneBoxRows(
@@ -186,7 +187,7 @@ describe('ยอด Autopost ต่อใบนับจากผลจริง
       'เผยแพร่แล้ว',
       { failed: 'ไม่สำเร็จ', waiting: 'รอ' },
     );
-    expect(out.map((r) => r.status)).toEqual(['posted', 'failed', 'waiting', 'posted']);
+    expect(out.map((r) => r.status)).toEqual(['posted', 'failed', 'waiting', 'waiting']);
     expect(out[0].postLink).toBe('https://www.facebook.com/p/1');
     expect(out[1].error).toContain('ถาวร: ไม่พบกลุ่ม');
   });

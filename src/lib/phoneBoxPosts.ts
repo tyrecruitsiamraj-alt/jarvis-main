@@ -133,10 +133,65 @@ export function parsePhoneBoxPost(json: unknown): Partial<PhoneBoxTrackedPost> {
 }
 
 /** สถานะ phone-box → กองของตาราง Autopost (So Scraping) — ใช้นับยอดต่อใบให้ตรงผลจริง */
-export function soStatusOfPhoneBox(status: string | null | undefined): 'posted' | 'failed' | 'waiting' {
-  if (status === 'submitted') return 'posted';
+// นับเผยแพร่แล้วเมื่อได้ลิงก์เท่านั้น — กติกาเดียวกับ So Scraping (เจ้าของ 9 ธ.ค. 2569) · สำเร็จแต่ไม่มีลิงก์ = รอ
+export function soStatusOfPhoneBox(status: string | null | undefined, postUrl: string | null | undefined): 'posted' | 'failed' | 'waiting' {
+  if (postUrl) return 'posted';
   if (status === 'failed' || status === 'cancelled' || status === 'send_failed' || status === 'not_found') return 'failed';
   return 'waiting';
+}
+
+/**
+ * ═══ สถานะใบสั่งโพสต์ที่ส่งผ่าน phone-box — กติกาเดียวกับ So Scraping (เจ้าของ 9 ธ.ค. 2569) ═══
+ * > "สถานะทำไมไม่ทำให้เหมือนกับทาง So Scraping ไปเลย" + ทีม phone-box "202 = รับเข้าคิว · นับโพสต์แล้วเมื่อได้ post_url เท่านั้น"
+ * เดิม phone-box ตอบ 202 ใบขึ้น "โพสต์แล้ว" ทันที ทั้งที่ยังไม่มีลิงก์ (รวมงานที่ phone-box ยกเลิกทีหลัง)
+ * - มีกลุ่มที่ได้ลิงก์ → posted
+ * - ยังมีกลุ่มรอคิว/กำลังโพสต์ → in_progress
+ * - โพสต์แล้วแต่ยังไม่มีลิงก์ (ต้องตรวจผล · รอแอดมินอนุมัติ · สำเร็จไม่มีลิงก์) → รอ 24 ชม. นับจากวันสั่ง แล้วค่อยตีกลับ
+ * - จบหมดแล้วไม่ได้ลิงก์สักกลุ่ม → rejected "ตีกลับ: …" · ภายหลังได้ลิงก์ = กลับเป็น posted (ตัวเฝ้าอ่านต่อ 14 วัน)
+ * ตรรกะล้วน · ตัวเขียนฐานอยู่ `api/_lib/phoneBoxTracking.ts` (syncPhoneBoxOrderStatus)
+ */
+export const PHONE_BOX_UNCONFIRMED_GRACE_MS = 24 * 3_600_000;
+/** คำนำหน้าใบที่ระบบตีกลับ — คำเดียวกับ So Scraping (soRejectReason ตัดคำนี้ออกตอนแสดง) */
+export const PHONE_BOX_REJECT_PREFIX = 'ตีกลับ:';
+const UNCONFIRMED_STATUSES: ReadonlySet<string> = new Set(['uncertain', 'pending_approval', 'submitted']);
+const DONE_STATUSES: ReadonlySet<string> = new Set(['failed', 'cancelled', 'send_failed', 'not_found']);
+
+export type PhoneBoxOrderVerdict = { status: 'in_progress' | 'posted' | 'rejected'; note: string | null };
+
+export function phoneBoxOrderVerdict(
+  posts: readonly PhoneBoxTrackedPost[],
+  sentAtMs: number,
+  now: number,
+): PhoneBoxOrderVerdict | null {
+  if (posts.length === 0) return null;
+  const linked = posts.filter((p) => p.post_url).length;
+  if (linked > 0) return { status: 'posted', note: null };
+  const st = (p: PhoneBoxTrackedPost) => (p.status ?? '').trim();
+  // ยังไม่จบ = รอคิว/กำลังโพสต์/ยังไม่ได้อ่าน/สถานะที่ไม่รู้จัก (ไม่เดาว่าจบ)
+  if (posts.some((p) => !UNCONFIRMED_STATUSES.has(st(p)) && !DONE_STATUSES.has(st(p)))) return { status: 'in_progress', note: null };
+  const unconfirmed = posts.filter((p) => UNCONFIRMED_STATUSES.has(st(p))).length;
+  if (unconfirmed > 0 && now - sentAtMs < PHONE_BOX_UNCONFIRMED_GRACE_MS) return { status: 'in_progress', note: null };
+  // เหตุแยกตามคำที่ phone-box ตอบ (ไทยแล้วตั้งแต่ 9 ธ.ค.) · ไม่มีเหตุ = คำสถานะบนจอ
+  const counts = new Map<string, number>();
+  for (const p of posts) {
+    const why = (p.reason ?? '').trim() || phoneBoxStatusText({ status: p.status }).text;
+    counts.set(why, (counts.get(why) ?? 0) + 1);
+  }
+  const whys = [...counts].sort((a, b) => b[1] - a[1]);
+  const shown = whys.slice(0, 3).map(([w, n]) => `${w} ${n} กลุ่ม`);
+  if (whys.length > 3) shown.push(`อื่น ๆ ${whys.slice(3).reduce((n, [, c]) => n + c, 0)} กลุ่ม`);
+  return { status: 'rejected', note: `${PHONE_BOX_REJECT_PREFIX} ส่งผ่าน phone-box ไม่ได้ลิงก์โพสต์สักกลุ่ม · ${shown.join(' · ')}` };
+}
+
+/**
+ * ใบที่เขียนทับได้ — เฉพาะที่ระบบตั้งเอง: in_progress · posted · rejected ที่ระบบตีกลับ (ตัวนี้หรือขาส่งรุ่นก่อน "ส่ง phone-box (")
+ * ใบที่คนตีกลับ/ยกเลิกเอง ไม่แตะ
+ */
+export function phoneBoxOrderStatusOwnedBySystem(status: string | null | undefined, notes: string | null | undefined): boolean {
+  if (status === 'in_progress' || status === 'posted') return true;
+  if (status !== 'rejected') return false;
+  const n = (notes ?? '').trim();
+  return n.startsWith(`${PHONE_BOX_REJECT_PREFIX} ส่งผ่าน phone-box`) || n.startsWith('ส่ง phone-box (');
 }
 
 /* ═══ กลุ่มของบัญชีมือถือ (เจ้าของ 25 พ.ย. 2569 · Choice "เลือกได้เฉพาะกลุ่มของบัญชี") ═══

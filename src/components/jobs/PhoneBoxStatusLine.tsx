@@ -41,7 +41,7 @@ export default function PhoneBoxStatusLine({ orderId }: { orderId: string }) {
 
   const counts = React.useMemo(() => {
     const out = { posted: 0, waiting: 0, failed: 0 };
-    for (const it of items ?? []) out[soStatusOfPhoneBox(it.status)] += 1;
+    for (const it of items ?? []) out[soStatusOfPhoneBox(it.status, it.post_url)] += 1;
     return out;
   }, [items]);
   const lastChecked = React.useMemo(() => {
