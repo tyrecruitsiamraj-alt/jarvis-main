@@ -26,6 +26,7 @@ import {
   drillSetOf,
   drillMonthBars,
   drillReasonRows,
+  drillScopeOfRange,
   monthLabel,
   pctOf,
   type DrillBar,
@@ -144,7 +145,10 @@ export default function TimeDrillSheet({
   summary,
   go,
   contentStyle,
+  range,
 }: {
+  /** ช่วงวันที่ที่เลือกบนหน้า — ป๊อปเปิดที่ช่วงนี้ก่อน (9 ธ.ค. 2569) · null = เปิดที่ 12 เดือน */
+  range?: { from: string; to: string } | null;
   /** กล่องที่เปิด · null = ปิด */
   box: DrillBoxKey | null;
   /** ตัวกรอง BU ของหน้า (null = ทุก BU ในสิทธิ์) */
@@ -165,11 +169,11 @@ export default function TimeDrillSheet({
   const isRequestSet = box ? drillSetOf(box) === 'requests' : false;
 
   useEffect(() => {
-    setScope({});
-  }, [box]);
+    setScope(drillScopeOfRange(range));
+  }, [box]); // eslint-disable-line react-hooks/exhaustive-deps -- เปิดใหม่ทุกครั้งเริ่มที่ช่วงของหน้า
   useEffect(() => {
     setRequestList(null);
-  }, [box, scope.month, scope.day, scope.bu]);
+  }, [box, scope.month, scope.day, scope.from, scope.to, scope.bu]);
   useEffect(() => {
     if (!box) return;
     let alive = true;
@@ -188,19 +192,23 @@ export default function TimeDrillSheet({
   const unit = def?.unit ?? '';
   const months = useMemo(() => (payload && box ? drillMonthBars(payload, box) : []), [payload, box]);
   const days = useMemo(() => (payload && box && scope.month ? drillDayBars(payload, box, scope.month) : []), [payload, box, scope.month]);
-  const timeScope: DrillScope = { month: scope.month ?? null, day: scope.day ?? null };
-  const shares = useMemo(() => (payload && box ? drillBuShares(payload, box, timeScope) : { total: 0, rows: [] }), [payload, box, scope.month, scope.day]); // eslint-disable-line react-hooks/exhaustive-deps
+  const timeScope: DrillScope = { month: scope.month ?? null, day: scope.day ?? null, from: scope.from ?? null, to: scope.to ?? null };
+  const shares = useMemo(() => (payload && box ? drillBuShares(payload, box, timeScope) : { total: 0, rows: [] }), [payload, box, scope.month, scope.day, scope.from, scope.to]); // eslint-disable-line react-hooks/exhaustive-deps
   const showReasons = scope.bu !== undefined;
   const reasons = useMemo(
     () => (payload && box && showReasons ? drillReasonRows(payload, box, { ...timeScope, bu: scope.bu ?? null }) : null),
-    [payload, box, scope.month, scope.day, scope.bu, showReasons], // eslint-disable-line react-hooks/exhaustive-deps
+    [payload, box, scope.month, scope.day, scope.from, scope.to, scope.bu, showReasons], // eslint-disable-line react-hooks/exhaustive-deps
   );
-  const periodText = scope.day ? dayLabel(scope.day) : scope.month ? monthLabel(scope.month, true) : '12 เดือนล่าสุด';
+  const rangeText = scope.from && scope.to ? `${dayLabel(scope.from).replace(/ \d{4}$/, '')} – ${dayLabel(scope.to)}` : null;
+  const periodText = scope.day ? dayLabel(scope.day) : rangeText ?? (scope.month ? monthLabel(scope.month, true) : '12 เดือนล่าสุด');
   const total12 = months.reduce((s, b) => s + b.total, 0);
   const scopeTotal = showReasons ? reasons?.total ?? 0 : shares.total;
 
-  const crumbs: Array<{ label: string; onClick?: () => void }> = [{ label: '12 เดือน', onClick: scope.month || scope.bu !== undefined ? () => setScope({}) : undefined }];
-  if (scope.month) crumbs.push({ label: monthLabel(scope.month, true), onClick: scope.day || scope.bu !== undefined ? () => setScope({ month: scope.month }) : undefined });
+  const crumbs: Array<{ label: string; onClick?: () => void }> = [
+    { label: '12 เดือน', onClick: scope.month || scope.from || scope.bu !== undefined ? () => setScope({}) : undefined },
+  ];
+  if (scope.month) crumbs.push({ label: monthLabel(scope.month, true), onClick: scope.day || scope.from || scope.bu !== undefined ? () => setScope({ month: scope.month }) : undefined });
+  if (rangeText) crumbs.push({ label: rangeText.replace(/ \d{4}$/, ''), onClick: scope.bu !== undefined ? () => setScope({ month: scope.month, from: scope.from, to: scope.to }) : undefined });
   if (scope.day) crumbs.push({ label: dayLabel(scope.day).replace(/ \d{4}$/, ''), onClick: scope.bu !== undefined ? () => setScope({ month: scope.month, day: scope.day }) : undefined });
   if (scope.bu !== undefined) crumbs.push({ label: scope.bu === null ? 'ทุก BU' : buShort(scope.bu) });
 

@@ -187,7 +187,20 @@ export function buildDrillPayload(sources: readonly DrillSource[], from: string,
 
 // ─── ฝั่งหน้าเว็บ: นับเป็นเดือน / วัน / BU / เหตุผล ──────────────────────────────
 
-export type DrillScope = { month?: string | null; day?: string | null; bu?: string | null };
+/** `from`/`to` = ช่วงวันที่ที่เลือกบนหน้า (รวมสองปลาย) — ใช้เมื่อช่วงไม่ใช่วันเดียว */
+export type DrillScope = { month?: string | null; day?: string | null; from?: string | null; to?: string | null; bu?: string | null };
+
+/**
+ * ขอบเขตแรกของป๊อปตามช่วงวันที่บนหน้า (เจ้าของ 9 ธ.ค. 2569 "พอกดรายชื่อช่วงนี้ … ทำไมขึ้นเป็นรายเดือนมาอีก ก็เลือกวันที่แล้ว")
+ * วันเดียว = เปิดที่วันนั้น · หลายวันในเดือนเดียว = รายวันของเดือนนั้น นับเฉพาะช่วง · ข้ามเดือน = 12 เดือน นับเฉพาะช่วง
+ * ไม่ได้เลือกวันที่ (null) = 12 เดือนแบบเดิม · ย้อนขึ้นได้จากแถบทางเดินบนสุด
+ */
+export function drillScopeOfRange(range: { from: string; to: string } | null | undefined): DrillScope {
+  if (!range || !range.from || !range.to || range.from > range.to) return {};
+  if (range.from === range.to) return { month: range.from.slice(0, 7), day: range.from };
+  if (range.from.slice(0, 7) === range.to.slice(0, 7)) return { month: range.from.slice(0, 7), from: range.from, to: range.to };
+  return { from: range.from, to: range.to };
+}
 
 export type DrillBar = { key: string; label: string; total: number; byBu: Array<{ bu: string; n: number }> };
 export type DrillBuShare = { bu: string; n: number; pct: number };
@@ -219,6 +232,11 @@ function scopedItems(p: DrillPayload, box: DrillBoxKey, scope: DrillScope): numb
       const d = ymdOfDay(p.from, it[0]);
       if (scope.day && d !== scope.day) return false;
       if (scope.month && d.slice(0, 7) !== scope.month) return false;
+    }
+    if (scope.from || scope.to) {
+      const d = ymdOfDay(p.from, it[0]);
+      if (scope.from && d < scope.from) return false;
+      if (scope.to && d > scope.to) return false;
     }
     return true;
   });

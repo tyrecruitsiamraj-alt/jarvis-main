@@ -779,6 +779,7 @@ const HomeOverviewPage: React.FC<{
       <TimeDrillSheet
         box={drillStep?.box ?? null}
         bu={bu}
+        range={win.from ? range : null}
         onClose={() => setDrillStep(null)}
         onNames={(title, ids) => {
           setDrillStep(null);
