@@ -1371,7 +1371,7 @@ const JobListPage: React.FC = () => {
             onPageSizeChange={(nextSize) => updateListState({ pageSize: nextSize })}
             summary={
               <>
-                หน้านี้ {paginated.length.toLocaleString('en-US')} ใบ {sumRemaining(paginated).toLocaleString('en-US')} อัตรา · ทั้งหมดตามตัวกรอง{' '}
+                {paginated.length.toLocaleString('en-US')} ใบ {sumRemaining(paginated).toLocaleString('en-US')} อัตรา · ทั้งหมดตามตัวกรอง{' '}
                 {filtered.length.toLocaleString('en-US')} ใบ {sumRemaining(filtered).toLocaleString('en-US')} อัตรา
               </>
             }

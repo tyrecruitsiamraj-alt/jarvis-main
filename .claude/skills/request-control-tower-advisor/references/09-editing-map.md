@@ -15159,5 +15159,5 @@ Choice: ข้อ 5 "เหลือแค่ที่ยังไม่จบ" 
 
 | ไฟล์ | ทำอะไร |
 |---|---|
-| `src/pages/jobs/JobListPage.tsx` | `sumRemaining` + prop `summary` ของแถบแบ่งหน้า: "หน้านี้ N ใบ X อัตรา · ทั้งหมดตามตัวกรอง N ใบ Y อัตรา" แถวเดียวกับ "แสดง x–y จาก N" (เจ้าของสั่งย้ายจากแถวท้ายตาราง) · อัตรา = `remainingPositionsOf` ตัวเดียวกับคอลัมน์ (เทสต์ `tests/api/jobListTotals2569-12-09.test.ts`) |
+| `src/pages/jobs/JobListPage.tsx` | `sumRemaining` + prop `summary` ของแถบแบ่งหน้า: "N ใบ X อัตรา · ทั้งหมดตามตัวกรอง N ใบ Y อัตรา" (เจ้าของสั่งถอดคำ "หน้านี้") แถวเดียวกับ "แสดง x–y จาก N" (เจ้าของสั่งย้ายจากแถวท้ายตาราง) · อัตรา = `remainingPositionsOf` ตัวเดียวกับคอลัมน์ (เทสต์ `tests/api/jobListTotals2569-12-09.test.ts`) |
 | `src/components/shared/ListPaginationBar.tsx` | prop `summary?` (ไม่ส่ง = หน้าตาเดิม ใช้ร่วม 8 หน้า) |
