@@ -1,5 +1,6 @@
 import { dbQuery, isPgUniqueViolation } from './postgres.js';
 import { tableInAppSchema } from './schema.js';
+import { phoneBoxPausedSince, type PhoneBoxTrackedPost } from '../../src/lib/phoneBoxPosts.js';
 
 const table = tableInAppSchema('job_posting_requests');
 const MAX_TEXT = 400;
@@ -415,4 +416,32 @@ export async function mergeJobPostingSnapshot(id: string, patch: Record<string, 
     id.trim(),
     JSON.stringify(patch),
   ]);
+}
+
+/**
+ * บัญชี phone-box ที่ถูกพักอยู่ (9 ธ.ค. 2569 · ป๊อปเตือนแทนคำว่า "ใช้ได้") — accountId → เวลาใบล่าสุดที่ตีกลับเพราะพัก
+ * ดูใบล่าสุด 3 ใบต่อบัญชีใน 14 วัน (อ่านอย่างเดียว · ตัดสินที่ `phoneBoxPausedSince`)
+ */
+export async function listPhoneBoxPausedAccounts(): Promise<Map<string, string>> {
+  const { rows } = await dbQuery<{ acc: string; created_at: Date | string; posts: unknown }>(
+    `select acc, created_at, posts from (
+       select job_snapshot->>'phone_box_account_id' as acc, created_at, job_snapshot->'phone_box_posts' as posts,
+              row_number() over (partition by job_snapshot->>'phone_box_account_id' order by created_at desc) as rn
+         from ${table}
+        where job_snapshot->>'sent_via' = 'phone-box' and job_snapshot->>'phone_box_account_id' is not null
+          and created_at > now() - interval '14 days'
+     ) x where rn <= 3 order by acc, created_at desc`,
+  );
+  const byAcc = new Map<string, Array<{ created_at: string; posts: PhoneBoxTrackedPost[] }>>();
+  for (const r of rows) {
+    const list = byAcc.get(r.acc) ?? [];
+    list.push({ created_at: new Date(r.created_at).toISOString(), posts: Array.isArray(r.posts) ? (r.posts as PhoneBoxTrackedPost[]) : [] });
+    byAcc.set(r.acc, list);
+  }
+  const out = new Map<string, string>();
+  for (const [acc, list] of byAcc) {
+    const since = phoneBoxPausedSince(list);
+    if (since) out.set(acc, since);
+  }
+  return out;
 }

@@ -79,6 +79,7 @@ import PhoneBoxStatusLine from '@/components/jobs/PhoneBoxStatusLine';
 import SoStuckPanel from '@/components/jobs/SoStuckPanel';
 import OrderPostButton from '@/components/jobs/OrderPostButton';
 import { ApplyPathLine, PostCardSync } from '@/components/jobs/PostCardSync';
+import { phoneBoxReasonText } from '@/lib/phoneBoxPosts';
 import { AUTOPOST_CAPTION_MAX, autopostMissing, buildAutopostCaption, buildShortPostText, captionLeaks, SHORT_POST_MAX } from '@/lib/autopostCaption';
 
 /**
@@ -591,7 +592,7 @@ export function AutopostBody({
           {/* ใบล่าสุดที่ส่งผ่าน phone-box — เปิดป๊อปภายหลังก็เช็กได้ว่ามือถือโพสต์ขึ้นแล้วหรือยัง */}
           {lastOrder && (lastOrder.job_snapshot as { sent_via?: unknown } | null)?.sent_via === 'phone-box' ? (
             <div className={cn('space-y-1 rounded-xl border px-3 py-2 text-sm', TONE.info.soft)} data-testid="autopost-last-phone-box">
-              <p className="text-foreground">ใบล่าสุดส่งผ่าน phone-box · {lastOrder.notes ?? ''}</p>
+              <p className="text-foreground">ใบล่าสุดส่งผ่าน phone-box · {phoneBoxReasonText(lastOrder.notes)}</p>
               <PhoneBoxStatusLine orderId={lastOrder.id} />
             </div>
           ) : null}

@@ -9,6 +9,7 @@
 import { getPhoneBoxKeyView, listPhoneBoxRoutes, phoneBoxRouteFor, readPhoneBoxAccountGroupNames, savedPhoneBoxKey } from './phoneBox.js';
 import { limitToPhoneBoxGroups } from '../../src/lib/phoneBoxPosts.js';
 import { dbQuery, isPgUndefinedTable } from './postgres.js';
+import { listPhoneBoxPausedAccounts } from './jobPostingRequests.js';
 import { tableInAppSchema } from './schema.js';
 import { decryptApiKey, encryptApiKey } from './aiSettingsStore.js';
 import { listSoAccountDepartments, listSoGroups, listSoAccounts, listSoWorkers } from './soScrapingGroups.js';
@@ -189,11 +190,14 @@ export async function fetchSoOptions(requestNo: string | null = null): Promise<S
 async function withPhoneBoxAccounts(o: SoOptions): Promise<SoOptions> {
   const routes = await listPhoneBoxRoutes().catch(() => []);
   if (routes.length === 0) return o;
-  const marked = o.accounts.map((a) =>
-    phoneBoxRouteFor(routes, a.name)
-      ? { ...a, phoneBox: true, status: 'ready' as const, warning: null, pausedUntil: null, pauseReason: null, dailyCap: null, remainingToday: null, pendingGroups: 0, workerOnline: true }
-      : a,
-  );
+  // phone-box พักบัญชี (9 ธ.ค. 2569) · อ่านไม่ได้ = ไม่เตือน (ส่งได้ตามเดิม)
+  const paused = await listPhoneBoxPausedAccounts().catch(() => new Map<string, string>());
+  const marked = o.accounts.map((a) => {
+    const route = phoneBoxRouteFor(routes, a.name);
+    return route
+      ? { ...a, phoneBox: true, phoneBoxPausedAt: paused.get(route.accountId) ?? null, status: 'ready' as const, warning: null, pausedUntil: null, pauseReason: null, dailyCap: null, remainingToday: null, pendingGroups: 0, workerOnline: true }
+      : a;
+  });
   /**
    * กลุ่มของบัญชีมือถือ = เฉพาะกลุ่มที่บัญชีอยู่จริงที่ phone-box (เจ้าของ 25 พ.ย. 2569 "ส่งกลุ่มมาไม่ตรง … ไม่ใช่กลุ่มของ account นั้น")
    * ใช้ทั้งป๊อป (รายชื่อให้ติ๊ก) และ server (`soPickError` → `soGroupsOfAccount`) · ไม่มีกุญแจ/อ่านไม่ได้ = ไม่มีกลุ่ม (ไม่ส่งมั่ว)

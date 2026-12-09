@@ -6,7 +6,7 @@
  * ตรรกะล้วน (แปลงคำตอบ) ใช้ทั้งฝั่ง server และหน้าจอ
  */
 
-import { phoneBoxStatusText, soStatusOfPhoneBox, type PhoneBoxTrackedPost } from './phoneBoxPosts';
+import { phoneBoxReasonText, phoneBoxStatusText, soStatusOfPhoneBox, type PhoneBoxTrackedPost } from './phoneBoxPosts';
 
 export type SoPostGroupStatus = { key: string; label: string };
 
@@ -200,7 +200,7 @@ export function markPhoneBoxRows(
     const st = soStatusOfPhoneBox(p.status, p.post_url);
     const text = phoneBoxStatusText(p).text;
     if (st === 'posted') return { ...r, status: 'posted', statusLabel: postedLabel, postLink: p.post_url ?? r.postLink, error: `${SO_POST_VIA_PHONE_BOX} · ${text}`, reasonGroup: null };
-    if (st === 'failed') return { ...r, status: 'failed', statusLabel: labels.failed ?? 'ไม่สำเร็จ', error: `${SO_POST_VIA_PHONE_BOX} · ${text}${p.reason ? ` · ${p.reason}` : ''}`, reasonGroup: null };
+    if (st === 'failed') return { ...r, status: 'failed', statusLabel: labels.failed ?? 'ไม่สำเร็จ', error: `${SO_POST_VIA_PHONE_BOX} · ${text}${p.reason ? ` · ${phoneBoxReasonText(p.reason)}` : ''}`, reasonGroup: null };
     return { ...r, status: 'waiting', statusLabel: labels.waiting ?? 'รอ', error: `${SO_POST_VIA_PHONE_BOX} · ${text}`, reasonGroup: null };
   });
 }

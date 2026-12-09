@@ -119,7 +119,7 @@ async function recentGroupsOfJob(jobId: string): Promise<string[]> {
   }
 }
 import { soGroupLinksError, soPickError, soSnapshotError } from '../../src/lib/soScraping.js';
-import { phoneBoxPostsOf } from '../../src/lib/phoneBoxPosts.js';
+import { phoneBoxPostsOf, phoneBoxReasonText } from '../../src/lib/phoneBoxPosts.js';
 import { getPhoneBoxKeyView, listPhoneBoxRoutes, phoneBoxRouteFor, savedPhoneBoxKey, sendPhoneBoxPost, type PhoneBoxPostResult } from '../_lib/phoneBox.js';
 import { isDueForCheck, refreshTrackedPost } from '../_lib/phoneBoxTracking.js';
 import type { PhoneBoxTrackedPost } from '../../src/lib/phoneBoxPosts.js';
@@ -426,7 +426,7 @@ async function handler(req: AuthedReq, res: ApiRes) {
           const failed = results.filter((r) => !r.ok);
           const notes = [
             `ส่ง phone-box (${route.accountName}) รับเข้าคิว ${sent}/${results.length} กลุ่ม`,
-            ...failed.map((f) => `ไม่สำเร็จ ${f.groupName}: ${f.message ?? ''}`),
+            ...failed.map((f) => `ไม่สำเร็จ ${f.groupName}: ${phoneBoxReasonText(f.message)}`),
           ].join('\n');
           // 202 = รับเข้าคิว ใบยัง in_progress · ได้ลิงก์ค่อย posted / จบไม่ได้ลิงก์ = ตีกลับ (ตัวเฝ้า syncPhoneBoxOrderStatus)
           // กติกาเดียวกับ So Scraping (เจ้าของ 9 ธ.ค. 2569 · เดิม 17 พ.ย. นับโพสต์แล้วตั้งแต่ 202) · ส่งไม่ได้สักกลุ่ม = ไม่สำเร็จ (ไม่ลองซ้ำเอง)

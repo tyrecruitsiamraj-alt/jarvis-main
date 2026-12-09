@@ -8,6 +8,7 @@
  * ผล Scrap (Resume) อยู่ที่ So Scraping — Jarvis บอกแค่สถานะ
  */
 import type { JobRequest } from '@/types';
+import { PHONE_BOX_PAUSED_TEXT, phoneBoxReasonText } from './phoneBoxPosts';
 import { erpLinesText } from '@/lib/unitRequestDetail';
 import { bkkWhen } from './bkkWhen';
 import type { ToneKey } from '@/lib/designTokens';
@@ -302,7 +303,7 @@ export function soPostErrorText(error: string | null | undefined): string | null
 
 /** เหตุที่ไม่สำเร็จจาก notes — ตัด "ตีกลับ: " ที่ So Scraping ใส่ข้างหน้า (4 พ.ย. 2569 ฉบับ 9) · ว่าง = null */
 export function soRejectReason(notes: string | null | undefined): string | null {
-  let t = (notes ?? '').replace(/^\s*ตีกลับ\s*[:：]\s*/u, '').trim();
+  let t = phoneBoxReasonText(notes).replace(/^\s*ตีกลับ\s*[:：]\s*/u, '').trim();
   t = t.replace(/\((?:[^()]*?)(?:page\.\w+|net::ERR_|Error:|ECONN|ETIMEDOUT)[^()]*\)/u, `(${SO_MACHINE_ERROR_TEXT})`);
   // "Facebook ไม่รับโพสต์: … → กลุ่ม 123 — <ข้อความที่อ่านมาจากหน้า Facebook>" = ตัดส่วนหลังทิ้ง เหลือแค่ว่าไม่รับ
   t = t.replace(/(Facebook ไม่รับโพสต์)\s*[:：][\s\S]*$/u, '$1');
@@ -402,6 +403,8 @@ export type SoOptAccount = {
   recommended: boolean;
   /** ส่งผ่าน phone-box แทน So Scraping (ติ๊กที่ ตั้งค่า › เชื่อมระบบภายนอก · 18 พ.ย. 2569) */
   phoneBox?: boolean;
+  /** phone-box พักบัญชีนี้ — เวลาใบล่าสุดที่ตีกลับเพราะพัก · null = ไม่พัก (9 ธ.ค. 2569 · เตือน ไม่กันส่ง) */
+  phoneBoxPausedAt?: string | null;
   /** Facebook ขอยืนยันตัวตนตั้งแต่เมื่อไร · null = ไม่ติด */
   needsVerificationSince: string | null;
   groupIds: string[];
@@ -565,8 +568,10 @@ export function soAccountHasSession(acc: Pick<SoOptAccount, 'id' | 'sessionWorke
  * แดง: `warning` ที่ So Scraping ส่งมาตรง ๆ (ไม่ส่ง = ชื่อสถานะ)
  */
 export function soAccountStatusText(
-  a: Pick<SoOptAccount, 'status' | 'remainingToday' | 'worker' | 'warning'>,
+  a: Pick<SoOptAccount, 'status' | 'remainingToday' | 'worker' | 'warning' | 'phoneBox' | 'phoneBoxPausedAt'>,
 ): { text: string; tone: SoAccountTone } {
+  // phone-box พักบัญชี = เหลือง เลือกได้ (ไม่รู้ว่าเปิดกลับตอนไหน) แต่ไม่ขึ้น "ใช้ได้" (เจ้าของ 9 ธ.ค. 2569)
+  if (a.phoneBox && a.phoneBoxPausedAt) return { text: `${PHONE_BOX_PAUSED_TEXT} · ตีกลับล่าสุด ${bkkWhen(a.phoneBoxPausedAt) ?? ''}`.trim(), tone: 'warn' };
   const tone = soAccountTone(a.status);
   switch (a.status) {
     case 'ready':
@@ -582,11 +587,11 @@ export function soAccountStatusText(
 
 /** ตัวเลือกในช่องบัญชี — ชื่อ · คำสถานะ (+ "ยังไม่ได้ล็อกอิน Facebook" เมื่อไม่มี session · เจ้าของ 3 พ.ย. 2569 เลือกได้ เตือนตอนส่ง) */
 export function soAccountChoice(
-  a: Pick<SoOptAccount, 'id' | 'name' | 'status' | 'sessionWorkers' | 'remainingToday' | 'worker' | 'warning' | 'phoneBox'>,
+  a: Pick<SoOptAccount, 'id' | 'name' | 'status' | 'sessionWorkers' | 'remainingToday' | 'worker' | 'warning' | 'phoneBox' | 'phoneBoxPausedAt'>,
   workers: readonly Pick<SoOptWorker, 'fbAccountIds'>[],
 ): { label: string; disabled: boolean; tone: SoAccountTone } {
-  // ส่งผ่าน phone-box = ไม่ขึ้นกับเครื่อง/ล็อกอินของ So Scraping (18 พ.ย. 2569)
-  if (a.phoneBox) return { label: `${a.name} · ส่งผ่าน phone-box`, disabled: false, tone: soAccountStatusText(a).tone };
+  // ส่งผ่าน phone-box = ไม่ขึ้นกับเครื่อง/ล็อกอินของ So Scraping (18 พ.ย. 2569) · พักอยู่ = บอกในชื่อ (9 ธ.ค. 2569)
+  if (a.phoneBox) return { label: `${a.name} · ส่งผ่าน phone-box${a.phoneBoxPausedAt ? ' · พักอยู่' : ''}`, disabled: false, tone: soAccountStatusText(a).tone };
   const st = soAccountStatusText(a);
   const selectable = soAccountSelectable(a.status);
   const noLogin = selectable && !soAccountHasSession(a, workers) ? ' · ยังไม่ได้ล็อกอิน Facebook' : '';
@@ -594,8 +599,8 @@ export function soAccountChoice(
 }
 
 /** บัญชีตั้งต้น = บัญชีแรกที่ So Scraping แนะนำ (สเปค 6.1) — ธุรกิจของใบขอก่อน แล้วธุรกิจอื่น · ไม่มี = null (ช่องว่าง) · บัญชีเหลือง (รอยืนยันตัวตน) ไม่เป็นค่าเริ่มต้น */
-export function soDefaultAccount<A extends Pick<SoOptAccount, 'recommended' | 'department' | 'status'>>(accounts: readonly A[], jobBu: string | null): A | null {
-  const rec = accounts.filter((a) => a.recommended && soAccountTone(a.status) === 'success');
+export function soDefaultAccount<A extends Pick<SoOptAccount, 'recommended' | 'department' | 'status' | 'phoneBoxPausedAt'>>(accounts: readonly A[], jobBu: string | null): A | null {
+  const rec = accounts.filter((a) => a.recommended && soAccountTone(a.status) === 'success' && !a.phoneBoxPausedAt);
   return (jobBu ? rec.find((a) => a.department === jobBu) : undefined) ?? rec[0] ?? null;
 }
 

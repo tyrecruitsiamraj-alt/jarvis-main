@@ -54,7 +54,7 @@ describe('คำบนจอตามสเปก', () => {
   it('(เดิม) คำบนจอแถวล้มเหลวมีเหตุ', () => {
     const ui = read('src/lib/soPostGroups.ts');
     // เหตุผลเฉพาะแถวล้มเหลว (เจ้าของ "ทำไมเอาเหตุผลมาไว้ในนี้ มันก็เละ")
-    expect(ui).toContain('${p.reason ? ` · ${p.reason}` : \'\'}');
+    expect(ui).toContain('${p.reason ? ` · ${phoneBoxReasonText(p.reason)}` : \'\'}'); // 9 ธ.ค. 2569 เหตุอังกฤษแปลไทย
   });
 });
 
