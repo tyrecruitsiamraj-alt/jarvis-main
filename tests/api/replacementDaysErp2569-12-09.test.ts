@@ -59,7 +59,7 @@ describe('สมุดค่าปรับหักวันที่ส่ง�
     // 1,2,5,6,7 ต.ค. = 5 วันทำงาน × ขาด 2 คน = 10 คน-วัน · คนแทน 1 คน 3 วัน = หัก 3
     const reps = expandReplacementRanges([{ site: '69LBDL9001', beginYmd: '2026-10-05', endYmd: '2026-10-07', qty: 1 }], '2026-01-01', '2026-10-07');
     const { requests } = buildPenaltyLedger([row()], [], '2026-10-07', { from: '2026-10-01', to: '2026-10-07' }, reps);
-    expect(requests[0].amount.need).toMatchObject({ personDays: 7, coveredPersonDays: 3, fine: 3500, deduct: 2800 });
+    expect(requests[0].amount.need).toMatchObject({ personDays: 7, coveredPersonDays: 3, coveredDays: 3, fine: 3500, deduct: 2800 });
   });
   it('ไม่มีคนแทนเลย = คิดเต็ม (ไม่มีช่องติ๊กยกเว้นแล้ว)', () => {
     const { requests } = buildPenaltyLedger([row()], [], '2026-10-07', { from: '2026-10-01', to: '2026-10-07' });
@@ -68,6 +68,12 @@ describe('สมุดค่าปรับหักวันที่ส่ง�
   it('เมนูใบขอ: ติ๊ก "ต้องส่งคนแทน" ไม่ทำให้ค่าปรับเป็น 0 แล้ว', () => {
     const job = { status: 'open', required_date: '2026-10-01', unit_name: 'หน่วยงานตัวอย่าง', penalty_per_day: 500, send_replacement: true } as unknown as JobRequest;
     expect(computeJobPenaltyFields(job, new Map(), new Date('2026-10-07T05:00:00Z')).total_penalty).toBeGreaterThan(0);
+  });
+  it('จอบอกว่าใบนี้ส่งคนแทนกี่วัน (รายการใบเสียมากสุด + กางใบ + ตารางป๊อปเสียเงิน)', () => {
+    expect(read('src/lib/homeExec.ts')).toContain('replacedDays: r.amount?.need?.coveredDays ?? 0');
+    expect(read('src/pages/HomeOverviewPage.tsx')).toContain('ส่งคนแทน ${NUM.format(r.replacedDays)} วัน');
+    expect(read('src/pages/HomeOverviewPage.tsx')).toContain('ส่งคนแทนแล้ว (คน-วัน)');
+    expect(read('src/components/home-exec/ExecDrill.tsx')).toContain('ส่งคนแทน {NUM.format(a.coveredDays ?? 0)} วัน');
   });
   it('ตัวยกเว้นทั้งใบถูกถอดหมด · หน้าหลักและแท็บใบขอรวมคนแทน ERP', () => {
     expect(existsSync('src/lib/penaltyWaiver.ts')).toBe(false);

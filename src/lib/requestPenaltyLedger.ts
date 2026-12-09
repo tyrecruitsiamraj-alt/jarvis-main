@@ -101,7 +101,8 @@ export type PenaltyInform = {
 export type LedgerMode = 'need' | 'key';
 export const LEDGER_MODES: readonly LedgerMode[] = ['need', 'key'];
 
-export type LedgerAmount = { days: number; personDays: number; fine: number; deduct: number; coveredPersonDays: number };
+/** `coveredDays` = วันที่มีคนแทนหักให้ใบนี้ (เจ้าของ 9 ธ.ค. 2569 "อยากรู้ว่าใบขอนั้นส่งคนแทนไปกี่วัน") */
+export type LedgerAmount = { days: number; personDays: number; fine: number; deduct: number; coveredPersonDays: number; coveredDays: number };
 export type LedgerRequest = PenaltyRequestRow & {
   filled: number;
   /** วันที่หาคนได้ครบ (หรือคนสุดท้ายที่หาได้ถ้ายังไม่ครบ) */
@@ -122,7 +123,7 @@ const DAY_MS = 86_400_000;
 const t = (ymd: string) => Date.parse(`${ymd}T00:00:00Z`);
 const ymdOf = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 const diffDays = (a: string, b: string) => Math.round((t(b) - t(a)) / DAY_MS);
-const zero = (): LedgerAmount => ({ days: 0, personDays: 0, fine: 0, deduct: 0, coveredPersonDays: 0 });
+const zero = (): LedgerAmount => ({ days: 0, personDays: 0, fine: 0, deduct: 0, coveredPersonDays: 0, coveredDays: 0 });
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
 /**
@@ -207,6 +208,7 @@ export function buildPenaltyLedger(
             if (cover > 0) {
               used[mode].set(rk, (used[mode].get(rk) ?? 0) + cover);
               a.coveredPersonDays += cover;
+              a.coveredDays += 1;
               missing -= cover;
               if (missing <= 0) continue;
             }

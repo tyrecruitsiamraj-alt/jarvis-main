@@ -45,7 +45,7 @@ export type MoneyRequest = {
   clocked: boolean;
   /** บทบาทในสมการของช่วง (กดกล่องสมการแล้วได้รายใบชุดนี้) — null = ไม่เกี่ยวกับช่วง */
   flow: Omit<RequestFlowRole, 'relevant'> | null;
-  amount: Record<LedgerMode, { days: number; personDays: number; fine: number; deduct: number; coveredPersonDays: number }>;
+  amount: Record<LedgerMode, { days: number; personDays: number; fine: number; deduct: number; coveredPersonDays: number; coveredDays?: number }>;
 };
 
 export type ClockStat = { n: number; avg: number | null; median: number | null };

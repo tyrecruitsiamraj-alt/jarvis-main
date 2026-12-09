@@ -7,7 +7,7 @@
 import type { MoneyRequest } from './homeMoney';
 
 /** `owner` = เจ้าหน้าที่สรรหาของใบ (ไม่มี = `NO_OWNER`) — หัวหน้ารู้ทันทีว่าต้องตามใคร (เจ้าของ 25 ต.ค. 2569) */
-export type UrgentRow = { requestNo: string; unit: string; position: string; place: string | null; missing: number; perDay: number; needYmd: string | null; owner: string };
+export type UrgentRow = { requestNo: string; unit: string; position: string; place: string | null; missing: number; perDay: number; needYmd: string | null; owner: string; replacedDays: number };
 
 const missingOf = (r: Pick<MoneyRequest, 'qty' | 'filled'>) => Math.max(0, r.qty - r.filled);
 /**
@@ -27,6 +27,8 @@ const toRow = (r: MoneyRequest): UrgentRow => ({
   perDay: perDayOf(r),
   needYmd: r.needYmd,
   owner: r.owner?.trim() || NO_OWNER,
+  // วันที่ส่งคนแทนในช่วงที่เลือก (iRecruit + ERP XP-1050 · 9 ธ.ค. 2569)
+  replacedDays: r.amount?.need?.coveredDays ?? 0,
 });
 
 const addDays = (ymd: string, n: number) => new Date(Date.parse(`${ymd}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);

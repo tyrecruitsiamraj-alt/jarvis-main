@@ -362,10 +362,16 @@ const HomeOverviewPage: React.FC<{
                   <td className="py-2 text-right">{BAHT.format(moneyNow.totals.need.fine + moneyNow.totals.need.deduct)}</td>
                   <td className="py-2 text-right">{BAHT.format(moneyNow.totals.key.fine + moneyNow.totals.key.deduct)}</td>
                 </tr>
-                <tr>
+                <tr className="border-b border-border">
                   <td className="py-2">คน-วันที่ขาด</td>
                   <td className="py-2 text-right">{NUM.format(moneyNow.totals.need.personDays)}</td>
                   <td className="py-2 text-right">{NUM.format(moneyNow.totals.key.personDays)}</td>
+                </tr>
+                {/* หักวันที่ส่งคนแทนแล้ว (iRecruit + ERP XP-1050 · เจ้าของ 9 ธ.ค. 2569) — ไม่อยู่ในคน-วันที่ขาดข้างบน */}
+                <tr data-testid="overview-money-replaced">
+                  <td className="py-2">ส่งคนแทนแล้ว (คน-วัน)</td>
+                  <td className="py-2 text-right">{NUM.format(moneyNow.requests.reduce((n, r) => n + (r.amount.need.coveredPersonDays ?? 0), 0))}</td>
+                  <td className="py-2 text-right">{NUM.format(moneyNow.requests.reduce((n, r) => n + (r.amount.key.coveredPersonDays ?? 0), 0))}</td>
                 </tr>
               </tbody>
             </table>
@@ -422,7 +428,7 @@ const HomeOverviewPage: React.FC<{
                       {r.unit} · {r.position}
                     </span>
                     <span className="block text-xs text-muted-foreground">
-                      {r.requestNo} · ขาด {NUM.format(r.missing)} คน · {r.owner ?? 'ยังไม่มีคนรับผิดชอบ'}
+                      {r.requestNo} · ขาด {NUM.format(r.missing)} คน{r.replacedDays > 0 ? ` · ส่งคนแทน ${NUM.format(r.replacedDays)} วัน` : ''} · {r.owner ?? 'ยังไม่มีคนรับผิดชอบ'}
                     </span>
                   </span>
                   <span className={cn('shrink-0 font-medium tabular-nums', TONE.danger.value)}>{BAHT.format(r.perDay)}/วัน</span>
