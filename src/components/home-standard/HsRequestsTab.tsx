@@ -48,7 +48,7 @@ export const REQ_COLUMNS = (onOpen: (jobId: string) => void): ReadonlyArray<HsCo
   { key: 'unit', head: 'หน่วยงาน', cell: (r) => <span className="line-clamp-1">{r.siteName ?? r.unitName ?? '—'}</span> },
   { key: 'prov', head: 'จังหวัด', cell: (r) => r.province ?? '—' },
   { key: 'stage', head: 'ขั้นตอนตอนนี้', cell: (r) => STUCK_REASON_LABEL[r.reason] },
-  { key: 'apps', head: 'ใบสมัครในช่วง', num: true, cell: (r) => hsNum(r.applications) },
+  { key: 'apps', head: 'รายชื่อในช่วง', num: true, cell: (r) => hsNum(r.applications) },
   { key: 'rem', head: 'เหลือหา (อัตรา)', num: true, cell: (r) => hsNum(r.remaining) },
 ];
 
@@ -140,7 +140,7 @@ export function HsRequestsTab(p: StuckProps & { shortCount: number | null; openR
   }, [short]);
   const listed = useMemo(() => (short ? short.filter((r) => (stage === 'all' || r.reason === stage) && matchText(q, r.requestNo, r.province, r.siteName, r.unitName)) : null), [short, stage, q]);
 
-  /** ผู้สมัครรายใบขอ — ใบสมัครของช่วงจัดตามใบขอ (ชุดเดียวกับการ์ดไล่สี) */
+  /** ผู้สมัครรายใบขอ — รายชื่อของช่วงจัดตามใบขอ (ชุดเดียวกับการ์ดไล่สี) */
   const perRequest = useMemo(() => {
     if (!p.apps) return null;
     const label = new Map((stuck ?? []).filter((r) => r.jobId).map((r) => [r.jobId!, r]));
@@ -172,11 +172,11 @@ export function HsRequestsTab(p: StuckProps & { shortCount: number | null; openR
         {p.blocks.ledger}
         {p.blocks.release}
       </div>
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-5">
-        <div className="lg:col-span-3">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+        <div className="grid lg:col-span-2">
           <ShortTrendCard range={p.range} bu={p.bu} dataKey={dataKey} />
         </div>
-        <div className="lg:col-span-2">
+        <div className="grid">
           <ShortByBuCard stuck={stuck} openRequests={openRequests} />
         </div>
       </div>
@@ -206,7 +206,7 @@ export function HsRequestsTab(p: StuckProps & { shortCount: number | null; openR
         {stuckError ? <p className="text-sm text-muted-foreground">{stuckError}</p> : null}
         <PagedTable rows={listed} columns={REQ_COLUMNS(openRequest)} rowKey={(r, i) => r.jobId ?? `${r.requestNo}-${i}`} resetKey={`${dataKey}|${stage}|${q}`} testId="hs-req-table" />
       </HsCard>
-      <HsCard title="ผู้สมัครรายใบขอ" sub={perRequest ? `${hsNum(p.apps?.length)} ใบสมัคร จาก ${hsNum(perRequest.length)} ใบขอ` : undefined} testId="hs-req-apps">
+      <HsCard title="ผู้สมัครรายใบขอ" sub={perRequest ? `${hsNum(p.apps?.length)} รายชื่อ จาก ${hsNum(perRequest.length)} ใบขอ` : undefined} testId="hs-req-apps">
         <PagedTable
           rows={perRequest}
           rowKey={(r) => r.jobId || 'none'}
@@ -225,7 +225,7 @@ export function HsRequestsTab(p: StuckProps & { shortCount: number | null; openR
                 ),
             },
             { key: 'unit', head: 'หน่วยงาน', cell: (r) => <span className="line-clamp-1">{r.req?.siteName ?? r.req?.unitName ?? '—'}</span> },
-            { key: 'n', head: 'ใบสมัครในช่วง', num: true, cell: (r) => <HsNum value={r.count} onOpen={() => p.openNames(`ใบสมัคร ${r.req?.requestNo ?? ''}`.trim(), r.ids)} /> },
+            { key: 'n', head: 'รายชื่อในช่วง', num: true, cell: (r) => <HsNum value={r.count} onOpen={() => p.openNames(`รายชื่อ ${r.req?.requestNo ?? ''}`.trim(), r.ids)} /> },
           ]}
         />
       </HsCard>
@@ -242,11 +242,11 @@ export function HsAreaTab(p: StuckProps) {
   const openArea = (r: AreaRow) => openRequests(`ใบขอที่ยังขาดคน ${r.province}`, (stuck ?? []).filter((s) => isShortRequest(s) && s.jobId && r.jobIds.includes(s.jobId)));
   return (
     <div className="space-y-4" data-testid="hs-pane-area">
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-5">
-        <div className="lg:col-span-3">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+        <div className="grid lg:col-span-2">
           <ShortTrendCard range={p.range} bu={p.bu} dataKey={dataKey} />
         </div>
-        <div className="lg:col-span-2">
+        <div className="grid">
           <ShortByBuCard stuck={stuck} openRequests={openRequests} />
         </div>
       </div>

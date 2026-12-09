@@ -115,38 +115,28 @@ export default function HsFollowTab(p: HomeStandardProps) {
         p.proportion()
       ) : (
         <>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            {p.kpis.follow}
-            {p.kpis.replace}
+          {/* grid 3 คอลัมน์เดียวกับทั้งหน้า — การ์ดสรุป 2 ใบซ้อนกันใน 1 คอลัมน์ · ผลโทรติดตามกว้าง 2 คอลัมน์ */}
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+            <div className="grid gap-4">
+              {p.kpis.follow}
+              {p.kpis.replace}
+            </div>
+            {p.blocks.follow}
           </div>
 
-          <HsCard title="ผลแยก BU" sub={totalRow ? `${hsNum(totalRow.applied)} ใบสมัคร` : undefined} testId="hs-follow-bu">
+          <HsCard title="ผลแยก BU" sub={totalRow ? `${hsNum(totalRow.applied)} รายชื่อ` : undefined} testId="hs-follow-bu">
             <PagedTable rows={totalRow && buRows ? [totalRow, ...buRows] : null} rowKey={(r) => r.key} resetKey={dataKey} columns={stageColumns('BU', null, openNames)} />
           </HsCard>
 
           {p.blocks.funnel}
 
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-            <HsCard title="ใครโทรคัดกรอง" sub={funnel ? `${hsNum(funnel[0].value)} ใบสมัคร` : undefined} testId="hs-follow-callers">
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+            <HsCard title="ใครโทรคัดกรอง" sub={funnel ? `${hsNum(funnel[0].value)} รายชื่อ` : undefined} testId="hs-follow-callers">
               <IdRows rows={callers} title="ใครโทรคัดกรอง" openNames={openNames} testId="hs-follow-callers-rows" />
-              {staffRows.length ? (
-                <PagedTable
-                  rows={staffRows}
-                  rowKey={(r) => r.name}
-                  resetKey={dataKey}
-                  columns={[
-                    { key: 'name', head: 'เจ้าหน้าที่', cell: (r) => r.name },
-                    { key: 'claimed', head: 'เก็บ', num: true, cell: (r) => hsNum(r.claimed) },
-                    { key: 'called', head: 'โทร', num: true, cell: (r) => hsNum(r.called) },
-                    { key: 'reached', head: 'ติดต่อได้', num: true, cell: (r) => hsNum(r.reached) },
-                    { key: 'appointed', head: 'นัดได้', num: true, cell: (r) => hsNum(r.appointed) },
-                  ]}
-                />
-              ) : null}
             </HsCard>
-            <HsCard title="การส่ง AI คัดกรอง" sub={prescreen ? `${hsNum(prescreen.total)} ใบสมัคร` : undefined} testId="hs-follow-prescreen">
+            <HsCard title="การส่ง AI คัดกรอง" sub={prescreen ? `${hsNum(prescreen.total)} รายชื่อ` : undefined} testId="hs-follow-prescreen">
               {flagError ? <p className="text-sm text-muted-foreground">{flagError}</p> : null}
-              <Ladder steps={prescreen?.steps ?? null} total={prescreen?.total ?? null} unit="ใบสมัคร" title="การส่ง AI คัดกรอง" openNames={openNames} testId="hs-follow-prescreen-ladder" />
+              <Ladder steps={prescreen?.steps ?? null} total={prescreen?.total ?? null} unit="รายชื่อ" title="การส่ง AI คัดกรอง" openNames={openNames} testId="hs-follow-prescreen-ladder" />
             </HsCard>
             <HsCard title="หลัง AI แจ้งสนใจ" sub={after ? `${hsNum(after.total)} คน` : undefined} testId="hs-follow-after">
               <Ladder steps={after?.steps ?? null} total={after?.total ?? null} unit="คน" title="หลัง AI แจ้งสนใจ" openNames={openNames} testId="hs-follow-after-ladder" />
@@ -157,12 +147,25 @@ export default function HsFollowTab(p: HomeStandardProps) {
             <HsCard title="ผลนัดหมาย" sub={appts ? `${hsNum(appts.total)} คน` : undefined} testId="hs-follow-appt">
               <Ladder steps={appts?.steps ?? null} total={appts?.total ?? null} unit="คน" title="ผลนัดหมาย" openNames={openNames} testId="hs-follow-appt-ladder" />
             </HsCard>
-          </div>
-
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-            {p.blocks.follow}
             {p.blocks.callers}
           </div>
+
+          {staffRows.length ? (
+            <HsCard title="เจ้าหน้าที่โทรคัดกรอง" sub={`${hsNum(staffRows.length)} คน`} testId="hs-follow-staff">
+              <PagedTable
+                rows={staffRows}
+                rowKey={(r) => r.name}
+                resetKey={dataKey}
+                columns={[
+                  { key: 'name', head: 'เจ้าหน้าที่', cell: (r) => r.name },
+                  { key: 'claimed', head: 'เก็บ', num: true, cell: (r) => hsNum(r.claimed) },
+                  { key: 'called', head: 'โทร', num: true, cell: (r) => hsNum(r.called) },
+                  { key: 'reached', head: 'ติดต่อได้', num: true, cell: (r) => hsNum(r.reached) },
+                  { key: 'appointed', head: 'นัดได้', num: true, cell: (r) => hsNum(r.appointed) },
+                ]}
+              />
+            </HsCard>
+          ) : null}
         </>
       )}
     </div>

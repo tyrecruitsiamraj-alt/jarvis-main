@@ -2,7 +2,7 @@
  * ═══ หน้าหลักโฉมเดโม (เจ้าของ 8 ธ.ค. 2569 · ค่าเริ่มของหน้าหลัก · ทางถอย `?home=v5`) ═══
  * > "ช่วยแก้เฉพาะหน้าหลักใน Jarvis ตามเดโมที่แนบ … ข้อมูล กราฟ และฟังก์ชันเดิมต้องอยู่ครบ ห้ามหาย ให้ครบทั้ง 5 ส่วน:
  * >  ใบขอ การสั่งงาน ช่องทางผู้สมัคร ติดตามผู้สมัคร และพื้นที่ที่ขาดคน" · "ไล่สีแบบ Gradient สี Burgundy–Mauve Gradient"
- * โครง: หัว (ปฏิทิน · BU) → การ์ดไล่สี (ใบสมัคร · AI โทรแล้ว) + งานที่ต้องตาม + ช่องทาง + ทางลัด → 5 แท็บ
+ * โครง: หัว (ปฏิทิน · BU) → การ์ดไล่สี (รายชื่อ · AI โทรแล้ว) + งานที่ต้องตาม + ช่องทาง + ทางลัด → 5 แท็บ
  * ข้อมูล/แผง/ป๊อปทั้งหมดมาจาก `HomeOverviewPage` (state ชุดเดียวกับโฉม v5) — ไฟล์นี้วางหน้าตา + โหลดก้อนเฉพาะแท็บ
  * แท็บอยู่ในลิงก์ (`?tab=`) · เปลี่ยนช่วง/BU = ทุกแท็บโหลดใหม่ · ตารางกลับหน้า 1
  */
@@ -124,7 +124,7 @@ export default function HomeStandardView(p: HomeStandardProps) {
         {p.status}
 
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-          {/* การ์ดไล่สี — ใบสมัครในช่วง + AI โทรแล้ว (ขั้น 1–2 ของเส้นผู้สมัครเดิม) */}
+          {/* การ์ดไล่สี — รายชื่อในช่วง + AI โทรแล้ว (ขั้น 1–2 ของเส้นผู้สมัครเดิม) */}
           <Button
             type="button"
             variant="ghost"
@@ -134,15 +134,15 @@ export default function HomeStandardView(p: HomeStandardProps) {
             data-testid="hs-hero"
           >
             <span className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-lg font-medium">ใบสมัครในช่วงนี้</span>
-              <span className={cn('rounded-full border border-primary-foreground/40 px-3 py-1 text-xs', HOME_MAUVE.heroSub)}>{p.bu ?? 'ทุก BU'}</span>
+              <span className="text-lg font-medium">รายชื่อในช่วงนี้</span>
+              <span className={cn('rounded-full border px-3 py-1 text-xs', HOME_MAUVE.heroBorder, HOME_MAUVE.heroSub)}>{p.bu ?? 'ทุก BU'}</span>
             </span>
             <span className="text-6xl font-medium leading-none tabular-nums">
-              {hsNum(applied?.value)} <span className={cn('text-base font-normal', HOME_MAUVE.heroSub)}>ใบสมัคร</span>
+              {hsNum(applied?.value)} <span className={cn('text-base font-normal', HOME_MAUVE.heroSub)}>รายชื่อ</span>
             </span>
             <span className="space-y-2">
               <span className="flex items-center justify-between gap-2 text-sm">
-                <span>AI โทรแล้ว {hsNum(ai?.value)} ใบสมัคร</span>
+                <span>AI โทรแล้ว {hsNum(ai?.value)} รายชื่อ</span>
                 <span className="tabular-nums">{aiPct == null ? '—' : `${aiPct}%`}</span>
               </span>
               <span className={cn('block h-1.5 overflow-hidden rounded-full', HOME_MAUVE.heroTrack)}>
@@ -166,24 +166,24 @@ export default function HomeStandardView(p: HomeStandardProps) {
 
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
           <section className="min-w-0 space-y-3 rounded-2xl border border-border bg-card p-5 lg:col-span-2" data-testid="hs-channels">
-            <h2 className="text-base font-medium">ช่องทางที่ได้ใบสมัคร</h2>
+            <h2 className="text-base font-medium">ช่องทางที่ได้รายชื่อ</h2>
             {topChannels === null ? (
               <p className="text-sm text-muted-foreground">กำลังโหลด</p>
             ) : (
               <ul className="space-y-2">
-                {topChannels.rows.slice(0, 4).map((r) => (
+                {topChannels.rows.map((r) => (
                   <li key={r.key} className="grid grid-cols-[6rem_1fr_auto] items-center gap-3 text-sm">
                     <span>{r.label}</span>
                     <span className={cn('block h-2 overflow-hidden rounded-full', HOME_MAUVE.track)}>
                       <span className={cn('block h-full rounded-full', HOME_MAUVE.bar)} style={{ width: `${r.pct}%` }} />
                     </span>
                     <span className="w-24 text-right">
-                      <HsNum value={r.value} onOpen={() => p.openNames(`ใบสมัครช่องทาง ${r.label}`, topChannels.ids.get(r.key) ?? [])} />{' '}
+                      <HsNum value={r.value} onOpen={() => p.openNames(`รายชื่อช่องทาง ${r.label}`, topChannels.ids.get(r.key) ?? [])} />{' '}
                       <span className="text-xs text-muted-foreground">{r.pct}%</span>
                     </span>
                   </li>
                 ))}
-                {topChannels.rows.length === 0 ? <li className="text-sm text-muted-foreground">0 ใบสมัคร</li> : null}
+                {topChannels.rows.length === 0 ? <li className="text-sm text-muted-foreground">0 รายชื่อ</li> : null}
               </ul>
             )}
           </section>
@@ -205,7 +205,7 @@ export default function HomeStandardView(p: HomeStandardProps) {
         </div>
 
         <Tabs value={tab} onValueChange={(v) => isTab(v) && setTab(v)}>
-          <TabsList variant="line" aria-label="เลือกเรื่อง" className="w-full justify-start overflow-x-auto">
+          <TabsList variant="line" aria-label="เลือกเรื่อง" className="w-full justify-start overflow-x-auto overflow-y-hidden">
             {HS_TABS.map((t) => (
               <TabsTrigger key={t.key} value={t.key} data-testid={`hs-tab-${t.key}`}>
                 {t.label}

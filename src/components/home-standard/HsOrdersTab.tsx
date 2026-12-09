@@ -166,15 +166,14 @@ export default function HsOrdersTab({ range, bu, dataKey, stuck }: { range: { fr
         {actError ? <span className="text-sm text-muted-foreground">{actError}</span> : null}
       </div>
 
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-5">
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         {ORDER_KINDS.map((x) => (
           <HsStat key={x.key} label={x.label} value={totals ? totals[x.key] : null} unit={x.unit} onOpen={() => setKind(x.key)} testId={`hs-order-${x.key}`} />
         ))}
-        <HsStat label="Autopost เผยแพร่แล้ว" value={base ? (base.counts.posted ?? 0) : null} unit="กลุ่ม" sub={base ? `สั่ง ${hsNum(base.total)} กลุ่ม` : undefined} testId="hs-order-posted" />
       </div>
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-5">
-        <HsCard className="lg:col-span-3" title={`การสั่งงาน รายเดือน · ${kindLabel}`} testId="hs-order-trend">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+        <HsCard className="lg:col-span-2" title={`การสั่งงาน รายเดือน · ${kindLabel}`} testId="hs-order-trend">
           <MonthDayBars
             months={all ? monthBars(dayValues, months, 'sum', chartFrom, range.to) : null}
             daysOf={(m) => dayBars(dayValues, m, 'sum', chartFrom, range.to)}
@@ -183,7 +182,7 @@ export default function HsOrdersTab({ range, bu, dataKey, stuck }: { range: { fr
             testId="hs-order-bars"
           />
         </HsCard>
-        <HsCard className="lg:col-span-2" title="แยก BU ของผู้ทำ" sub={byBu ? `${hsNum(byBu.total)} รายการ · ${kindLabel}` : undefined} testId="hs-order-bu">
+        <HsCard title="แยก BU ของผู้ทำ" sub={byBu ? `${hsNum(byBu.total)} รายการ · ${kindLabel}` : undefined} testId="hs-order-bu">
           <ShareBars rows={byBu?.rows ?? null} unit="รายการ" />
         </HsCard>
       </div>
@@ -241,7 +240,7 @@ export default function HsOrdersTab({ range, bu, dataKey, stuck }: { range: { fr
 
       <HsCard
         title="สถานะ Autopost"
-        sub={soNow ? `${hsNum(soNow.filteredTotal ?? soNow.total)} กลุ่ม` : undefined}
+        sub={soNow ? `${hsNum(soNow.filteredTotal ?? soNow.total)} กลุ่ม${base ? ` · เผยแพร่แล้ว ${hsNum(base.counts.posted ?? 0)} จาก ${hsNum(base.total)} กลุ่ม` : ''}` : undefined}
         right={
           <>
             <Select
@@ -329,7 +328,7 @@ export default function HsOrdersTab({ range, bu, dataKey, stuck }: { range: { fr
             { key: 'gl', head: 'Gen link', num: true, cell: ({ s }) => hsNum(s.manual.links) },
             { key: 'mp', head: 'โพสต์เอง', num: true, cell: ({ s }) => hsNum(s.manual.posted) },
             { key: 'sc', head: 'Scrap', num: true, cell: ({ s }) => hsNum(s.scrap.orders) },
-            { key: 'apps', head: 'ใบสมัครจากลิงก์', num: true, cell: ({ s }) => <HsNum value={s.autopost.applicants + s.manual.applicants} /> },
+            { key: 'apps', head: 'รายชื่อจากลิงก์', num: true, cell: ({ s }) => <HsNum value={s.autopost.applicants + s.manual.applicants} /> },
           ]}
         />
       </HsCard>

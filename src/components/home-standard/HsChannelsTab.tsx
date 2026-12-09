@@ -1,7 +1,7 @@
 /**
  * แท็บ ช่องทางผู้สมัคร (หน้าหลักโฉมเดโม · เจ้าของ 8 ธ.ค. 2569)
  * - กราฟรายเดือน → รายวัน = แผงไล่ 12 เดือนเดิม (`/api/home-drill` กล่อง "กรอกมา") — เดือนนี้ = เลขบนการ์ดตอนเลือก "เดือนนี้"
- * - เทียบ BU / ผลตามช่องทาง = ใบสมัครของช่วงชุดเดียวกับการ์ด (`buildApplicantFunnel` แยกตามกลุ่ม) — ช่องทางรวมกัน = ใบสมัครทั้งหมด
+ * - เทียบ BU / ผลตามช่องทาง = รายชื่อของช่วงชุดเดียวกับการ์ด (`buildApplicantFunnel` แยกตามกลุ่ม) — ช่องทางรวมกัน = รายชื่อทั้งหมด
  * - ข้อมูลผู้สมัครไม่มีจังหวัดที่อยู่ ⇒ แตกช่องทางเป็นช่องทางย่อย (กลุ่ม/เพจ) แทน ไม่เดาจังหวัด
  */
 import React, { useEffect, useMemo, useState } from 'react';
@@ -64,26 +64,26 @@ export default function HsChannelsTab(p: HomeStandardProps) {
 
   return (
     <div className="space-y-4" data-testid="hs-pane-channel">
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-5">
-        <div className="lg:col-span-2">{p.kpis.apps}</div>
-        <HsCard className="lg:col-span-3" title="ใบสมัครเทียบแต่ละ BU" sub={buShare ? `${buShare.total.toLocaleString('th-TH')} ใบสมัคร` : undefined} testId="hs-channel-bu">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+        <div className="grid">{p.kpis.apps}</div>
+        <HsCard className="lg:col-span-2" title="รายชื่อเทียบแต่ละ BU" sub={buShare ? `${buShare.total.toLocaleString('th-TH')} รายชื่อ` : undefined} testId="hs-channel-bu">
           <ShareBars
             rows={buShare?.rows ?? null}
-            unit="ใบสมัคร"
+            unit="รายชื่อ"
             onOpen={(key) => {
               const r = buRows?.find((x) => x.key === key);
-              if (r) openNames(`ใบสมัคร ${r.label}`, r.ids);
+              if (r) openNames(`รายชื่อ ${r.label}`, r.ids);
             }}
           />
         </HsCard>
       </div>
-      <HsCard title="ใบสมัคร รายเดือน" sub="12 เดือนล่าสุด · วันที่กรอก" testId="hs-channel-trend">
+      <HsCard title="รายชื่อ รายเดือน" sub="12 เดือนล่าสุด · วันที่กรอก" testId="hs-channel-trend">
         {drillError ? <p className="text-sm text-muted-foreground">{drillError}</p> : null}
         <MonthDayBars
           months={months}
           daysOf={(m) => (payload ? drillDayBars(payload, 'applied', m).map((b) => ({ key: b.key, label: b.label, value: b.total })) : [])}
-          unit="ใบสมัคร"
-          onDay={(day) => payload && openNames(`ใบสมัคร ${formatYmdTh(day)}`, drillIds(payload, 'applied', { day }))}
+          unit="รายชื่อ"
+          onDay={(day) => payload && openNames(`รายชื่อ ${formatYmdTh(day)}`, drillIds(payload, 'applied', { day }))}
           resetKey={bu ?? 'all'}
           testId="hs-channel-bars"
         />

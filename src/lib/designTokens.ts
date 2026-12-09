@@ -680,10 +680,12 @@ export const SO_RECRUIT_V5_THEME: Record<string, string> = {
  * `hero` = การ์ดหลักบนสุด (พื้นไล่เบอร์กันดี → มอฟ ตัวหนังสือขาว) · `bar`/`track` = แท่งกราฟ/แถบสัดส่วนของหน้าหลัก
  */
 export const HOME_MAUVE = {
-  hero: 'bg-[image:var(--gradient-mauve)] text-primary-foreground',
-  heroSub: 'text-primary-foreground/80',
-  heroTrack: 'bg-primary-foreground/25',
-  heroFill: 'bg-primary-foreground/80',
+  // ตัวหนังสือบนพื้นไล่สีเข้ม = ขาวทั้งสองธีม (--primary-foreground ของโหมดมืดเป็นสีเข้ม อ่านไม่ออก · 9 ธ.ค. 2569)
+  hero: 'bg-[image:var(--gradient-mauve)] text-[hsl(var(--mauve-foreground))] hover:text-[hsl(var(--mauve-foreground))]',
+  heroSub: 'text-[hsl(var(--mauve-foreground)/0.8)]',
+  heroBorder: 'border-[hsl(var(--mauve-foreground)/0.4)]',
+  heroTrack: 'bg-[hsl(var(--mauve-foreground)/0.25)]',
+  heroFill: 'bg-[hsl(var(--mauve-foreground)/0.85)]',
   bar: 'bg-[hsl(var(--mauve))]',
   track: 'bg-[hsl(var(--mauve-soft))]',
 } as const;

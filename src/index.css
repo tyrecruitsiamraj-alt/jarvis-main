@@ -95,6 +95,7 @@
     --gradient-mauve: radial-gradient(ellipse at 102% 4%, hsl(337 35% 55%) 0, transparent 48%), linear-gradient(112deg, hsl(325 51% 17%) 0%, hsl(334 56% 28%) 65%, hsl(340 35% 42%));
     --mauve: 331 25% 66%;
     --mauve-soft: 333 24% 91%;
+    --mauve-foreground: 0 0% 100%;
 
     --shadow-glow: 0 0 40px hsl(340 57% 36% / 0.18);
     --shadow-card: 0 8px 24px hsl(204 15% 16% / 0.08);
@@ -182,6 +183,7 @@
     --gradient-mauve: radial-gradient(ellipse at 102% 4%, hsl(337 35% 45%) 0, transparent 48%), linear-gradient(112deg, hsl(325 51% 14%) 0%, hsl(334 56% 24%) 65%, hsl(340 35% 36%));
     --mauve: 331 30% 58%;
     --mauve-soft: 333 14% 22%;
+    --mauve-foreground: 0 0% 100%;
 
     --shadow-glow: 0 0 40px hsl(351 100% 64% / 0.22);
     --shadow-card: 0 8px 24px hsl(240 30% 2% / 0.5);
