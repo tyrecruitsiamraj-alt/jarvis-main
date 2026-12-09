@@ -1,0 +1,37 @@
+/** พื้นหลังสีของโพสต์ข้อความสั้น (เจ้าของ 9 ธ.ค. 2569 เลือกสีในป๊อปสั่งโพสต์) */
+import { describe, expect, it } from 'vitest';
+import { SO_POST_BACKGROUNDS, SO_POST_BG_DEFAULT, soPostBgOf, soPostSnapshot } from '@/lib/soScraping';
+
+const base = { position: 'พนักงานขับรถ', location: 'สาทร' };
+const groups = ['111', '222'];
+
+describe('soPostSnapshot post_bg', () => {
+  it('ข้อความสั้น + คอมเมนต์ ไม่แนบรูป = ส่งเลขพื้นหลัง', () => {
+    const s = soPostSnapshot(base, { mode: 'short_comment', caption: 'ข้อความเต็ม', groupIds: groups, shortText: 'รับสมัครคนขับรถ', background: 2 });
+    expect(s.post_bg).toBe(2);
+  });
+  it('ข้อความสั้นอย่างเดียว = ส่งเลขพื้นหลัง', () => {
+    const s = soPostSnapshot(base, { mode: 'short_only', caption: '', groupIds: groups, shortText: 'รับสมัครคนขับรถ', background: 5 });
+    expect(s.post_bg).toBe(5);
+  });
+  it('ไม่มีพื้นหลัง (0) / แนบรูป (null) / แบบข้อความเต็ม = ไม่มีช่อง post_bg', () => {
+    expect(soPostSnapshot(base, { mode: 'short_comment', caption: 'x', groupIds: groups, shortText: 'y', background: 0 })).not.toHaveProperty('post_bg');
+    expect(soPostSnapshot(base, { mode: 'short_comment', caption: 'x', groupIds: groups, shortText: 'y', background: null })).not.toHaveProperty('post_bg');
+    expect(soPostSnapshot(base, { mode: 'caption_only', caption: 'x', groupIds: groups, background: 2 })).not.toHaveProperty('post_bg');
+    expect(soPostSnapshot(base, { mode: 'image_comment', caption: 'x', groupIds: groups, background: 2 })).not.toHaveProperty('post_bg');
+  });
+});
+
+describe('soPostBgOf', () => {
+  it('ค่าเริ่ม = แดง และอยู่บนสุดของรายการ', () => {
+    expect(SO_POST_BG_DEFAULT).toBe(2);
+    expect(SO_POST_BACKGROUNDS[0]).toEqual({ value: 2, label: 'แดง' });
+  });
+  it('อ่านเลขจากใบเดิม · อ่านไม่ออก = ค่าเริ่ม', () => {
+    expect(soPostBgOf(3)).toBe(3);
+    expect(soPostBgOf('7')).toBe(7);
+    expect(soPostBgOf(0)).toBe(0);
+    expect(soPostBgOf(99)).toBe(SO_POST_BG_DEFAULT);
+    expect(soPostBgOf('abc')).toBe(SO_POST_BG_DEFAULT);
+  });
+});

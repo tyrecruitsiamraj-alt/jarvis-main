@@ -58,6 +58,9 @@ import {
   soWorkerOfflineText,
   type SoGroupSection,
   soPostSnapshot,
+  soPostBgOf,
+  SO_POST_BACKGROUNDS,
+  SO_POST_BG_DEFAULT,
   soStatusView,
   soWarningText,
   type SoOptions,
@@ -182,6 +185,8 @@ export function AutopostBody({
    */
   const [postStyle, setPostStyle] = React.useState<SoPostStyle>('full');
   const [attachImage, setAttachImage] = React.useState(false);
+  /** พื้นหลังสีของโพสต์ข้อความสั้น (เจ้าของ 9 ธ.ค. 2569 เลือกในป๊อป) · 0 = ไม่มีพื้นหลัง */
+  const [postBg, setPostBg] = React.useState(SO_POST_BG_DEFAULT);
   const parts = SO_POST_STYLE_PARTS[postStyle];
   const mode: SoPostMode = soPostModeOf(postStyle, attachImage);
   /** รูปแนบโพสต์ (17 พ.ย. 2569 "คนอยากโพสต์พร้อมรูป") — ใช้เมื่อเลือก ข้อความ + รูป / รูปอย่างเดียว */
@@ -400,6 +405,8 @@ export function AutopostBody({
     if (SO_POST_STYLE_PARTS[prevStyle].shortText && typeof snap.short_text === 'string' && snap.short_text.trim()) {
       setShortText(snap.short_text.trim());
       setShortEdited(true);
+      // ใบเดิมไม่มีช่องนี้ = ไม่มีพื้นหลัง (ใบก่อน 9 ธ.ค. 2569)
+      setPostBg(snap.post_bg === undefined ? 0 : soPostBgOf(snap.post_bg));
     }
     // รูปของใบสั่งก่อน — เปิดป๊อปสั่งซ้ำแล้วรูปเดิมยังอยู่
     const prevImage = postImageIdFromUrl(snap.image_url);
@@ -453,7 +460,7 @@ export function AutopostBody({
         jobSnapshot: {
           ...soPostSnapshot(
             box ? { position: box.label, location: posting.province ?? null, standalone_kind: box.kind } : { ...composeJobSnapshot(job), position: publicJobTitle(job) },
-            { mode, caption: finalCaption, groupIds: picked, shortText },
+            { mode, caption: finalCaption, groupIds: picked, shortText, background: withImage ? null : postBg },
           ),
           account_id: account.id,
           account_name: account.name,
@@ -695,6 +702,20 @@ export function AutopostBody({
                     </RadioGroup>
                   </div>
                 )}
+                {shortMode && !withImage ? (
+                  // พื้นหลังสีแบบหน้าสร้างโพสต์ Facebook (เจ้าของ 9 ธ.ค. 2569) — แนบรูปแล้ว Facebook ใส่พื้นหลังไม่ได้ จึงซ่อน
+                  <div className="space-y-1.5">
+                    <Label className="text-sm font-medium">พื้นหลัง</Label>
+                    <FieldSelect
+                      value={String(postBg)}
+                      onChange={(v) => setPostBg(soPostBgOf(v))}
+                      ariaLabel="พื้นหลังของโพสต์"
+                      testId="autopost-bg"
+                      className="sm:max-w-xs"
+                      options={SO_POST_BACKGROUNDS.map((b) => ({ value: String(b.value), label: b.label }))}
+                    />
+                  </div>
+                ) : null}
                 {withImage ? (
                   <div className="flex flex-wrap items-end gap-3" data-testid="autopost-image">
                     {imageId ? (

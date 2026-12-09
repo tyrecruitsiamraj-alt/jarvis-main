@@ -41,7 +41,7 @@ describe('ป๊อป Autopost + เส้นส่ง', () => {
     expect(dialog).toContain('buildShortPostText(job, { contact, caption })');
     expect(dialog).toContain('data-testid="autopost-short-text"');
     expect(dialog).toContain("{parts.caption === 'comment' ? 'คอมเมนต์แรก' : 'ข้อความประกาศ'}");
-    expect(dialog).toContain('{ mode, caption: finalCaption, groupIds: picked, shortText }');
+    expect(dialog).toContain('{ mode, caption: finalCaption, groupIds: picked, shortText, background: withImage ? null : postBg }');
   });
   it('หน้าตาแบบโพสต์เอง: ช่องแบบโพสต์ชุดกลาง + รูป (ไม่แนบ / แนบ) · ข้อความสั้นไม่บังคับรูป', () => {
     expect(dialog).toContain('options={SO_POST_STYLE_OPTIONS}');

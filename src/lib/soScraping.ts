@@ -80,6 +80,29 @@ function soModeNoCaption(mode: SoPostMode | null): boolean {
 /** ข้อความโพสต์แบบสั้น (โพสต์พื้นหลังสีของ Facebook รับได้ไม่เกิน 130 ตัว) — ที่เดียวทั้งโพสต์เองและ Autopost */
 export const SHORT_POST_MAX = 130;
 
+/**
+ * พื้นหลังสีของโพสต์ข้อความสั้น (เจ้าของ 9 ธ.ค. 2569 ส่งคลิปพื้นแดง "โพสต์แบบไม่เกิน 130 ตัวอักษรแล้วเอาข้อมูลเต็มไปไว้ในคอมเม้น"
+ * · Choice "ให้เลือกสีในป๊อปสั่งโพสต์") — เลข = ลำดับพื้นหลังในหน้าสร้างโพสต์ Facebook (So Scraping กดตามลำดับ)
+ * 0 = ไม่มีพื้นหลัง · ใช้ได้เฉพาะไม่แนบรูป (Facebook ใส่พื้นหลังกับรูปไม่ได้)
+ */
+export const SO_POST_BACKGROUNDS: readonly { value: number; label: string }[] = [
+  { value: 2, label: 'แดง' },
+  { value: 1, label: 'ม่วง' },
+  { value: 3, label: 'ดำ' },
+  { value: 4, label: 'ไล่สีแดง–ฟ้า' },
+  { value: 5, label: 'ไล่สีม่วงอมแดง' },
+  { value: 6, label: 'ไล่สีเหลือง ส้ม ชมพู' },
+  { value: 7, label: 'ไล่สีเทาดำ' },
+  { value: 0, label: 'ไม่มีพื้นหลัง' },
+];
+/** ค่าเริ่ม = แดง ตามคลิปที่เจ้าของส่ง */
+export const SO_POST_BG_DEFAULT = 2;
+/** ค่าจากใบสั่งเดิม → เลขที่ใช้ได้ · อ่านไม่ออก = ค่าเริ่ม */
+export function soPostBgOf(v: unknown): number {
+  const n = Number(v);
+  return SO_POST_BACKGROUNDS.some((b) => b.value === n) ? n : SO_POST_BG_DEFAULT;
+}
+
 export const SO_POST_REASON = 'สั่งโพสต์จากป๊อปประกาศ';
 export const SO_SCRAP_REASON = 'ขอ Scrap จาก Jarvis';
 
@@ -113,15 +136,18 @@ const CAPTION_MAX = 5000;
 /** snapshot ของคำขอโพสต์ = ข้อมูลใบขอเดิม + แบบโพสต์ + ข้อความฉบับสุดท้ายที่เห็น + กลุ่มที่เลือก */
 export function soPostSnapshot(
   base: Record<string, unknown>,
-  input: { mode: SoPostMode; caption: string; groupIds: readonly string[]; shortText?: string | null },
+  input: { mode: SoPostMode; caption: string; groupIds: readonly string[]; shortText?: string | null; background?: number | null },
 ): Record<string, unknown> {
   const short = (input.shortText ?? '').trim();
+  const bg = soModeHasShortText(input.mode) && input.background ? input.background : null;
   return {
     ...base,
     post_mode: input.mode,
     // ข้อความสั้นอย่างเดียว: ข้อความที่โพสต์คือข้อความสั้น (So Scraping / phone-box โพสต์ caption ตรง ๆ)
     caption: input.mode === 'short_only' ? short : input.caption.trim().slice(0, CAPTION_MAX),
     ...(soModeHasShortText(input.mode) ? { short_text: short } : {}),
+    // พื้นหลังสี (9 ธ.ค. 2569) — ข้อความสั้นที่ไม่แนบรูปเท่านั้น · ไม่มีพื้นหลัง = ไม่ส่งช่องนี้
+    ...(bg ? { post_bg: bg } : {}),
     group_ids: [...new Set(input.groupIds)],
   };
 }
