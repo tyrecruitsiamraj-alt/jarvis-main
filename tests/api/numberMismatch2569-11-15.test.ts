@@ -36,7 +36,7 @@ describe('ใบขอ: ใบปิดแล้ว = เหลือหา 0', 
   });
   it('ไม่ถอยไป 1 ตอนเหลือหาว่าง', () => {
     const page = read('src/pages/jobs/JobListPage.tsx');
-    // การ์ด (มือถือ) + ตาราง (จอคอม) + แถวรวมท้ายตาราง (9 ธ.ค. 2569) + หน้ารายละเอียดใบขอ ใช้ตัวเดียวกัน — รอบแรกแก้แค่การ์ด ตารางยังขึ้น 1
+    // การ์ด (มือถือ) + ตาราง (จอคอม) + ยอดรวมในแถบแบ่งหน้า (9 ธ.ค. 2569) + หน้ารายละเอียดใบขอ ใช้ตัวเดียวกัน — รอบแรกแก้แค่การ์ด ตารางยังขึ้น 1
     expect(page.match(/remainingPositionsOf\(j\)/g)).toHaveLength(3);
     expect(read('src/components/jobs/UnitRequestInfoFields.tsx')).toContain('remainingPositionsOf(data)');
   });

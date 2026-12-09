@@ -99,6 +99,9 @@ import {
 import { saveJobListLastUrl, saveUnitLastPath } from '@/lib/jobUnitSessionState';
 import { usePageTitle } from '@/hooks/usePageTitle';
 
+/** ยอดเหลือหา (อัตรา) ของชุดใบ — ตัวเดียวกับเลขในคอลัมน์ "เหลือหา" (ใบปิด = 0) · ใช้ในแถบแบ่งหน้า (เจ้าของ 9 ธ.ค. 2569) */
+const sumRemaining = (rows: readonly JobRequest[]) => rows.reduce((n, j) => n + remainingPositionsOf(j), 0);
+
 function formatSubmittedDate(job: JobRequest): string {
   const d = getJobRequestSubmittedDate(job);
   if (!d) return '—';
@@ -1352,26 +1355,6 @@ const JobListPage: React.FC = () => {
                   </tr>
                 ))}
               </tbody>
-              {/* แถวรวมท้ายตาราง (เจ้าของ 9 ธ.ค. 2569 "เอาอัตรากับใบของแต่ละหน้ารวมไว้ด้านล่าง") —
-                  เลขอัตราอยู่ใต้คอลัมน์ "เหลือหา" ตรงแนว · นิยามเดียวกับเลขในคอลัมน์ (`remainingPositionsOf` ใบปิด = 0) */}
-              <tfoot>
-                {(
-                  [
-                    ['หน้านี้', paginated],
-                    ['ทั้งหมดตามตัวกรอง', filtered],
-                  ] as const
-                ).map(([label, rows]) => (
-                  <tr key={label} className={cn('border-t', DASH.divider)} data-testid={`job-list-total-${label === 'หน้านี้' ? 'page' : 'all'}`}>
-                    <td colSpan={6} className={cn('px-1.5 py-3 text-xs whitespace-nowrap', DASH.cellStrong)}>
-                      {label} · {rows.length.toLocaleString('en-US')} ใบ
-                    </td>
-                    <td className={cn('px-1.5 py-3 text-center text-xs tabular-nums whitespace-nowrap', DASH.cellStrong)}>
-                      {rows.reduce((n, j) => n + remainingPositionsOf(j), 0).toLocaleString('en-US')} อัตรา
-                    </td>
-                    <td colSpan={10} />
-                  </tr>
-                ))}
-              </tfoot>
             </table>
           </div>
         )}
@@ -1386,6 +1369,12 @@ const JobListPage: React.FC = () => {
             pageTo={pageTo}
             onPageChange={(nextPage) => updateListState({ page: nextPage })}
             onPageSizeChange={(nextSize) => updateListState({ pageSize: nextSize })}
+            summary={
+              <>
+                หน้านี้ {paginated.length.toLocaleString('en-US')} ใบ {sumRemaining(paginated).toLocaleString('en-US')} อัตรา · ทั้งหมดตามตัวกรอง{' '}
+                {filtered.length.toLocaleString('en-US')} ใบ {sumRemaining(filtered).toLocaleString('en-US')} อัตรา
+              </>
+            }
           />
         ) : null}
       </div>

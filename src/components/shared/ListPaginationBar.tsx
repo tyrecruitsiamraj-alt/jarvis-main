@@ -16,6 +16,8 @@ type ListPaginationBarProps = {
   pageTo: number;
   onPageChange: (page: number) => void;
   onPageSizeChange: (size: PageSizeOption) => void;
+  /** ยอดรวมต่อท้าย "แสดง x–y จาก N" แถวเดียวกัน (หน้ารายการใบขอ: ใบ · อัตรา — เจ้าของ 9 ธ.ค. 2569) */
+  summary?: React.ReactNode;
   className?: string;
 };
 
@@ -28,6 +30,7 @@ const ListPaginationBar: React.FC<ListPaginationBarProps> = ({
   pageTo,
   onPageChange,
   onPageSizeChange,
+  summary,
   className,
 }) => {
   const pageNumbers = getVisiblePageNumbers(page, totalPages);
@@ -38,6 +41,7 @@ const ListPaginationBar: React.FC<ListPaginationBarProps> = ({
         <span>
           แสดง {pageFrom}–{pageTo} จาก {totalItems}
         </span>
+        {summary ? <span className="font-medium text-foreground tabular-nums">{summary}</span> : null}
         <div className="flex items-center gap-2">
           <label htmlFor="list-page-size" className="whitespace-nowrap">
             ต่อหน้า

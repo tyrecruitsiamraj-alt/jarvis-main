@@ -15155,8 +15155,9 @@ Choice: ข้อ 5 "เหลือแค่ที่ยังไม่จบ" 
 
 - เทสต์ `tests/api/homeStandard2569-12-08.test.ts` (ทุกก้อนบวกลงตัว: BU = ช่องทาง = ใบสมัคร · 4 ถังโทรทัน = สนใจ · พื้นที่ = แยก BU)
 
-## หน้ารายการใบขอ — แถวรวมท้ายตาราง (เจ้าของ 9 ธ.ค. 2569)
+## หน้ารายการใบขอ — ยอดรวมใบ · อัตรา (เจ้าของ 9 ธ.ค. 2569)
 
 | ไฟล์ | ทำอะไร |
 |---|---|
-| `src/pages/jobs/JobListPage.tsx` | `<tfoot>` 2 แถว: หน้านี้ (`paginated`) · ทั้งหมดตามตัวกรอง (`filtered`) — จำนวนใบ + เหลือหา (อัตรา) ใต้คอลัมน์ "เหลือหา" · `remainingPositionsOf` ตัวเดียวกับคอลัมน์ · เพิ่ม/ลดคอลัมน์ต้องแก้ colSpan 6/10 ด้วย (เทสต์ `tests/api/jobListTotals2569-12-09.test.ts`) |
+| `src/pages/jobs/JobListPage.tsx` | `sumRemaining` + prop `summary` ของแถบแบ่งหน้า: "หน้านี้ N ใบ X อัตรา · ทั้งหมดตามตัวกรอง N ใบ Y อัตรา" แถวเดียวกับ "แสดง x–y จาก N" (เจ้าของสั่งย้ายจากแถวท้ายตาราง) · อัตรา = `remainingPositionsOf` ตัวเดียวกับคอลัมน์ (เทสต์ `tests/api/jobListTotals2569-12-09.test.ts`) |
+| `src/components/shared/ListPaginationBar.tsx` | prop `summary?` (ไม่ส่ง = หน้าตาเดิม ใช้ร่วม 8 หน้า) |
