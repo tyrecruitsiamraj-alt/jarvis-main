@@ -15230,3 +15230,10 @@ Choice: ข้อ 5 "เหลือแค่ที่ยังไม่จบ" 
 - ปุ่ม: `src/components/recruit-rm/ApplicantBuMover.tsx` ในแท็บ "ข้อมูล" ของ `ApplicantContactDialog` · ผูกใบขอแล้วไม่แสดง · เลือก BU → "ย้าย BU" → "ย้ายเลย"
 - server: `patchMoveBu` ใน `api/_handlers/job-applications.ts` (PATCH `{ id, move_bu }`) · เขียนใบได้ + มีสิทธิ์ BU ปลายทาง · `job_id is null` ในคำสั่ง update · audit `job_application.move_bu`
 - ระบบไม่เดา BU ให้ (กติกา 24 พ.ย.) · เทสต์ `src/components/recruit-rm/ApplicantBuMover.test.tsx`
+
+## ยกเลิกสายบทเก่า 19 สายที่ค้างที่ Lumos (เจ้าของ 11 ธ.ค. 2569 Choice "ทำปุ่ม 19 สาย")
+- ที่มา: บทที่พูด "คุณชื่อผู้รับ}" ค้างที่ Lumos 22 รายการ · ฐานเรามี 21 สายที่ผลล่าสุด = ขอให้โทรกลับ (5–22 พ.ย.) · เจ้าของเลือก 19 (ข้าม 35456 · 36227 ที่มีสายใหม่ 1–2 ธ.ค. · นัด 31 ธ.ค. รอรหัสจาก Lumos)
+- ตั้งค่า › เชื่อมระบบภายนอก › การ์ด "Lumos · สายบทเก่าที่ค้าง" (`src/pages/settings/LumosStaleScriptCancelCard.tsx`) → `/api/lumos-stale-script-cancel` (แอดมิน · GET รายการ · POST ยกเลิกทีละสาย) → `api/_lib/lumosStaleScriptCancel.ts`
+- 🔴 ยิงด้วย `result->>'client_interview_id'` (รหัสสายล่าสุด · 13 ใน 19 เป็นรอบโทรซ้ำ `::r<n>`) ไม่ใช่รหัสใน payload · DELETE ผ่าน `cancelInterviewWithStatus` (คืนรหัส HTTP ตรง ๆ แยก 404)
+- 🔴 จด `sending` ลง `audit_logs` ก่อนยิง แล้วจดผล (ตัวจดของมันเอง throw เมื่อจดไม่ได้ — `auditFromAuthed` กลืน error ใช้ไม่ได้) · `resolved_id` ของ event ต้องตรง `result->>'interview_id'` ไม่ตรง/ไม่บอก/จดผลไม่ได้ = หยุดทั้งชุด ไม่ยิงอีก
+- ไม่แตะคิว ใบสมัคร หรือการพักเบอร์ · เทสต์ `tests/api/lumosStaleScriptCancel2569-12-11.test.ts`

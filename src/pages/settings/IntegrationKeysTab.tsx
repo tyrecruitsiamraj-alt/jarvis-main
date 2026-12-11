@@ -26,6 +26,7 @@ import { TONE } from '@/lib/designTokens';
 import { cn } from '@/lib/utils';
 import type { IntegrationName } from '@/lib/integrationKeys';
 import LumosOldIdRepushCard from './LumosOldIdRepushCard';
+import LumosStaleScriptCancelCard from './LumosStaleScriptCancelCard';
 import SoScrapingKeyCard from './SoScrapingKeyCard';
 import PhoneBoxKeyCard from './PhoneBoxKeyCard';
 import LineBotKeyCard from './LineBotKeyCard';
@@ -194,6 +195,8 @@ const IntegrationKeysTab: React.FC = () => {
 
       {/* แผนติดตามรหัสเดิมที่ค้างที่ Lumos (22 ต.ค. 2569) */}
       <LumosOldIdRepushCard />
+      {/* สายบทเก่าที่ค้างที่ Lumos 19 สาย (11 ธ.ค. 2569) */}
+      <LumosStaleScriptCancelCard />
 
       <AlertDialog open={confirm !== null} onOpenChange={(o) => !o && setConfirm(null)}>
         <AlertDialogContent>

@@ -528,12 +528,13 @@ export const API_CATALOG: ApiCatalogEntry[] = [
    "GET",
    "PUT"
   ],
-  "doc": "═══ GET/PUT /api/bu-line-ids — แอดไลน์ประจำ BU ในข้อความประกาศ (เจ้าของ 13 พ.ย. 2569) ═══\n- GET: ทุก BU ที่ตั้งไว้ `{ ids: { LBD: '@xxx' } }` (คนทำประกาศต้องอ่านได้ — ร่างข้อความใช้)\n- PUT (admin): `{ bu, lineId }` · lineId ว่าง = ลบ · จดบันทึกการใช้งานทุกครั้ง\n- PUT (admin): `{ bu, applyViaLine }` — ลิงก์สมัครของ BU นี้พาไปแชต LINE แทนหน้ากรอก (207 · 4 ธ.ค. 2569)",
+  "doc": "═══ GET/PUT /api/bu-line-ids — แอดไลน์ประจำ BU ในข้อความประกาศ (เจ้าของ 13 พ.ย. 2569) ═══\n- GET: ทุก BU ที่ตั้งไว้ `{ ids: { LBD: '@xxx' } }` (คนทำประกาศต้องอ่านได้ — ร่างข้อความใช้)\n- PUT (admin): `{ bu, lineId }` · lineId ว่าง = ลบ · จดบันทึกการใช้งานทุกครั้ง\n- PUT (admin): `{ bu, applyViaLine }` — ลิงก์สมัครของ BU นี้พาไปแชต LINE แทนหน้ากรอก (207 · 4 ธ.ค. 2569)\n- PUT (admin): `{ bu, liffId }` — ลิงก์สมัครพาไป LIFF ของ OA แทนแชต (209 · 8 ธ.ค. 2569) · ว่าง = ลบ",
   "query": [],
   "body": [
    "js",
    "bu",
    "applyViaLine",
+   "liffId",
    "lineId"
   ],
   "reachesPeople": false
@@ -1349,6 +1350,18 @@ export const API_CATALOG: ApiCatalogEntry[] = [
   "reachesPeople": false
  },
  {
+  "path": "/api/lumos-stale-script-cancel",
+  "file": "api/_handlers/lumos-stale-script-cancel.ts",
+  "methods": [
+   "GET",
+   "POST"
+  ],
+  "doc": "═══ GET/POST /api/lumos-stale-script-cancel — ยกเลิกสายบทเก่า 19 สายที่ค้างที่ Lumos (หน้า ตั้งค่า › เชื่อมระบบภายนอก · 11 ธ.ค. 2569) ═══\n- GET: รายการ 19 สาย + ยิงได้ไหมตอนนี้ + ผลล่าสุดของแต่ละสาย\n- POST: ยกเลิกที่ Lumos **ทีละสาย** (สายถัดไปที่ยังไม่จบ) แล้วถามว่าไปยกเลิกสายไหน — ไม่ตรง = หยุดทั้งชุด\nแอดมินเท่านั้น · จดผลทุกสายลงบันทึกการใช้งาน · ไม่แตะคิว ใบสมัคร หรือการพักเบอร์ · กติกาดู `api/_lib/lumosStaleScriptCancel.ts`",
+  "query": [],
+  "body": [],
+  "reachesPeople": true
+ },
+ {
   "path": "/api/lumos/call-batches",
   "file": "api/_handlers/lumos-call-batches.ts",
   "methods": [
@@ -1712,7 +1725,7 @@ export const API_CATALOG: ApiCatalogEntry[] = [
    "PUT",
    "PATCH"
   ],
-  "doc": "โค้ดลิงก์ในแคปชั่นต้องเป็นลิงก์ของประกาศที่เปิดอยู่ของใบนี้จริง (ทุกโพสต์ต้องมีลิงก์สมัครที่เปิดได้ · 20 ต.ค. 2569)",
+  "doc": "กล่องลอย (`standalone:<ประเภท>`) สั่ง Autopost ได้ (เจ้าของ 2 ธ.ค. 2569 Choice \"สั่ง Autopost ได้\") — เฉพาะผ่าน phone-box\n(So Scraping หยิบงานด้วยเลขใบขอ · งาน phone-box เป็น in_progress So Scraping ไม่หยิบ) · สิทธิ์ = มีประกาศเปิดของกล่องใน BU ของคนสั่ง",
   "query": [
    "jobId",
    "job_id",
@@ -2489,7 +2502,7 @@ export const API_CATALOG: ApiCatalogEntry[] = [
    "GET",
    "POST"
   ],
-  "doc": "/api/scrap-candidates — รายชื่อจาก Scrap (So Scraping) ของใบขอ (เจ้าของ 17 พ.ย. 2569 · ตรรกะ `api/_lib/scrapCandidates.ts`)\nGET ?job=<job id หรือเลขใบขอ> → รายชื่อของใบนั้น (แท็บ Scrap ในหน้าใบขอ)\nGET ?all=1                    → ทุกใบที่เห็นได้ (แท็บผู้สมัคร ▾ Scrap ของหน้างานสรรหา)\nGET ?counts=1                 → ยอดต่อเลขใบขอ + โทรแล้ว (คอลัมน์ โทร/Scrap ของตารางใบขอ · 17 · 19 พ.ย. 2569)\nPOST { action: 'to_contact', job_id, candidate_ids } → สร้าง/ใช้ใบสมัครเดิม แล้วเก็บเข้าการติดต่อ (Lead) ของคนกด\nPOST { action: 'apply', job_id, candidate_ids }      → สร้าง/ใช้ใบสมัครเดิมอย่างเดียว คืน application_id\n  (ขั้นแรกของ \"ส่ง AI โทร\" / \"เก็บไปโทรเอง\" บนแท็บ Scrap · 25 พ.ย. 2569) — ขั้นต่อไปคือ `/api/application-call-choice`\nสิทธิ์ resource เดียวกับผู้สมัคร (`job-applications`) · ผู้ใช้ที่ล็อก BU เห็นเฉพาะใบขอใน BU ตัวเอง (`loadScopedJobIdSet`)\nAI ไม่โทรเอง: ใบสร้างในชื่อ So Scraping + เป็น Lead — ตัวส่งอัตโนมัติข้ามทั้งสองแบบ",
+  "doc": "/api/scrap-candidates — รายชื่อจาก Scrap (So Scraping) ของใบขอ (เจ้าของ 17 พ.ย. 2569 · ตรรกะ `api/_lib/scrapCandidates.ts`)\nGET ?job=<job id หรือเลขใบขอ> → รายชื่อของใบนั้น (แท็บ Scrap ในหน้าใบขอ)\nGET ?all=1                    → ทุกใบที่เห็นได้ (แท็บผู้สมัคร ▾ Scrap ของหน้างานสรรหา)\nGET ?counts=1                 → ยอดต่อเลขใบขอ + โทรแล้ว (คอลัมน์ โทร/Scrap ของตารางใบขอ · 17 · 19 พ.ย. 2569)\nPOST { action: 'to_contact', job_id, candidate_ids } → สร้าง/ใช้ใบสมัครเดิม แล้วเก็บเข้าการติดต่อ (Lead) ของคนกด\nPOST { action: 'apply', job_id, candidate_ids }      → สร้าง/ใช้ใบสมัครเดิมอย่างเดียว คืน application_id\n  (ขั้นแรกของ \"ส่ง AI โทร\" / \"เก็บไปโทรเอง\" บนแท็บ Scrap · 25 พ.ย. 2569) — ขั้นต่อไปคือ `/api/application-call-choice`\nสิทธิ์ resource เดียวกับผู้สมัคร (`job-applications`) · ผู้ใช้ที่ล็อก BU เห็นเฉพาะใบขอใน BU ตัวเอง (`loadScopedJobIdSet`)\nAI ไม่โทรเอง: ใบสร้างในชื่อ So Scraping + เป็น Lead — ตัวส่งอัตโนมัติข้ามทั้งสองแบบ\nกล่องลอย (9 ธ.ค. 2569 · เลขกล่อง `BOX-<BU>-<ประเภท>` แทนเลขใบขอ) — ?job=standalone:<ประเภท> หรือเลขกล่อง\n  สิทธิ์ = BU ของเลขกล่องอยู่ใน BU ที่เห็น · เก็บเข้ากล่อง = ใบผูกประกาศของกล่อง (`posting_id`) แบบเพิ่มคนเข้ากล่อง",
   "query": [
    "counts",
    "all",
