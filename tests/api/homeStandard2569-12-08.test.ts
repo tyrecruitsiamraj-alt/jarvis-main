@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
   areaRows,
+  NO_DISTRICT,
   buStageRows,
   callWithin24h,
   channelStageRows,
@@ -126,6 +127,25 @@ describe('ใบขอที่ยังขาดคน + พื้นที่'
     expect(area.reduce((n, r) => n + r.remaining, 0)).toBe(10);
     expect(split.total).toBe(10);
     expect(split.rows.map((r) => r.key).sort()).toEqual(['LBD', 'LM']);
+  });
+  it('🔴 กดจังหวัดกางอำเภอที่ยังขาด · ผลรวมอำเภอ = ยอดจังหวัด · ไม่รู้อำเภออยู่ท้าย (เจ้าของ 11 ธ.ค. 2569)', () => {
+    const list = [
+      req({ requestNo: 'OPL6912101', jobId: 'siamraj-sql:OPL6912101', province: 'สมุทรปราการ', district: 'บางพลี', remaining: 2 }),
+      req({ requestNo: 'OPL6912102', jobId: 'siamraj-sql:OPL6912102', province: 'สมุทรปราการ', district: 'บางพลี', remaining: 1 }),
+      req({ requestNo: 'OPL6912103', jobId: 'siamraj-sql:OPL6912103', province: 'สมุทรปราการ', district: 'เมืองสมุทรปราการ', remaining: 5 }),
+      req({ requestNo: 'OPL6912104', jobId: 'siamraj-sql:OPL6912104', province: 'สมุทรปราการ', district: null, remaining: 9 }),
+      req({ requestNo: 'OPL6912105', jobId: 'siamraj-sql:OPL6912105', province: 'สมุทรปราการ', district: 'บางบ่อ', state: 'filled', remaining: 0 }),
+    ];
+    const [smp] = areaRows(list);
+    expect(smp.province).toBe('สมุทรปราการ');
+    expect(smp.districts.map((d) => [d.district, d.requests, d.remaining])).toEqual([
+      ['เมืองสมุทรปราการ', 1, 5],
+      ['บางพลี', 2, 3],
+      [NO_DISTRICT, 1, 9],
+    ]);
+    expect(smp.districts.reduce((n, d) => n + d.remaining, 0)).toBe(smp.remaining);
+    expect(smp.districts.reduce((n, d) => n + d.requests, 0)).toBe(smp.requests);
+    expect(smp.districts.flatMap((d) => d.jobIds).sort()).toEqual([...smp.jobIds].sort());
   });
   it('ยอดที่จดทุกคืน: เดือน = ยอดวันสุดท้ายที่จด · ก่อนเริ่มจด = ขีด (ไม่ใช่ 0)', () => {
     const rows: StuckDailyRow[] = [

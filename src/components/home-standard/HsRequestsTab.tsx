@@ -6,7 +6,9 @@
  * - สถานะของใบ = ขั้นที่ใบค้างตอนนี้ (`STUCK_REASON_LABEL`) — เดโมเขียน "รอเชื่อมประวัติสถานะ"
  */
 import React, { useEffect, useMemo, useState } from 'react';
+import { ChevronDown } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { STUCK_REASON_LABEL, type StuckReasonKey, type StuckRequest } from '@/lib/recruitStuck';
@@ -24,6 +26,7 @@ import {
   requestBuOf,
   sharesOf,
   shortByBu,
+  type AreaDistrict,
   type AreaRow,
 } from '@/lib/homeStandard';
 import { normalizeTrendBu } from '@/lib/trends/bu';
@@ -233,13 +236,49 @@ export function HsRequestsTab(p: StuckProps & { shortCount: number | null; openR
   );
 }
 
+/** แถวในตารางพื้นที่ — จังหวัด หรืออำเภอใต้จังหวัดที่กางอยู่ */
+type AreaLine = { prov: AreaRow; dist?: AreaDistrict };
+
 export function HsAreaTab(p: StuckProps) {
   const { stuck, stuckError, openRequests, dataKey } = p;
   const [q, setQ] = useState('');
-  useEffect(() => setQ(''), [dataKey]);
+  const [open, setOpen] = useState<ReadonlySet<string>>(() => new Set());
+  useEffect(() => {
+    setQ('');
+    setOpen(new Set());
+  }, [dataKey]);
   const rows = useMemo(() => (stuck ? areaRows(stuck) : null), [stuck]);
-  const listed = useMemo(() => (rows ? rows.filter((r) => matchText(q, r.province) || (stuck ?? []).some((s) => r.jobIds.includes(s.jobId ?? '') && matchText(q, s.requestNo))) : null), [rows, q, stuck]);
-  const openArea = (r: AreaRow) => openRequests(`ใบขอที่ยังขาดคน ${r.province}`, (stuck ?? []).filter((s) => isShortRequest(s) && s.jobId && r.jobIds.includes(s.jobId)));
+  const listed = useMemo(
+    () =>
+      rows
+        ? rows.filter(
+            (r) =>
+              matchText(q, r.province) ||
+              r.districts.some((d) => matchText(q, d.district)) ||
+              (stuck ?? []).some((s) => r.jobIds.includes(s.jobId ?? '') && matchText(q, s.requestNo)),
+          )
+        : null,
+    [rows, q, stuck],
+  );
+  // จังหวัดที่กดไว้ = อำเภอที่ยังขาดกางลงมาใต้จังหวัดนั้น
+  const lines = useMemo<AreaLine[] | null>(
+    () => (listed ? listed.flatMap((r) => [{ prov: r } as AreaLine, ...(open.has(r.province) ? r.districts.map((d) => ({ prov: r, dist: d })) : [])]) : null),
+    [listed, open],
+  );
+  const toggle = (province: string) =>
+    setOpen((cur) => {
+      const next = new Set(cur);
+      if (next.has(province)) next.delete(province);
+      else next.add(province);
+      return next;
+    });
+  const openArea = (l: AreaLine) => {
+    const ids = (l.dist ?? l.prov).jobIds;
+    openRequests(
+      `ใบขอที่ยังขาดคน ${l.prov.province}${l.dist ? ` · ${l.dist.district}` : ''}`,
+      (stuck ?? []).filter((s) => isShortRequest(s) && s.jobId && ids.includes(s.jobId)),
+    );
+  };
   return (
     <div className="space-y-4" data-testid="hs-pane-area">
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
@@ -258,14 +297,36 @@ export function HsAreaTab(p: StuckProps) {
       >
         {stuckError ? <p className="text-sm text-muted-foreground">{stuckError}</p> : null}
         <PagedTable
-          rows={listed}
-          rowKey={(r) => r.province}
+          rows={lines}
+          rowKey={(l) => (l.dist ? `${l.prov.province}|${l.dist.district}` : l.prov.province)}
           resetKey={`${dataKey}|${q}`}
           testId="hs-area-table"
           columns={[
-            { key: 'prov', head: 'จังหวัดที่ทำงาน', cell: (r) => r.province },
-            { key: 'req', head: 'ใบขอ', num: true, cell: (r) => <HsNum value={r.requests} onOpen={() => openArea(r)} /> },
-            { key: 'rem', head: 'เหลือหา (อัตรา)', num: true, cell: (r) => <HsNum value={r.remaining} onOpen={() => openArea(r)} /> },
+            {
+              key: 'prov',
+              head: 'จังหวัด / อำเภอ',
+              cell: (l) =>
+                l.dist ? (
+                  <span className="block pl-8 text-muted-foreground" data-testid="hs-area-district">
+                    {l.dist.district}
+                  </span>
+                ) : (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="xs"
+                    className="-ml-2 h-7 gap-1 px-2 font-medium"
+                    aria-expanded={open.has(l.prov.province)}
+                    onClick={() => toggle(l.prov.province)}
+                    data-testid="hs-area-province"
+                  >
+                    <ChevronDown className={cn('size-4 transition-transform', !open.has(l.prov.province) && '-rotate-90')} aria-hidden />
+                    {l.prov.province}
+                  </Button>
+                ),
+            },
+            { key: 'req', head: 'ใบขอ', num: true, cell: (l) => <HsNum value={(l.dist ?? l.prov).requests} onOpen={() => openArea(l)} /> },
+            { key: 'rem', head: 'เหลือหา (อัตรา)', num: true, cell: (l) => <HsNum value={(l.dist ?? l.prov).remaining} onOpen={() => openArea(l)} /> },
           ]}
         />
       </HsCard>

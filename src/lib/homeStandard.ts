@@ -184,20 +184,37 @@ export function sharesOf(entries: ReadonlyArray<{ key: string; label?: string; v
 export const isShortRequest = (r: Pick<StuckRequest, 'state' | 'remaining'>) => r.state !== 'filled' && r.state !== 'cancelled' && Number(r.remaining) > 0;
 export const requestBuOf = (r: Pick<StuckRequest, 'bu'>) => normalizeTrendBu(r.bu ?? null) ?? NO_BU;
 
-export type AreaRow = { province: string; requests: number; remaining: number; jobIds: string[] };
-/** พื้นที่ที่ยังขาดคน — รวมตามจังหวัดที่ทำงานของใบ · เรียงยังขาดมาก → น้อย · ไม่รู้จังหวัด ท้ายสุด */
+export const NO_DISTRICT = 'ไม่ระบุอำเภอ';
+export type AreaDistrict = { district: string; requests: number; remaining: number; jobIds: string[] };
+export type AreaRow = { province: string; requests: number; remaining: number; jobIds: string[]; districts: AreaDistrict[] };
+const byShortage = <T extends { requests: number; remaining: number }>(none: (r: T) => boolean) => (a: T, b: T) =>
+  none(a) ? 1 : none(b) ? -1 : b.remaining - a.remaining || b.requests - a.requests;
+/**
+ * พื้นที่ที่ยังขาดคน — รวมตามจังหวัดที่ทำงานของใบ · เรียงยังขาดมาก → น้อย · ไม่รู้จังหวัด ท้ายสุด
+ * แต่ละจังหวัดมีอำเภอที่ยังขาด (กดจังหวัดแล้วกาง — เจ้าของ 4 พ.ย. 2569 "งานค้างที่จังหวัดไหน อำเภอไหน" ·
+ * ย้ำ 11 ธ.ค. 2569 "กดสมุทรปราการ โชว์มาว่าอำเภอในสมุทรปราการที่ขาดมีอำเภอไหนบ้าง") · ผลรวมอำเภอ = ยอดจังหวัด
+ */
 export function areaRows(reqs: readonly StuckRequest[]): AreaRow[] {
   const m = new Map<string, AreaRow>();
+  const dm = new Map<string, Map<string, AreaDistrict>>();
   for (const r of reqs) {
     if (!isShortRequest(r)) continue;
     const p = r.province?.trim() || NO_PROVINCE;
-    const cur = m.get(p) ?? { province: p, requests: 0, remaining: 0, jobIds: [] };
-    cur.requests += 1;
-    cur.remaining += Number(r.remaining) || 0;
-    if (r.jobId) cur.jobIds.push(r.jobId);
+    const d = r.district?.trim() || NO_DISTRICT;
+    const cur = m.get(p) ?? { province: p, requests: 0, remaining: 0, jobIds: [], districts: [] };
+    const dmap = dm.get(p) ?? new Map<string, AreaDistrict>();
+    const dcur = dmap.get(d) ?? { district: d, requests: 0, remaining: 0, jobIds: [] };
+    for (const t of [cur, dcur]) {
+      t.requests += 1;
+      t.remaining += Number(r.remaining) || 0;
+      if (r.jobId) t.jobIds.push(r.jobId);
+    }
     m.set(p, cur);
+    dmap.set(d, dcur);
+    dm.set(p, dmap);
   }
-  return [...m.values()].sort((a, b) => (a.province === NO_PROVINCE ? 1 : b.province === NO_PROVINCE ? -1 : b.remaining - a.remaining || b.requests - a.requests));
+  for (const [p, row] of m) row.districts = [...(dm.get(p)?.values() ?? [])].sort(byShortage<AreaDistrict>((x) => x.district === NO_DISTRICT));
+  return [...m.values()].sort(byShortage<AreaRow>((x) => x.province === NO_PROVINCE));
 }
 
 /** ยังขาดคนแยก BU (อัตรา) จากแถวใบ — รวม = ยอดบนการ์ด */
