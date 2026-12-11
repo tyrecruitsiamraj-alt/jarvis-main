@@ -75,8 +75,12 @@ export default function JourneyNamesDialog({
   const rows = useMemo(() => {
     if (!all) return [];
     const want = new Set(ids);
-    return all
-      .filter((a) => want.has(a.id))
+    const picked = all.filter((a) => want.has(a.id));
+    // ชุดที่มีวันนัด = วันนัดล่าสุดก่อน (เจ้าของ 11 ธ.ค. 2569 Choice) · ไม่มีวันนัดไว้ท้าย
+    if (picked.some((a) => Boolean(a.appointment_at))) {
+      return picked.sort((x, y) => (y.appointment_at ?? '').localeCompare(x.appointment_at ?? '') || (y.created_at ?? '').localeCompare(x.created_at ?? ''));
+    }
+    return picked
       .sort((x, y) => {
         const sx = stateOf.get(x.id);
         const sy = stateOf.get(y.id);

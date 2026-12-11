@@ -45,6 +45,7 @@ describe('การ์ดหน้าหลัก "นัดเลยวัน�
     expect(sql).not.toMatch(/APPOINTMENT_AT_SQL\} < now\(\)\n/);
     const dlg = readFileSync('src/components/dashboard-trends/JourneyNamesDialog.tsx', 'utf8');
     expect(dlg).toContain('<TableHead>วันนัด · ที่นัด</TableHead>');
+    expect(dlg).toContain("return picked.sort((x, y) => (y.appointment_at ?? '').localeCompare(x.appointment_at ?? '')");
     expect(readFileSync('api/_handlers/recruit-overview.ts', 'utf8')).toContain('as appointment_place,');
   });
 });
