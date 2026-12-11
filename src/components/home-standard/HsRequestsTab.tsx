@@ -48,7 +48,8 @@ export const REQ_COLUMNS = (onOpen: (jobId: string) => void): ReadonlyArray<HsCo
       ),
   },
   { key: 'bu', head: 'BU', cell: (r) => requestBuOf(r) },
-  { key: 'unit', head: 'หน่วยงาน', cell: (r) => <span className="line-clamp-1">{r.siteName ?? r.unitName ?? '—'}</span> },
+  // ชื่อเต็ม ยาวก็ขึ้นบรรทัดใหม่ (เจ้าของ 11 ธ.ค. 2569 "ชื่อมันไม่เต็ม" — เดิมตัดเหลือบรรทัดเดียว "ONE…")
+  { key: 'unit', head: 'หน่วยงาน', cell: (r) => <span className="block min-w-56 whitespace-normal" data-testid="hs-req-unit">{r.siteName ?? r.unitName ?? '—'}</span> },
   { key: 'prov', head: 'จังหวัด', cell: (r) => r.province ?? '—' },
   { key: 'stage', head: 'ขั้นตอนตอนนี้', cell: (r) => STUCK_REASON_LABEL[r.reason] },
   { key: 'apps', head: 'รายชื่อในช่วง', num: true, cell: (r) => hsNum(r.applications) },
@@ -227,7 +228,7 @@ export function HsRequestsTab(p: StuckProps & { shortCount: number | null; openR
                   'ไม่ผูกใบขอ'
                 ),
             },
-            { key: 'unit', head: 'หน่วยงาน', cell: (r) => <span className="line-clamp-1">{r.req?.siteName ?? r.req?.unitName ?? '—'}</span> },
+            { key: 'unit', head: 'หน่วยงาน', cell: (r) => <span className="block min-w-56 whitespace-normal">{r.req?.siteName ?? r.req?.unitName ?? '—'}</span> },
             { key: 'n', head: 'รายชื่อในช่วง', num: true, cell: (r) => <HsNum value={r.count} onOpen={() => p.openNames(`รายชื่อ ${r.req?.requestNo ?? ''}`.trim(), r.ids)} /> },
           ]}
         />
