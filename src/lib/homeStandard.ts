@@ -165,6 +165,37 @@ export function subChannelRows(apps: readonly RecruitAppFact[], channel: FunnelC
   return [...by.entries()].map(([k, list]) => ({ key: k, label: k, ...stageCountsOf(list) })).sort((a, b) => b.applied - a.applied || a.key.localeCompare(b.key, 'th'));
 }
 
+/**
+ * ช่องทางย่อยแบบกางเป็นชั้น (เจ้าของ 11 ธ.ค. 2569 "ช่องทางหลักพอกดแล้วกางช่องย่อยลงมา")
+ * ชั้น 2 = ส่วนแรกของช่องทางย่อย (Facebook Ads · Facebook Page · Facebook Group · JobThai …)
+ * ชั้น 3 = ส่วนที่เหลือ (ชื่อกลุ่ม/เพจ) — ใบที่ไม่มีชื่อ = "ไม่ระบุชื่อ" · มีชั้น 3 เฉพาะแถวที่มีชื่ออย่างน้อยหนึ่งใบ
+ * ทุกชั้นรวมกัน = ชั้นแม่ (ไม่ทิ้งใบไหน)
+ */
+export const NO_SUB_NAME = 'ไม่ระบุชื่อ';
+export type ChannelTreeRow = GroupStageRow & { children: GroupStageRow[] };
+export function subChannelTree(apps: readonly RecruitAppFact[], channel: FunnelChannel): ChannelTreeRow[] {
+  const by = new Map<string, Map<string, RecruitAppFact[]>>();
+  for (const f of apps) {
+    if (funnelChannelOf(f) !== channel) continue;
+    const [head, ...rest] = subChannelOf(f).split(' · ');
+    const name = rest.join(' · ').trim() || NO_SUB_NAME;
+    const kids = by.get(head) ?? new Map<string, RecruitAppFact[]>();
+    kids.set(name, [...(kids.get(name) ?? []), f]);
+    by.set(head, kids);
+  }
+  const order = (a: GroupStageRow, b: GroupStageRow) => b.applied - a.applied || a.key.localeCompare(b.key, 'th');
+  return [...by.entries()]
+    .map(([head, kids]) => {
+      const all = [...kids.values()].flat();
+      const named = [...kids.keys()].some((k) => k !== NO_SUB_NAME);
+      const children = named
+        ? [...kids.entries()].map(([k, list]) => ({ key: `${head} · ${k}`, label: k, ...stageCountsOf(list) })).sort((a, b) => (a.label === NO_SUB_NAME ? 1 : b.label === NO_SUB_NAME ? -1 : order(a, b)))
+        : [];
+      return { key: head, label: head, ...stageCountsOf(all), children };
+    })
+    .sort(order);
+}
+
 /** สัดส่วน (เลข + %) ของกลุ่ม — % ปัดจำนวนเต็มของยอดรวม */
 export type ShareRow = { key: string; label: string; value: number; pct: number };
 export function sharesOf(entries: ReadonlyArray<{ key: string; label?: string; value: number }>): { total: number; rows: ShareRow[] } {

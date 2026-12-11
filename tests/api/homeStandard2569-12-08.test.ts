@@ -20,6 +20,8 @@ import {
   pageOf,
   shortByBu,
   subChannelRows,
+  subChannelTree,
+  NO_SUB_NAME,
 } from '@/lib/homeStandard';
 import { appointmentItemOf, prescreenItemOf } from '@/lib/homeProportion';
 import { buildApplicantFunnel } from '@/lib/homeOverviewFunnel';
@@ -98,6 +100,24 @@ describe('ช่องทาง/BU บวกลงตัวกับใบสม
     const sub = subChannelRows(apps, 'Facebook');
     expect(sub.reduce((n, r) => n + r.applied, 0)).toBe(fb.applied);
     expect(sub[0].label).toBe('กลุ่มหางานตัวอย่าง');
+  });
+  it('🔴 ช่องทางย่อยกางเป็นชั้น: ประเภทย่อย → ชื่อกลุ่ม · ทุกชั้นรวมกัน = ชั้นแม่ (เจ้าของ 11 ธ.ค. 2569)', () => {
+    const list = [
+      app({ id: 't1', channelLabel: 'Facebook · Facebook Group · กลุ่มหางานขับรถตัวอย่าง' }),
+      app({ id: 't2', channelLabel: 'Facebook · Facebook Group · กลุ่มหางานขับรถตัวอย่าง' }),
+      app({ id: 't3', channelLabel: 'Facebook · Facebook Group' }),
+      app({ id: 't4', channelLabel: 'Facebook · Facebook Ads' }),
+    ];
+    const tree = subChannelTree(list, 'Facebook');
+    const group = tree.find((r) => r.key === 'Facebook Group')!;
+    expect(group.applied).toBe(3);
+    expect(group.children.map((c) => [c.label, c.applied])).toEqual([
+      ['กลุ่มหางานขับรถตัวอย่าง', 2],
+      [NO_SUB_NAME, 1],
+    ]);
+    // ไม่มีชื่อเลยสักใบ = ไม่มีชั้น 3 (กดไม่ได้)
+    expect(tree.find((r) => r.key === 'Facebook Ads')!.children).toEqual([]);
+    expect(tree.reduce((n, r) => n + r.applied, 0)).toBe(list.length);
   });
   it('ช่องของแผงสรรหารวม = ยอดของเรื่อง', () => {
     const pre = ladderOf(apps, (a) => prescreenItemOf(a, undefined, null));
