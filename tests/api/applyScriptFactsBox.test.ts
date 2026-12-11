@@ -18,7 +18,10 @@ vi.mock('../../api/_lib/siamrajUnitRequests.js', () => ({
   listSiamrajUnitRequests: () =>
     erpHangs
       ? new Promise(() => undefined)
-      : Promise.resolve([{ id: 'siamraj-sql:R1', request_no: 'R1', unit_name: 'หน่วยงาน ERP', work_site_name: null }]),
+      : Promise.resolve([
+          { id: 'siamraj-sql:R1', request_no: 'R1', unit_name: 'หน่วยงาน ERP', work_site_name: null },
+          { id: 'siamraj-pre:P1', request_no: 'P1', unit_name: 'หน่วยงานใบล่วงหน้า', work_site_name: null },
+        ]),
 }));
 vi.mock('../../api/_handlers/siamraj-unit-requests.js', () => ({
   attachNotes: async (items: Array<Record<string, unknown>>) => {
@@ -27,8 +30,10 @@ vi.mock('../../api/_handlers/siamraj-unit-requests.js', () => ({
   },
 }));
 vi.mock('../../api/_lib/siamrajJobBenefits.js', () => ({
-  requestNoFromJobRef: () => 'R1',
+  requestNoFromJobRef: (id: string) => (id.startsWith('siamraj-sql:') ? 'R1' : null),
+  parseJobRef: (id: string) => (id.startsWith('siamraj-pre:') ? { no: 'P1', prequest: true } : { no: 'R1', prequest: false }),
   fetchJobBenefitRates: async () => new Map([['R1', [{ name: 'ค่าแรง', amount: 12000 }]]]),
+  fetchPrequestBenefitRates: async () => new Map([['P1', [{ name: 'เงินเดือน', amount: 18000 }]]]),
   monthlyGuaranteedIncome: () => ({ total: 12000 }),
   speakableBenefitLine: () => 'มีเบี้ยขยัน',
 }));
@@ -66,6 +71,13 @@ describe('loadApplyScriptFacts — ERP ไม่ทัน', () => {
     expect(f.loaded).toBe(true);
     expect(f.dailyWage).toBe(500);
     expect(f.monthlyIncome).toBeNull();
+  });
+
+  it('🔴 ใบขอล่วงหน้า: อัตราจาก ERP ตารางใบล่วงหน้า = มีรายได้ ส่ง AI ได้ (11 ธ.ค. 2569 ป๊อปโชว์ 18,000 แต่ตกด่าน)', async () => {
+    erpHangs = false;
+    const f = await loadApplyScriptFacts('siamraj-pre:P1', 500);
+    expect(f.loaded).toBe(true);
+    expect(Number(f.monthlyIncome)).toBeGreaterThan(0);
   });
 
   it('ERP ทัน ⇒ ทางเดิม (กล่องทับรายได้ · สวัสดิการจาก ERP ยังอยู่)', async () => {

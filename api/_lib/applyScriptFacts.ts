@@ -9,7 +9,9 @@ import { listSiamrajUnitRequests } from './siamrajUnitRequests.js';
 import { attachNotes } from '../_handlers/siamraj-unit-requests.js';
 import {
   fetchJobBenefitRates,
+  fetchPrequestBenefitRates,
   monthlyGuaranteedIncome,
+  parseJobRef,
   requestNoFromJobRef,
   speakableBenefitLine,
 } from './siamrajJobBenefits.js';
@@ -130,9 +132,14 @@ async function loadFacts(jobId: string): Promise<ApplyJobFacts> {
   const manual = manualMonthlyIncome(job);
   // รายได้รวม หรือ เฉลี่ย ที่ทีมเลือกทีละใบขอ — AI พูดตาม (เจ้าของ Choice 14 ต.ค. 2569 "AI ต้องตาม")
   const { shown, average } = spokenIncomeChoiceOf(job);
-  const requestNo = requestNoFromJobRef(jobId);
-  if (requestNo) {
-    const rates = (await fetchJobBenefitRates([requestNo])).get(requestNo) ?? [];
+  /**
+   * 🔴 ใบขอล่วงหน้า (siamraj-pre:) ก็มีอัตราใน ERP คนละตาราง (11 ธ.ค. 2569) — เดิมอ่านแค่ใบขอจริง
+   *    ใบล่วงหน้าที่ป๊อปโชว์ "ฐานเงินเดือน 18,000" ตกด่าน "ยังไม่ตั้งรายได้" ผู้สมัคร 8 คนไม่ถูกส่ง AI 2 สัปดาห์
+   *    ERP ล้ม = throw ตามเดิม (ตัวส่งบอก "อ่านไม่ทัน" ไม่ใช่ "ไม่มีรายได้")
+   */
+  const ref = parseJobRef(jobId);
+  if (ref) {
+    const rates = (await (ref.prequest ? fetchPrequestBenefitRates : fetchJobBenefitRates)([ref.no])).get(ref.no) ?? [];
     if (rates.length > 0) {
       const erp = monthlyGuaranteedIncome(rates);
       /**
