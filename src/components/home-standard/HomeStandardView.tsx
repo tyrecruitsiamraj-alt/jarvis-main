@@ -28,7 +28,6 @@ import HsOrdersTab from './HsOrdersTab';
 import HsChannelsTab from './HsChannelsTab';
 import HsFollowTab from './HsFollowTab';
 
-const TeamOnlineTab = React.lazy(() => import('@/pages/TeamOnlinePage'));
 
 export const HS_TABS = [
   { key: 'req', label: 'ใบขอ' },
@@ -36,8 +35,6 @@ export const HS_TABS = [
   { key: 'channel', label: 'ช่องทางผู้สมัคร' },
   { key: 'follow', label: 'ติดตามผู้สมัคร' },
   { key: 'area', label: 'พื้นที่ที่ขาดคน' },
-  // เจ้าของ 11 ธ.ค. 2569 "เอาไว้หน้าหลักเป็นอีกแท็บจ่อจากพื้นที่ขาดคน" — หน้าทีม Online เดิม (?home=online) ย้ายมาเป็นแท็บ
-  { key: 'online', label: 'ทีม Online' },
 ] as const;
 export type HsTabKey = (typeof HS_TABS)[number]['key'];
 const isTab = (v: string | null): v is HsTabKey => HS_TABS.some((t) => t.key === v);
@@ -230,13 +227,6 @@ export default function HomeStandardView(p: HomeStandardProps) {
           </TabsContent>
           <TabsContent value="area" className="mt-6">
             <HsAreaTab {...p} stuck={stuckRows} stuckError={stuckError} openRequests={openRequests} />
-          </TabsContent>
-          <TabsContent value="online" className="mt-6">
-            {tab === 'online' ? (
-              <React.Suspense fallback={<p className="text-xs text-muted-foreground">กำลังโหลด…</p>}>
-                <TeamOnlineTab from={p.range.from} to={p.range.to} bu={p.bu} />
-              </React.Suspense>
-            ) : null}
           </TabsContent>
         </Tabs>
       </div>

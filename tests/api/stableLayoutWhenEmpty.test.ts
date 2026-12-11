@@ -47,15 +47,6 @@ describe('ทั้งระบบ: ว่างแล้วทรงเดิ�
     expect(parts).not.toContain('withNames.length === 0 ? (\n          <EmptyNote>');
   });
 
-  it('ทีม Online — วงกลม BU วาดเสมอ (ว่าง = วงเทา) · ตาราง "ติดตรงไหน" มีหัวเสมอ', () => {
-    const d = read('src/components/team-online/BuDonut.tsx');
-    expect(d).toContain('const emptyRing = total <= 0;');
-    expect(d).not.toContain("<p className={cn('py-10 text-center text-sm', DASH.muted)}>{empty}</p>");
-    expect(read('src/components/team-online/TeamOnlineSections.tsx')).not.toContain(
-      "funnel.length === 0 ? (\n        empty('ยังไม่มีใบขอเข้าในช่วงนี้')",
-    );
-  });
-
   it('ดูแลหลังเริ่มงาน — ปฏิทินอยู่เสมอ · เดือนว่างยังมีหัวตาราง', () => {
     expect(read('src/components/aftercare/AftercarePlanningCalendar.tsx')).not.toContain('เดือนนี้ไม่มีใครถึงกำหนดโทรเลย');
     expect(read('src/pages/aftercare/AftercarePage.tsx')).not.toContain('!loading && open.length > 0 ? (');

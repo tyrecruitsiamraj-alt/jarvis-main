@@ -223,14 +223,8 @@ describe('หน้าแรกต้องไม่มีตัวอักษ�
     'src/components/home-v3/HomeResultBlock.tsx',
     'src/components/home-v3/HomeStuckList.tsx',
     'src/components/home-v3/HomeTodayBlock.tsx',
-    // หน้าทีม Online (29 ก.ย. 2569)
-    'src/pages/TeamOnlinePage.tsx',
+    // หน้าทีม Online (29 ก.ย. 2569 · ถอดจากหน้าหลัก 11 ธ.ค. 2569 เหลือการ์ดที่หน้าอื่นใช้)
     'src/components/team-online/TeamKpiCard.tsx',
-    'src/components/team-online/BuTrendChart.tsx',
-    'src/components/team-online/UsageVsRequestsChart.tsx',
-    'src/components/team-online/TeamOnlineSections.tsx',
-    'src/components/team-online/TeamViews.tsx',
-    'src/components/team-online/BuDonut.tsx',
     'src/components/jobs/ReleaseSkipControl.tsx',
   ];
 

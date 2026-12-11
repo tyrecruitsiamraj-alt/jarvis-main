@@ -18,7 +18,6 @@ const files = [
   'src/components/matching/AiCallFlowPanel.tsx',
   'src/components/recruit-rm/RecruitFunnelPanel.tsx',
   'src/pages/HomeV3Page.tsx',
-  'src/pages/TeamOnlinePage.tsx',
   'src/pages/aftercare/AftercarePage.tsx',
   'src/pages/jobs/JobDashboard.tsx',
   'src/pages/jobs/JobListPage.tsx',

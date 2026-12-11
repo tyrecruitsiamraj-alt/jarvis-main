@@ -15240,3 +15240,12 @@ Choice: ข้อ 5 "เหลือแค่ที่ยังไม่จบ" 
 - ขารับ `lumos-interview.ts` / `lumos-reminder.ts` จดกล่องรับว่า "ผลนี้โทรก่อนผลที่อยู่ในคิว — ไม่ทับ" และนับว่าจับคู่ได้
 - เทสต์ `tests/api/lumosStaleResult2569-12-11.test.ts` (SQL จริงตรวจกับ Postgres ทดสอบในเครื่อง)
 - ⚠️ หลังขอโทรกลับ Lumos เปิดสายใหม่รหัสใหม่ใต้รหัสเดิมของเรา · ยกเลิกด้วยรหัสของเราไปลงสายแรกสุด (จบแล้ว) — ปุ่มยกเลิกสายบทเก่า 19 สายจึงถูกถอดออก (11 ธ.ค. 2569) บันทึกการใช้งาน `lumos.stale_script_cancel` ยังอยู่
+
+### ถอดแท็บ "ทีม Online" ออกจากหน้าหลัก (เจ้าของ 11 ธ.ค. 2569 Choice "ถอดแท็บออกจากหน้าหลัก")
+
+| ไฟล์ | สิ่งที่เปลี่ยน |
+|---|---|
+| `src/components/home-standard/HomeStandardView.tsx` | ถอดแท็บ `online` (หน้าหลักเหลือ 5 แท็บ) |
+| `src/pages/TeamOnlinePage.tsx` (+ `.test.tsx`) · `src/lib/teamOnlineApi.ts` · `src/lib/teamOnlineTasks.ts` (+ `.test.ts`) · `src/components/team-online/{BuDonut,BuTrendChart,TeamOnlineSections,TeamViews,UsageVsRequestsChart}.tsx` | **ลบ** — ไม่มีทางเข้าบนจอแล้ว (ไล่ไฟล์ที่ไม่มีใคร import) |
+| `api/_handlers/team-online.ts` | **คงไว้** — ผู้ช่วย AI ยังเรียกเส้นนี้ (`apiCatalog` · `functionGate`) |
+| `src/components/team-online/TeamKpiCard.tsx` · `teamOnlineTones.ts` · `src/lib/teamOnline.ts` | คงไว้ — หน้าอื่นยังใช้ |
