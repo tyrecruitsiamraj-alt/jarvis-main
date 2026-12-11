@@ -51,7 +51,8 @@ export const REQ_COLUMNS = (onOpen: (jobId: string) => void): ReadonlyArray<HsCo
   // ชื่อเต็ม ยาวก็ขึ้นบรรทัดใหม่ (เจ้าของ 11 ธ.ค. 2569 "ชื่อมันไม่เต็ม" — เดิมตัดเหลือบรรทัดเดียว "ONE…")
   { key: 'unit', head: 'หน่วยงาน', cell: (r) => <span className="block min-w-56 whitespace-normal" data-testid="hs-req-unit">{r.siteName ?? r.unitName ?? '—'}</span> },
   { key: 'prov', head: 'จังหวัด', cell: (r) => r.province ?? '—' },
-  { key: 'stage', head: 'ขั้นตอนตอนนี้', cell: (r) => STUCK_REASON_LABEL[r.reason] },
+  // เอาขั้นตอนออก ใส่อำเภอแทน (เจ้าของ 11 ธ.ค. 2569) · ขั้นตอนยังเลือกกรองได้ที่ช่องเลือกเหนือตาราง
+  { key: 'dist', head: 'อำเภอ', cell: (r) => r.district?.trim() || '—' },
   { key: 'apps', head: 'รายชื่อในช่วง', num: true, cell: (r) => hsNum(r.applications) },
   { key: 'rem', head: 'เหลือหา (อัตรา)', num: true, cell: (r) => hsNum(r.remaining) },
 ];
