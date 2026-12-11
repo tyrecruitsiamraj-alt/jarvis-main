@@ -1,4 +1,4 @@
-import { APP_DEPARTMENT_CODES, normalizeAppDepartmentCode } from '../../src/lib/departmentCodes.js';
+import { normalizeAppDepartmentCode } from '../../src/lib/departmentCodes.js';
 import { loadAiAgePolicy } from '../_lib/aiAgePolicyStore.js';
 import { makeLimiter } from '../_lib/limiter.js';
 import { checkFunctionAccess } from '../_lib/roleFunctionGrants.js';
@@ -63,7 +63,7 @@ import { buildRmListModel } from '../../src/lib/rmListModel.js';
 import { buildRmJobLookups } from '../../src/lib/rmLookups.js';
 import { CONTACT_CHIPS, EMPTY_RM_FILTERS } from '../../src/lib/recruitRm.js';
 import type { PublicApplication } from '../../src/lib/publicApplicationsApi.js';
-import { NO_STANDALONE_POSTING_MESSAGE, parseStandaloneKind, pickStandaloneEntryPosting } from '../_lib/standaloneEntryPosting.js';
+import { boxBuFor, noStandalonePostingMessage, parseStandaloneKind, pickStandaloneEntryPosting } from '../_lib/standaloneEntryPosting.js';
 import {
   PROFILE_KEYS,
   changedProfilePatch,
@@ -836,8 +836,10 @@ async function createByStaff(req: AuthedReq, res: ApiRes) {
   // เลือกกล่องลอยในช่องตำแหน่ง (3 ธ.ค. 2569 · `standaloneEntryPosting.ts`) — ผูกใบขอแล้วไม่ใช้
   const standaloneKind = v.job_id ? null : parseStandaloneKind(b.standalone_kind);
   // BU ของกล่องลอย: ล็อก BU = BU ตัวเอง · ดูทุก BU = ต้องเลือกเอง (QA 5 ธ.ค. 2569 · กติกา 24 พ.ย. "ห้ามใส่ BU ให้เอง" · เดิมได้ BU ของประกาศล่าสุด)
-  const pickedBu = typeof b.department_code === 'string' ? b.department_code.trim().toUpperCase() : '';
-  const boxBu = standaloneKind ? (entryDept.code ?? ((APP_DEPARTMENT_CODES as readonly string[]).includes(pickedBu) ? pickedBu : null)) : null;
+  // บัญชีหลาย BU เลือกในชุด BU ของตัวเอง (10 ธ.ค. 2569 · `boxBuFor`)
+  const { bu: boxBu, allowed: boxBuAllowed } = standaloneKind
+    ? boxBuFor(await loadUserDepartmentScope(req.user), b.department_code)
+    : { bu: null, allowed: [] as readonly string[] };
   if (standaloneKind && !boxBu) return sendError(res, 400, 'Bad request', 'เลือก BU ของกล่องก่อน', { fields: ['department_code'] });
   let noStandalonePosting = false;
 
@@ -907,7 +909,7 @@ async function createByStaff(req: AuthedReq, res: ApiRes) {
     throw e;
   }
   if (repeat) return sendError(res, 409, 'Conflict', repeatStaffMessage(repeat));
-  if (noStandalonePosting) return sendError(res, 400, 'Bad request', NO_STANDALONE_POSTING_MESSAGE);
+  if (noStandalonePosting) return sendError(res, 400, 'Bad request', noStandalonePostingMessage(boxBu, boxBuAllowed));
   const row = rows[0];
   if (!row) return sendError(res, 500, 'Server error', 'บันทึกไม่สำเร็จ');
   await recordApplicationConsent([String(row.id)], 'staff', staffName);

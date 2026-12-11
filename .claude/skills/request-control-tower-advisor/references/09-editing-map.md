@@ -14958,6 +14958,7 @@ Choice: ข้อ 5 "เหลือแค่ที่ยังไม่จบ" 
 | ไฟล์ | ทำอะไร |
 |---|---|
 | `api/_lib/standaloneEntryPosting.ts` | ฟอร์มเพิ่มผู้สมัครเลือกกล่องลอย → ผูกประกาศล่าสุดของกล่อง (`posting_id`) · BU = BU ของประกาศ · คนล็อก BU ได้แค่ประกาศ BU ตัวเอง |
+| `boxBuFor` + `noStandalonePostingMessage` (ไฟล์เดียวกัน) · จอ `boxBuOptionsFor` (`src/lib/userBuPick.ts`) | 10 ธ.ค. 2569 BU ของกล่องตอนเพิ่ม/นำเข้า: BU เดียว = ตัวนั้น · หลาย BU (BU หลัก + BU เพิ่ม) / admin = เลือกในชุดของตัวเอง · เดิมบังคับ BU หลัก บัญชี LBA+LBD เพิ่มชื่อกล่องที่มีลิงก์แค่ LBD ไม่ได้ · ข้อความบอก BU ที่ขาดลิงก์ · สองฝั่งต้องตรงกัน (`tests/api/boxBuMultiBu2569-12-10.test.ts`) |
 | `api/_lib/jobPostingRequests.ts` | รายการใบสั่งโพสต์ตัด `phone_box_posts` ออก (ใบเดียว `getJobPostingRequestById` ยังครบ) · บอร์ดเลือกใบล่าสุดต่อ (ใบ, ประเภท) ที่ฐาน |
 | `api/_lib/serverTiming.ts` | หัว `Server-Timing` ทีละขั้นของรายชื่อผู้สมัคร (Cloudflare ต่อท้ายของตัวเองด้วย — อ่านค่า `<ขั้น>;dur=`) |
 | `src/lib/rmListModel.ts` | 🔴 **ตัวคิดเดียว** ของแท็บ/ชิป/แถบกรอง/ตาราง หน้าผู้สมัคร-การติดต่อ-นัดหมาย (ย้ายจาก useMemo ใน RmWorkspace) — หน้าเว็บกับ server เรียกตัวนี้ ⇒ แก้ตรรกะที่นี่ที่เดียว |

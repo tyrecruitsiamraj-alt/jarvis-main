@@ -52,7 +52,7 @@ describe('ต่อสายครบทั้งฟอร์มและ API', 
   it('API ผูก posting_id + BU ของประกาศ ในธุรกรรมเดียวกับ insert · ผูกใบขอแล้วไม่ใช้กล่อง', () => {
     expect(api).toContain('const standaloneKind = v.job_id ? null : parseStandaloneKind(b.standalone_kind)');
     expect(api).toMatch(/set posting_id = \$2, department_code = coalesce\(nullif\(btrim\(\$3\), ''\), a\.department_code\)/);
-    expect(api).toContain('NO_STANDALONE_POSTING_MESSAGE');
+    expect(api).toContain('noStandalonePostingMessage(boxBu, boxBuAllowed)');
   });
 
   it('ช่องตำแหน่งมีกล่องลอยที่เปิดอยู่ทุกประเภท · กล่องที่ AI ไม่โทรเลือกส่ง AI ไม่ได้', () => {

@@ -7,6 +7,7 @@
  */
 import type { PoolClient } from 'pg';
 import { tableInAppSchema } from './schema.js';
+import { APP_DEPARTMENT_CODES, type DepartmentScope } from './departmentScope.js';
 
 const KIND_CODE = /^[a-z0-9_]{1,40}$/;
 
@@ -38,3 +39,22 @@ export async function pickStandaloneEntryPosting(
 }
 
 export const NO_STANDALONE_POSTING_MESSAGE = 'กล่องนี้ยังไม่มีประกาศ — กด Gen link ของกล่องนี้ก่อน แล้วค่อยเพิ่มชื่อ';
+
+/**
+ * BU ของกล่องลอยตอนคีย์/นำเข้า (10 ธ.ค. 2569) — เดิมบัญชีหลาย BU ถูกบังคับ BU หลัก
+ * กล่องที่มีลิงก์แค่ BU เพิ่ม (เช่น BU หลัก LBA · ลิงก์กล่องผู้บริหารคนไทยมีแค่ LBD) เพิ่มชื่อไม่ได้
+ * BU เดียว = ตัวนั้น · หลาย BU / admin = ต้องเลือกในชุดของตัวเอง (กติกา 24 พ.ย. ห้ามใส่ BU ให้เอง)
+ * 🔴 ต้องตรงกับจอ `boxBuOptionsFor` (src/lib/userBuPick.ts)
+ */
+export function boxBuFor(scope: DepartmentScope, pickedRaw: unknown): { bu: string | null; allowed: readonly string[] } {
+  const allowed: readonly string[] = scope.mode === 'code' ? scope.codes : scope.mode === 'all' ? APP_DEPARTMENT_CODES : [];
+  if (allowed.length === 1) return { bu: allowed[0], allowed };
+  const picked = typeof pickedRaw === 'string' ? pickedRaw.trim().toUpperCase() : '';
+  return { bu: allowed.includes(picked) ? picked : null, allowed };
+}
+
+/** ข้อความเมื่อกล่องไม่มีลิงก์ใน BU ที่เลือก — บอก BU ให้รู้ว่าต้องไป Gen link ที่ไหน */
+export function noStandalonePostingMessage(bu: string | null, allowed: readonly string[]): string {
+  if (!bu) return NO_STANDALONE_POSTING_MESSAGE;
+  return `กล่องนี้ยังไม่มีลิงก์สมัครของ ${bu} — กด Gen link ของกล่องนี้ใน ${bu} ก่อน${allowed.length > 1 ? ' หรือเลือก BU อื่น' : ''}`;
+}

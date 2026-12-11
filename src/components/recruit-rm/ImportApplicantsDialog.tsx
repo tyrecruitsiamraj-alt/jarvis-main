@@ -17,7 +17,7 @@ import ChannelPicker from '@/components/shared/ChannelPicker';
 import { FieldSelect } from '@/components/shared/FieldSelect';
 import { useRecruitPostingKinds } from '@/lib/recruitPostingKindsApi';
 import { useAuth } from '@/contexts/AuthContext';
-import { APP_DEPARTMENT_CODES } from '@/lib/departmentCodes';
+import { boxBuOptionsFor } from '@/lib/userBuPick';
 import PdpaConsentCheck from '@/components/shared/PdpaConsentCheck';
 import { PDPA_CONSENT_REQUIRED_MESSAGE_STAFF, PDPA_CONSENT_TEXT_STAFF } from '@/lib/pdpaConsent';
 import { cn } from '@/lib/utils';
@@ -67,7 +67,9 @@ const ImportApplicantsDialog: React.FC<{
    */
   const kinds = useRecruitPostingKinds().filter((k) => k.isActive);
   const { user } = useAuth();
-  const seesAllBu = user?.role === 'admin' || !user?.department_code;
+  // บัญชีหลาย BU เลือกในชุด BU ของตัวเอง (10 ธ.ค. 2569 · ตัวเดียวกับเพิ่มผู้สมัครทีละคน)
+  const boxBuOptions = boxBuOptionsFor(user);
+  const seesAllBu = boxBuOptions.length > 1;
   const [boxKind, setBoxKind] = useState('');
   const [boxBu, setBoxBu] = useState('');
   const [channel, setChannel] = useState<RecruitChannelMatch | null>(null);
@@ -348,7 +350,7 @@ const ImportApplicantsDialog: React.FC<{
                       value={boxBu}
                       onChange={setBoxBu}
                       disabled={saved || busy === 'saving'}
-                      options={[{ value: '', label: 'เลือก BU' }, ...APP_DEPARTMENT_CODES.map((bu) => ({ value: bu, label: bu }))]}
+                      options={[{ value: '', label: 'เลือก BU' }, ...boxBuOptions.map((bu) => ({ value: bu, label: bu }))]}
                     />
                   </div>
                 ) : null}

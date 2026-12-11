@@ -23,8 +23,8 @@
 import * as XLSX from 'xlsx';
 import { withRbac, sendError, handleApiError, type ApiRes, type AuthedReq } from '../_lib/http.js';
 import { readJsonBody } from '../_lib/body.js';
-import { APP_DEPARTMENT_CODES } from '../../src/lib/departmentCodes.js';
-import { NO_STANDALONE_POSTING_MESSAGE, parseStandaloneKind, pickStandaloneEntryPosting } from '../_lib/standaloneEntryPosting.js';
+import { boxBuFor, noStandalonePostingMessage, parseStandaloneKind, pickStandaloneEntryPosting } from '../_lib/standaloneEntryPosting.js';
+import { loadUserDepartmentScope } from '../_lib/departmentScope.js';
 import { dbQuery, dbTransaction } from '../_lib/postgres.js';
 import { readImportRows, type ImportFileKind } from '../_lib/importDocRows.js';
 import { tableInAppSchema } from '../_lib/schema.js';
@@ -205,13 +205,15 @@ async function handler(req: AuthedReq, res: ApiRes) {
      * AI: นำเข้าไม่ผูกใบขอ = ไม่ส่งทันที (กติกาเดิม) · กล่องที่ตั้ง AI ไม่โทร ตัวส่งอัตโนมัติกรองจาก posting_id อยู่แล้ว
      */
     const standaloneKind = jobId ? null : parseStandaloneKind(raw?.standalone_kind);
-    const pickedBu = (text(raw?.department_code, 20) ?? '').toUpperCase();
-    const boxBu = standaloneKind ? (entryDept.code ?? ((APP_DEPARTMENT_CODES as readonly string[]).includes(pickedBu) ? pickedBu : null)) : null;
+    // บัญชีหลาย BU เลือกในชุด BU ของตัวเอง (10 ธ.ค. 2569 · `boxBuFor`)
+    const { bu: boxBu, allowed: boxBuAllowed } = standaloneKind
+      ? boxBuFor(await loadUserDepartmentScope(req.user), text(raw?.department_code, 20))
+      : { bu: null, allowed: [] as readonly string[] };
     if (standaloneKind && !boxBu) return sendError(res, 400, 'Bad request', 'เลือก BU ของกล่องก่อน');
     const boxPosting = standaloneKind
       ? await pickStandaloneEntryPosting({ query: (sql: string, params?: unknown[]) => dbQuery(sql, params) } as never, standaloneKind, boxBu)
       : null;
-    if (standaloneKind && !boxPosting) return sendError(res, 400, 'Bad request', NO_STANDALONE_POSTING_MESSAGE);
+    if (standaloneKind && !boxPosting) return sendError(res, 400, 'Bad request', noStandalonePostingMessage(boxBu, boxBuAllowed));
 
     const shared = {
       responsible_name: text(raw?.responsible_name),

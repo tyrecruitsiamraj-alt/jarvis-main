@@ -7,6 +7,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { FieldSelect } from '@/components/shared/FieldSelect';
 import PdpaConsentCheck from '@/components/shared/PdpaConsentCheck';
 import { useAuth } from '@/contexts/AuthContext';
+import { boxBuOptionsFor } from '@/lib/userBuPick';
 import { PDPA_CONSENT_REQUIRED_MESSAGE_STAFF, PDPA_CONSENT_TEXT_STAFF } from '@/lib/pdpaConsent';
 import { fetchRecruitLaneCandidates, recruitLanePoolSummary, tierChipClass, type RecruitLaneResult } from '@/lib/recruitLaneApi';
 import { importRowsToBox, type ApplicationImportResult } from '@/lib/applicationImportApi';
@@ -27,7 +28,10 @@ const TIER_LABEL = { green: 'เข้าข่ายมาก', yellow: 'พอ
 
 const BoxRecruitLaneDialog: React.FC<{ box: BoxRecruitLaneTarget | null; onClose: () => void; onSaved?: () => void }> = ({ box, onClose, onSaved }) => {
   const { user } = useAuth();
-  const seesAllBu = user?.role === 'admin' || !user?.department_code;
+  // BU ที่เลือกได้ = BU ที่กล่องมีลิงก์ ∩ BU ของบัญชี (หลาย BU เลือกได้ทุก BU ของตัวเอง · 10 ธ.ค. 2569 · `boxBuOptionsFor`)
+  const myBus = boxBuOptionsFor(user);
+  const buChoices = (box?.bus ?? []).filter((b) => myBus.includes(b));
+  const seesAllBu = buChoices.length > 1;
   const [result, setResult] = useState<RecruitLaneResult | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -77,6 +81,7 @@ const BoxRecruitLaneDialog: React.FC<{ box: BoxRecruitLaneTarget | null; onClose
 
   const save = async () => {
     if (!box || saving || chosen.length === 0) return;
+    if (buChoices.length === 0) return setError('กล่องนี้ยังไม่มีลิงก์สมัครใน BU ของคุณ — กด Gen link ของกล่องนี้ก่อน');
     if (seesAllBu && !bu) return setError('เลือก BU ของกล่องก่อน');
     if (!consent) return setError(PDPA_CONSENT_REQUIRED_MESSAGE_STAFF);
     setSaving(true);
@@ -93,7 +98,7 @@ const BoxRecruitLaneDialog: React.FC<{ box: BoxRecruitLaneTarget | null; onClose
         const r = await importRowsToBox({
           rows: list.map((m) => laneMatchToImportRow(m, box.label)),
           standaloneKind: box.kind,
-          departmentCode: seesAllBu ? bu : null,
+          departmentCode: seesAllBu ? bu : buChoices[0],
           channelLabel,
           pdpaConsent: consent,
           sendAi,
@@ -193,7 +198,7 @@ const BoxRecruitLaneDialog: React.FC<{ box: BoxRecruitLaneTarget | null; onClose
                       value={bu}
                       onChange={setBu}
                       disabled={saving}
-                      options={[{ value: '', label: 'เลือก BU' }, ...(box?.bus ?? []).map((b) => ({ value: b, label: b }))]}
+                      options={[{ value: '', label: 'เลือก BU' }, ...buChoices.map((b) => ({ value: b, label: b }))]}
                     />
                   </div>
                 ) : null}

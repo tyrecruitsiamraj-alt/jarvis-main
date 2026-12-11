@@ -27,3 +27,17 @@ export function userBuLabel(codes: readonly string[]): string {
   return codes.join(' · ');
 }
 
+
+/**
+ * BU ที่เลือกได้ตอนเพิ่ม/นำเข้าผู้สมัครเข้ากล่องลอย (10 ธ.ค. 2569)
+ * admin / ไม่ตั้ง BU = ทุก BU · บัญชีหลาย BU = BU หลัก + BU เพิ่ม · BU เดียว = ตัวเดียว (ไม่ต้องโชว์ช่อง)
+ * 🔴 ต้องตรงกับ server `boxBuFor` (api/_lib/standaloneEntryPosting.ts)
+ */
+export function boxBuOptionsFor(
+  user: { role?: string | null; department_code?: string | null; extra_department_codes?: readonly string[] | null } | null | undefined,
+): string[] {
+  if (user?.role === 'admin' || !user?.department_code) return [...APP_DEPARTMENT_CODES];
+  return userBuCodes(user.department_code.trim().toUpperCase(), (user.extra_department_codes ?? []).map((c) => c.trim().toUpperCase())).filter(
+    (c) => (APP_DEPARTMENT_CODES as readonly string[]).includes(c),
+  );
+}

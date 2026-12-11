@@ -12,7 +12,7 @@ describe('นำเข้า Excel เข้ากล่องลอย', () => 
   it('server: กล่องผูกประกาศล่าสุดของกล่อง · ดูทุก BU ต้องเลือก BU · ไม่มีประกาศ = บอกให้ Gen link ก่อน', () => {
     expect(h).toContain('const standaloneKind = jobId ? null : parseStandaloneKind(raw?.standalone_kind);');
     expect(h).toContain("if (standaloneKind && !boxBu) return sendError(res, 400, 'Bad request', 'เลือก BU ของกล่องก่อน');");
-    expect(h).toContain('if (standaloneKind && !boxPosting) return sendError(res, 400, \'Bad request\', NO_STANDALONE_POSTING_MESSAGE);');
+    expect(h).toContain("if (standaloneKind && !boxPosting) return sendError(res, 400, 'Bad request', noStandalonePostingMessage(boxBu, boxBuAllowed));");
     expect(h).toMatch(/if \(ins\[0\]\?\.id && boxPosting\) \{[\s\S]*?set posting_id = \$2/);
   });
   it('หน้าจอ: ช่อง "เข้ากล่องลอย" + BU ของกล่อง · ส่งกล่องเฉพาะตอนบันทึก', () => {

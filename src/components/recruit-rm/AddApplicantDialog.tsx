@@ -26,7 +26,7 @@ import type { JobRequest } from '@/types';
 import { createApplicationByStaff, type PublicApplication } from '@/lib/publicApplicationsApi';
 import { useRecruitPostingKinds } from '@/lib/recruitPostingKindsApi';
 import { useAuth } from '@/contexts/AuthContext';
-import { APP_DEPARTMENT_CODES } from '@/lib/departmentCodes';
+import { boxBuOptionsFor } from '@/lib/userBuPick';
 import {
   RM_EDUCATION_LEVELS,
   RM_LICENSE_TYPES,
@@ -107,10 +107,12 @@ const AddApplicantDialog: React.FC<{
   const kindNoAi = pickedKind?.noAiCall === true;
   /**
    * BU ของกล่องลอย — บัญชีที่ดูทุก BU ต้องเลือกเอง (QA 5 ธ.ค. 2569 · กติกา 24 พ.ย. "ห้ามใส่ BU ให้เอง")
-   * บัญชีที่ล็อก BU ใช้ BU ตัวเอง (server ตัดสิน) ไม่ต้องเลือก
+   * บัญชีหลาย BU (BU หลัก + BU เพิ่ม) เลือกในชุด BU ของตัวเอง — เดิมบังคับ BU หลัก กล่องที่มีลิงก์แค่ BU เพิ่มเพิ่มชื่อไม่ได้ (10 ธ.ค. 2569)
+   * บัญชีที่ล็อก BU เดียวใช้ BU ตัวเอง (server ตัดสิน) ไม่ต้องเลือก
    */
   const { user } = useAuth();
-  const seesAllBu = user?.role === 'admin' || !user?.department_code;
+  const boxBuOptions = boxBuOptionsFor(user);
+  const seesAllBu = boxBuOptions.length > 1;
   const [boxBu, setBoxBu] = useState('');
   const [callMode, setCallMode] = useState<CallMode | ''>('');
   const [education, setEducation] = useState('');
@@ -335,7 +337,7 @@ const AddApplicantDialog: React.FC<{
                   ariaLabel="BU ของกล่อง"
                   value={boxBu}
                   onChange={setBoxBu}
-                  options={[{ value: '', label: 'เลือก BU' }, ...APP_DEPARTMENT_CODES.map((bu) => ({ value: bu, label: bu }))]}
+                  options={[{ value: '', label: 'เลือก BU' }, ...boxBuOptions.map((bu) => ({ value: bu, label: bu }))]}
                 />
               </div>
             ) : null}
