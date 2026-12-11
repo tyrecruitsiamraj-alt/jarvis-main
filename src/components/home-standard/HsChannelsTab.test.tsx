@@ -73,6 +73,15 @@ describe('ผลตามช่องทางสมัคร — กางช�
     expect(rowNames()).toEqual(['ทุกช่องทาง', 'Facebook', 'Tiktok']);
   });
 
+  it('🔴 ตารางจังหวัด/เพศ/อายุ ขึ้นครบ · หัวตารางล็อกตอนเลื่อน', () => {
+    renderTab();
+    for (const k of ['home', 'gender', 'age']) {
+      const box = screen.getByTestId(`hs-channel-aud-${k}`);
+      expect(box.querySelector('thead')!.className).toContain('sticky');
+    }
+    expect(screen.getByTestId('hs-channel-results').querySelector('thead')!.className).toContain('sticky');
+  });
+
   it('ประเภทย่อยที่ไม่มีชื่อกลุ่มเลย = ไม่มีปุ่มกาง', () => {
     renderTab();
     fireEvent.click(screen.getByTestId('hs-channel-Facebook'));

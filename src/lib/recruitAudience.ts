@@ -13,6 +13,7 @@
 import type { AppMethod, RecruitAppFact } from '@/lib/recruitOverviewTypes';
 import { buildPersonJourney } from '@/lib/recruitPersonJourney';
 import { FUNNEL_GROUP_LABEL, funnelPlaceOf, funnelSubOf } from '@/lib/channelFunnel';
+import { canonProvince } from '@/lib/matchProximity';
 
 export const AUDIENCE_MEASURES = ['apps', 'follow', 'allBooked', 'showed', 'erp'] as const;
 export type AudienceMeasure = (typeof AUDIENCE_MEASURES)[number];
@@ -71,7 +72,7 @@ export const GENDER_UNKNOWN = 'ไม่ระบุเพศ';
 /** ค่าของใบในแต่ละมิติ — ช่องทางใช้ตัวตัดสินเดิม (`funnelPlaceOf` / `funnelSubOf`) */
 export function dimValueOf(f: RecruitAppFact, dim: AudienceDim): string {
   if (dim === 'age') return ageBucketOf(f.age ?? null);
-  if (dim === 'home') return f.homeProvince?.trim() || HOME_UNKNOWN;
+  if (dim === 'home') return canonProvince(f.homeProvince) ?? (f.homeProvince?.trim() || HOME_UNKNOWN);
   if (dim === 'ch') return FUNNEL_GROUP_LABEL[funnelPlaceOf(f).group];
   if (dim === 'sub') return funnelPlaceOf(f).channel;
   if (dim === 'bringer') return f.bringer?.trim() || BRINGER_NONE;

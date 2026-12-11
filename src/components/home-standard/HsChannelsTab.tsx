@@ -4,6 +4,7 @@
  * - เทียบ BU / ผลตามช่องทาง = รายชื่อของช่วงชุดเดียวกับการ์ด (`buildApplicantFunnel` แยกตามกลุ่ม) — ช่องทางรวมกัน = รายชื่อทั้งหมด
  * - ข้อมูลผู้สมัครไม่มีจังหวัดที่อยู่ ⇒ แตกช่องทางเป็นช่องทางย่อย (กลุ่ม/เพจ) แทน ไม่เดาจังหวัด
  * - 🔴 11 ธ.ค. 2569 เจ้าของ "ช่องทางหลักพอกดแล้วกางช่องย่อยลงมา" — กดแถวไหนกางใต้แถวนั้นในตารางเดียว (เดิมเปิดตารางใหม่ด้านล่าง หน้ากระโดด)
+ * - 🔴 11 ธ.ค. 2569 "ไหนจังหวัด เพศ อายุ" + "ไม่ล็อคหัว … ต้องเดาอีก" — ตารางจังหวัด/เพศ/อายุ × ช่องทาง ครบทุกค่า · หัวตารางล็อกตอนเลื่อน
  *   ชั้น 2 = ประเภทย่อย (Facebook Ads/Page/Group · JobThai …) · ชั้น 3 = ชื่อกลุ่ม/เพจ (`subChannelTree`)
  */
 import React, { useEffect, useMemo, useState } from 'react';
@@ -13,7 +14,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { fetchHomeDrill } from '@/lib/homeDrillApi';
 import { drillDayBars, drillIds, drillMonthBars, type DrillPayload } from '@/lib/homeDrill';
 import { formatYmdTh } from '@/lib/dateTh';
-import { buStageRows, channelStageRows, sharesOf, shortMonthLabel, subChannelTree, type GroupStageRow } from '@/lib/homeStandard';
+import { buStageRows, channelAudienceRows, channelStageRows, sharesOf, shortMonthLabel, subChannelTree, type AudienceKind, type GroupStageRow } from '@/lib/homeStandard';
 import type { FunnelChannel } from '@/lib/homeOverviewFunnel';
 import { cn } from '@/lib/utils';
 import { HsCard, HsNum, MonthDayBars, ShareBars, type HsColumn } from './HsParts';
@@ -33,6 +34,59 @@ export function stageColumns(first: string, onName: ((r: GroupStageRow) => React
     { key: 'bookedPct', head: 'นัดได้ / สมัคร', num: true, cell: (r) => pct(r.booked, r.applied) },
     { key: 'showedPct', head: 'มา / สมัคร', num: true, cell: (r) => pct(r.showed, r.applied) },
   ];
+}
+
+const AUDIENCE_HEAD: Record<AudienceKind, string> = { home: 'จังหวัดที่อยู่', gender: 'เพศ', age: 'อายุ' };
+
+/** ตาราง ค่า × ช่องทาง — แถวบน = รวมทุกค่า (= ยอดสมัครของช่องทาง) · กดเลข = รายชื่อ · หัวล็อกตอนเลื่อน */
+function AudienceTable({ apps, kind, openNames, tall }: { apps: HomeStandardProps['apps']; kind: AudienceKind; openNames: HomeStandardProps['openNames']; tall?: boolean }) {
+  const m = useMemo(() => (apps ? channelAudienceRows(apps, kind) : null), [apps, kind]);
+  if (!m) return <p className="py-6 text-center text-sm text-muted-foreground">กำลังโหลด</p>;
+  const head = AUDIENCE_HEAD[kind];
+  const all = (ch: (typeof m.channels)[number] | null) => {
+    const cells = m.rows.map((r) => (ch ? r.by[ch] : r.total)).filter(Boolean);
+    return { count: cells.reduce((n, c) => n + c!.count, 0), ids: cells.flatMap((c) => c!.ids) };
+  };
+  return (
+    <div className="min-w-0 rounded-xl border border-border" data-testid={`hs-channel-aud-${kind}`}>
+      <Table containerClassName={tall ? 'max-h-96' : undefined}>
+        <TableHeader className="sticky top-0 z-10 bg-card">
+          <TableRow>
+            <TableHead className="whitespace-nowrap">{head}</TableHead>
+            <TableHead className="whitespace-nowrap text-right">รวม</TableHead>
+            {m.channels.map((c) => (
+              <TableHead key={c} className="whitespace-nowrap text-right">
+                {c}
+              </TableHead>
+            ))}
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {[{ key: `ทุก${head === 'จังหวัดที่อยู่' ? 'จังหวัด' : head}`, isAll: true }, ...m.rows.map((r) => ({ key: r.key, isAll: false }))].map(({ key, isAll }) => {
+            const row = m.rows.find((r) => r.key === key);
+            const cell = (ch: (typeof m.channels)[number] | null) => (isAll ? all(ch) : ((ch ? row?.by[ch] : row?.total) ?? { count: 0, ids: [] }));
+            const total = cell(null);
+            return (
+              <TableRow key={key} className={cn(isAll && 'bg-muted/40 font-medium')}>
+                <TableCell className="whitespace-nowrap">{key}</TableCell>
+                <TableCell className="text-right tabular-nums">
+                  <HsNum value={total.count} onOpen={() => openNames(`${key} · ทุกช่องทาง`, total.ids)} />
+                </TableCell>
+                {m.channels.map((ch) => {
+                  const c = cell(ch);
+                  return (
+                    <TableCell key={ch} className="text-right tabular-nums">
+                      <HsNum value={c.count} onOpen={() => openNames(`${key} · ${ch}`, c.ids)} />
+                    </TableCell>
+                  );
+                })}
+              </TableRow>
+            );
+          })}
+        </TableBody>
+      </Table>
+    </div>
+  );
 }
 
 export default function HsChannelsTab(p: HomeStandardProps) {
@@ -138,9 +192,9 @@ export default function HsChannelsTab(p: HomeStandardProps) {
         {channels === null ? (
           <p className="py-6 text-center text-sm text-muted-foreground">กำลังโหลด</p>
         ) : (
-          <div className="min-w-0 max-w-full overflow-x-auto rounded-xl border border-border">
-            <Table>
-              <TableHeader>
+          <div className="min-w-0 rounded-xl border border-border">
+            <Table containerClassName="max-h-[70vh]">
+              <TableHeader className="sticky top-0 z-10 bg-card">
                 <TableRow>
                   {columns.map((c) => (
                     <TableHead key={c.key} className={cn('whitespace-nowrap', c.num && 'text-right')}>
@@ -166,6 +220,15 @@ export default function HsChannelsTab(p: HomeStandardProps) {
             </Table>
           </div>
         )}
+      </HsCard>
+      <HsCard title="จังหวัด เพศ อายุ แยกช่องทาง" testId="hs-channel-audience">
+        <div className="space-y-4">
+          <AudienceTable apps={apps} kind="home" openNames={openNames} tall />
+          <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+            <AudienceTable apps={apps} kind="gender" openNames={openNames} />
+            <AudienceTable apps={apps} kind="age" openNames={openNames} />
+          </div>
+        </div>
       </HsCard>
     </div>
   );

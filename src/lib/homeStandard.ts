@@ -15,6 +15,7 @@ import { normalizeTrendBu } from './trends/bu';
 import { NO_PROVINCE } from './recruitRequestTab';
 import type { ProportionItem } from './homeProportion';
 import { isAppointmentOverdue } from './appointmentDue';
+import { AGE_BUCKETS, dimValueOf, GENDER_LABEL, GENDER_UNKNOWN, HOME_UNKNOWN } from './recruitAudience';
 
 export { NO_PROVINCE };
 
@@ -194,6 +195,37 @@ export function subChannelTree(apps: readonly RecruitAppFact[], channel: FunnelC
       return { key: head, label: head, ...stageCountsOf(all), children };
     })
     .sort(order);
+}
+
+/**
+ * รายชื่อแยก จังหวัดที่อยู่ / เพศ / อายุ × ช่องทางหลัก (เจ้าของ 11 ธ.ค. 2569 "รู้หมดว่ามีจังหวัดอะไรบ้าง อย่างละเท่าไหร่")
+ * ค่าของแต่ละใบมาจาก `dimValueOf` ตัวเดียวกับภาพรวม · ทุกคอลัมน์รวมกัน = ยอดสมัครของช่องทางนั้น (มีแถว "ไม่ระบุ")
+ * เพศ/อายุ ขึ้นครบทุกแถวแม้เป็น 0 · จังหวัด ขึ้นเฉพาะที่มีคน เรียงมาก → น้อย ไม่ระบุท้ายสุด
+ */
+export type AudienceKind = 'home' | 'gender' | 'age';
+export type AudienceCell = { count: number; ids: string[] };
+export type AudienceRow = { key: string; total: AudienceCell; by: Partial<Record<FunnelChannel, AudienceCell>> };
+export function channelAudienceRows(apps: readonly RecruitAppFact[], kind: AudienceKind): { channels: FunnelChannel[]; rows: AudienceRow[] } {
+  const present = new Set<FunnelChannel>();
+  const rows = new Map<string, AudienceRow>();
+  const fixed = kind === 'gender' ? [...Object.values(GENDER_LABEL), GENDER_UNKNOWN] : kind === 'age' ? [...AGE_BUCKETS] : [];
+  for (const k of fixed) rows.set(k, { key: k, total: { count: 0, ids: [] }, by: {} });
+  const add = (c: AudienceCell, f: RecruitAppFact) => {
+    c.count += 1;
+    if (f.id) c.ids.push(f.id);
+  };
+  for (const f of apps) {
+    const ch = funnelChannelOf(f);
+    present.add(ch);
+    const key = dimValueOf(f, kind);
+    const row = rows.get(key) ?? { key, total: { count: 0, ids: [] }, by: {} };
+    rows.set(key, row);
+    add(row.total, f);
+    add((row.by[ch] ??= { count: 0, ids: [] }), f);
+  }
+  const list = [...rows.values()];
+  if (kind === 'home') list.sort((a, b) => (a.key === HOME_UNKNOWN ? 1 : b.key === HOME_UNKNOWN ? -1 : b.total.count - a.total.count || a.key.localeCompare(b.key, 'th')));
+  return { channels: FUNNEL_CHANNELS.filter((c) => present.has(c)), rows: list };
 }
 
 /** สัดส่วน (เลข + %) ของกลุ่ม — % ปัดจำนวนเต็มของยอดรวม */

@@ -21,6 +21,7 @@ import {
   shortByBu,
   subChannelRows,
   subChannelTree,
+  channelAudienceRows,
   NO_SUB_NAME,
 } from '@/lib/homeStandard';
 import { appointmentItemOf, prescreenItemOf } from '@/lib/homeProportion';
@@ -118,6 +119,34 @@ describe('ช่องทาง/BU บวกลงตัวกับใบสม
     // ไม่มีชื่อเลยสักใบ = ไม่มีชั้น 3 (กดไม่ได้)
     expect(tree.find((r) => r.key === 'Facebook Ads')!.children).toEqual([]);
     expect(tree.reduce((n, r) => n + r.applied, 0)).toBe(list.length);
+  });
+  it('🔴 จังหวัด/เพศ/อายุ × ช่องทาง: ทุกคอลัมน์รวม = ยอดสมัครของช่องทาง · ชื่อจังหวัดซ้ำรวมกัน (เจ้าของ 11 ธ.ค. 2569)', () => {
+    const list = [
+      app({ id: 'a1', channelLabel: 'Facebook · Facebook Ads', homeProvince: 'กรุงเทพมหานคร', gender: 'male', age: 30 }),
+      app({ id: 'a2', channelLabel: 'Facebook · Facebook Ads', homeProvince: 'จังหวัดกรุงเทพมหานคร', gender: 'female', age: 22 }),
+      app({ id: 'a3', channelLabel: 'Tiktok · Tiktok Live', homeProvince: 'ชลบุรี', gender: null, age: null }),
+      app({ id: 'a4', channelLabel: 'Tiktok · Tiktok Live', homeProvince: null, gender: 'male', age: 50 }),
+    ];
+    const ch = channelStageRows(list);
+    for (const kind of ['home', 'gender', 'age'] as const) {
+      const m = channelAudienceRows(list, kind);
+      for (const c of m.channels) {
+        expect(m.rows.reduce((n, r) => n + (r.by[c]?.count ?? 0), 0), `${kind} ${c}`).toBe(ch.find((r) => r.key === c)!.applied);
+      }
+    }
+    const home = channelAudienceRows(list, 'home');
+    expect(home.rows.map((r) => [r.key, r.total.count])).toEqual([
+      ['กรุงเทพมหานคร', 2],
+      ['ชลบุรี', 1],
+      ['ไม่ระบุจังหวัด', 1],
+    ]);
+    // เพศ ขึ้นครบทุกแถวแม้เป็น 0
+    expect(channelAudienceRows(list, 'gender').rows.map((r) => [r.key, r.total.count])).toEqual([
+      ['ชาย', 2],
+      ['หญิง', 1],
+      ['อื่น ๆ', 0],
+      ['ไม่ระบุเพศ', 1],
+    ]);
   });
   it('ช่องของแผงสรรหารวม = ยอดของเรื่อง', () => {
     const pre = ladderOf(apps, (a) => prescreenItemOf(a, undefined, null));
