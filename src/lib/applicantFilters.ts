@@ -208,6 +208,7 @@ const FACETS: readonly Def[] = [
     label: 'เจ้าหน้าที่สรรหา',
     ui: 'check',
     searchable: true,
+    showAll: true,
     available: (facts) => Boolean(facts.recruiterOf),
     values: (r, facts) => [trimOr(facts.recruiterOf?.(r))],
   },

@@ -435,6 +435,7 @@ const FACETS: readonly FacetDef[] = [
     label: 'เจ้าหน้าที่สรรหา',
     ui: 'check',
     searchable: true,
+    showAll: true,
     values: (job) => [trimOr(job.recruiter_name)],
   },
   {

@@ -170,7 +170,7 @@ function FacetBody<K extends string>({
   if (facet.ui === 'tree') return <TreeBody facet={facet} onToggle={onToggle} />;
   if (facet.options.length === 0) return <p className="px-2 text-xs text-muted-foreground">ไม่มีข้อมูล</p>;
   const { shown, hiddenCount } = facet.searchable
-    ? visibleFacetOptions(facet.options, query)
+    ? visibleFacetOptions(facet.options, query, 10, facet.showAll)
     : { shown: facet.options, hiddenCount: 0 };
 
   if (facet.ui === 'chip') {

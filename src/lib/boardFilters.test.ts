@@ -420,6 +420,20 @@ describe('visibleFacetOptions — ช่องค้นหาในหัวข�
     const { shown } = visibleFacetOptions(opts, 'หน่วย 1');
     expect(shown.map((o) => o.value)).toEqual(['u1', 'u10', 'u11', 'u12', 'u13', 'u14']);
   });
+
+  it('🔴 หัวข้อกางทุกค่า (เจ้าหน้าที่) = ครบ 15 ไม่มี "อีก N ค่า" (เจ้าของ 11 ธ.ค. 2569 "ชื่อตั้มไปไหน")', () => {
+    const { shown, hiddenCount } = visibleFacetOptions(opts, '', 10, true);
+    expect(shown).toHaveLength(15);
+    expect(hiddenCount).toBe(0);
+  });
+
+  it('หัวข้อเจ้าหน้าที่สรรหาทั้งหน้าผู้สมัครและกล่องงานตั้งกางทุกชื่อ', async () => {
+    const fs = await import('node:fs');
+    for (const f of ['src/lib/applicantFilters.ts', 'src/lib/boardFilters.ts']) {
+      const src = fs.readFileSync(f, 'utf8');
+      expect(src).toMatch(/key: 'recruiter',\s+label: 'เจ้าหน้าที่สรรหา',\s+ui: 'check',\s+searchable: true,\s+showAll: true,/);
+    }
+  });
 });
 
 describe('URL', () => {

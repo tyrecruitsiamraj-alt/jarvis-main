@@ -50,6 +50,8 @@ export type FacetDef<T, K extends string, F, S extends FacetState<K> = FacetStat
   ui: FacetUi;
   /** หัวข้อค่าเยอะ — มีช่องค้นหาในหัวข้อ */
   searchable?: boolean;
+  /** กางทุกค่า ไม่ตัดที่ 10 ค่าแรก (รายชื่อเจ้าหน้าที่ — เจ้าของ 11 ธ.ค. 2569 "ชื่อตั้มไปไหน" → Choice "กางทุกชื่อ") */
+  showAll?: boolean;
   /** ลำดับตายตัวของตัวเลือก (หัวข้อ enum) — ไม่มี = เรียงตามจำนวน · มี = โชว์ครบทุกตัวแม้เป็น 0 */
   order?: readonly string[];
   /** คำบนจอของค่า — ไม่มี = ใช้ค่านั้นเป็นคำ */
@@ -77,6 +79,8 @@ export type FacetView<K extends string = string> = {
   label: string;
   ui: FacetUi;
   searchable: boolean;
+  /** กางทุกค่า (ดู FacetDef.showAll) */
+  showAll?: boolean;
   options: FacetOption[];
   selectedCount: number;
   /** เส้นข้อมูลยังโหลดไม่เสร็จ */
@@ -303,6 +307,7 @@ export function buildFacetViews<T, K extends string, F, S extends FacetState<K>>
       label: d.label,
       ui: d.ui,
       searchable: Boolean(d.searchable),
+      showAll: Boolean(d.showAll),
       options,
       selectedCount: selected.length,
     });
@@ -318,9 +323,11 @@ export function visibleFacetOptions(
   options: readonly FacetOption[],
   query: string,
   limit = 10,
+  showAll = false,
 ): { shown: FacetOption[]; hiddenCount: number } {
   const q = query.trim().toLowerCase();
   if (q) return { shown: options.filter((o) => o.selected || o.label.toLowerCase().includes(q)), hiddenCount: 0 };
+  if (showAll) return { shown: [...options], hiddenCount: 0 };
   const shown = options.filter((o, i) => i < limit || o.selected);
   return { shown, hiddenCount: options.length - shown.length };
 }
