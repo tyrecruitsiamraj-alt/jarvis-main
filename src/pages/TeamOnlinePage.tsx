@@ -9,27 +9,23 @@
  * - ช่วงเวลา = แถบเดียวกับแท็บ Dashboard (`useTrendWindow` + `TrendToolbar` · เก็บในหน้า ไม่ผูก URL แบบเดียวกัน)
  * - ตัวกรอง BU ชุดเดียวของทั้งหน้า (`?bu=`) — ยกเว้นการ์ดคนใช้งาน (ทุก BU) กับกราฟ/แผงเทียบ BU (แสดงทุก BU เสมอ)
  * - ตัวเลขทั้งหมดมาจาก `/api/team-online` · งานที่ต้องทำต่อ = ถังเดียวกับหน้าหลัก (`buildNextTasks`) + งานของทีม Online
- * - 🔴 **ชั้นคู่ขนาน**: เปิดด้วย `?home=online` · กลับหน้าเดิม `?home=classic` · หน้าเดิมยังเป็นค่าตั้งต้น (ทางถอย)
+ * - 🔴 11 ธ.ค. 2569 ย้ายเป็นแท็บ "ทีม Online" ในหน้าหลัก (เจ้าของ "เอาไว้หน้าหลักเป็นอีกแท็บจ่อจากพื้นที่ขาดคน")
+ *   ช่วงวันที่ + BU มาจากหัวหน้าหลักชุดเดียว ⇒ ถอดตัวกรองช่วง/BU ของหน้านี้ออก · `?home=online` เลิกใช้
  * รอบ 4 (*"กดไปไม่มีไรเลย"* · *"มีรายชื่อมา มาจากไหน มาแล้วยังไง แล้วใบที่ยังไม่มาเยอะแค่ไหน นานแค่ไหน"*):
  * การ์ดที่ 6 ผู้สมัครใหม่ · งานที่ต้องทำนับจากเลนกล่องงาน/ถังรายชื่อ (`teamOnlineTasks.ts`) · เจ้าหน้าที่เห็นงานของตัวเองก่อน
  * รอบ 5 (29 ก.ย. 2569 ค่ำ): ตัวกรองช่วงเวลาก้อนเดียว (`TeamTimeFilter` · ค่าตั้งต้น 7 วัน) · **การ์ดทำตัวเป็นแท็บ**
  * (เจ้าของ Choice "ส่วนล่างของหน้าเปลี่ยนตามการ์ด" — แผงด้านขวาของรอบ 4 ถอดแล้ว) → `TeamCardView`:
  * กราฟแท่งทุก BU + โดนัท (จี้แล้วบอกรายละเอียด) + รายละเอียดของเรื่องนั้น · เจ้าหน้าที่: ยังไม่เลือกการ์ด = ไม่มีส่วนวิเคราะห์ (กดเอง)
  */
-import BuChoiceSelect from '@/components/shared/BuChoiceSelect';
 import React, { useEffect, useMemo, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
 import { ClipboardList, Link2, PhoneCall, Target, UserPlus, Users } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import HomeStuckList from '@/components/home-v3/HomeStuckList';
 import TeamKpiCard from '@/components/team-online/TeamKpiCard';
-import TeamTimeFilter from '@/components/team-online/TeamTimeFilter';
 import { TeamCardView, type TeamViewKey } from '@/components/team-online/TeamViews';
 import { useHomeCallDialogs } from '@/components/home/useHomeCallDialogs';
 import { useAuth } from '@/contexts/AuthContext';
-import { useTrendWindow } from '@/hooks/useTrendWindow';
 import { callBoxCount, fetchFlowSummary, type FlowSummary } from '@/lib/flowSummaryApi';
 import { fetchOfficeFloor, type OfficeFloorResponse } from '@/lib/officeFloorApi';
 import { buildNextTasks, type NextTask } from '@/lib/nextTask';
@@ -48,16 +44,20 @@ import {
   type TeamCoverage,
   type TeamOnlineResponse,
 } from '@/lib/teamOnline';
-import { normalizeTrendBu, trendBuLabel } from '@/lib/trends/bu';
+import { trendBuLabel } from '@/lib/trends/bu';
+import type { TrendGrain } from '@/lib/trends/timeBuckets';
 import { DASH, TONE } from '@/lib/designTokens';
 import { cn } from '@/lib/utils';
 
 const NUM = new Intl.NumberFormat('th-TH');
 const TIME = new Intl.DateTimeFormat('th-TH', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Bangkok' });
 const DATE = new Intl.DateTimeFormat('th-TH', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Bangkok' });
-const ALL = '__all__';
 /** ช่วงตั้งต้นของหน้านี้ — เจ้าของสั่ง 29 ก.ย. 2569 *"ค่า Default ย้อนหลัง 7 วัน"* (งวดอื่นใช้ของแท็บ Dashboard) */
-const TEAM_SPANS = { day: 7 } as const;
+/** งวดของกราฟตามความยาวช่วงที่หน้าหลักเลือก — ≤ 31 วัน รายวัน · ≤ 26 สัปดาห์ รายสัปดาห์ · ยาวกว่านั้นรายเดือน */
+export function teamGrainOf(from: string, to: string): TrendGrain {
+  const days = Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000) + 1;
+  return days <= 31 ? 'day' : days <= 182 ? 'week' : 'month';
+}
 
 const n = (v: number | null | undefined) => (v === null || v === undefined ? '—' : NUM.format(v));
 const errText = (e: unknown, fallback: string) => (e instanceof Error && e.message ? e.message : fallback);
@@ -129,11 +129,10 @@ function rateBits(cur: number | null, prev: number | null, cov: TeamCoverage | u
 
 const TONE_RANK: Record<NextTask['tone'], number> = { danger: 0, warn: 1, info: 2 };
 
-const TeamOnlinePage: React.FC = () => {
+/** แท็บ "ทีม Online" ของหน้าหลัก — ช่วงวันที่ + BU มาจากหัวหน้าหลัก (null = ทุก BU ในสิทธิ์) */
+const TeamOnlinePage: React.FC<{ from: string; to: string; bu: string | null }> = ({ from, to, bu: wanted }) => {
   const { user } = useAuth();
-  const [params, setParams] = useSearchParams();
-  const wanted = normalizeTrendBu(params.get('bu'));
-  const win = useTrendWindow('day', TEAM_SPANS);
+  const win = useMemo(() => ({ range: { from, to }, grain: teamGrainOf(from, to), compare: 'previous' as const }), [from, to]);
   const [rev, setRev] = useState(0);
 
   const [data, setData] = useState<TeamOnlineResponse | null>(null);
@@ -195,13 +194,6 @@ const TeamOnlinePage: React.FC = () => {
     });
     return [...home, ...onlineTasks(data)].sort((a, b) => TONE_RANK[a.tone] - TONE_RANK[b.tone]);
   }, [office, flow, data]);
-
-  const setBu = (value: string | null) => {
-    const p = new URLSearchParams(params);
-    if (value) p.set('bu', value);
-    else p.delete('bu');
-    setParams(p, { replace: true });
-  };
 
   const w = data?.window ?? null;
   const buText = effectiveBu ? trendBuLabel(effectiveBu) : 'ทุก BU';
@@ -277,71 +269,17 @@ const TeamOnlinePage: React.FC = () => {
   );
 
   return (
-    <div className="relative -mx-4 space-y-5 px-4 py-6 sm:-mx-5 sm:px-5 md:-mx-6 md:px-6 md:py-8 lg:-mx-8 lg:px-8">
-      {/* หัวหน้า: ชื่อทีม · เวลาอัปเดตจริงของข้อมูล */}
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0">
-          <h1 className="text-xl font-medium text-foreground">ทีม Online</h1>
-          <p className={cn('text-sm', DASH.muted)}>การใช้งาน · งานเข้า · ผลลัพธ์ · งานที่ต้องทำ</p>
-        </div>
-        <p className={cn('text-xs tabular-nums', DASH.muted)}>
-          {generated ? `อัปเดต ${DATE.format(generated)} · ${TIME.format(generated)}` : loading ? 'กำลังโหลดข้อมูล…' : 'โหลดไม่สำเร็จ'}
-        </p>
-      </div>
-
-      {/* ช่วงเวลา (ตัวกรองก้อนเดียว) · BU · รีเฟรช */}
-      <div className="flex flex-wrap items-center gap-3">
-        <TeamTimeFilter win={win} spans={TEAM_SPANS} />
-        <div className="flex items-center gap-2">
-          <span className={cn('whitespace-nowrap text-xs', DASH.muted)}>รายละเอียด BU</span>
-          {data?.bu_choices?.length ? (
-            /* ดูได้หลาย BU — เปิดมารวมทุก BU ในสิทธิ์ เลือกดูทีละ BU ได้ (11 ธ.ค. 2569) */
-            <div className="w-52 sm:w-60">
-              <BuChoiceSelect
-                value={effectiveBu ?? null}
-                choices={data.bu_choices}
-                onChange={setBu}
-                allOption
-                triggerClassName="text-xs"
-                itemClassName="text-xs"
-                ariaLabel="รายละเอียด BU"
-              />
-            </div>
-          ) : data?.scope === 'code' && data.forced_bu ? (
-            <span className="text-xs text-foreground">{trendBuLabel(data.forced_bu)}</span>
-          ) : (
-            /* ช่องเลือกของธีมบังคับกว้างเต็มกล่อง (`jarvis-soft-field`) ⇒ คุมความกว้างที่กล่องครอบ */
-            <div className="w-52 sm:w-60">
-              <Select value={effectiveBu ?? ALL} onValueChange={(v) => setBu(v === ALL ? null : v)}>
-                <SelectTrigger className="text-xs" aria-label="รายละเอียด BU">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value={ALL} className="text-xs">
-                    ทุก BU
-                  </SelectItem>
-                  {(data?.bu_options ?? []).map((o) => (
-                    <SelectItem key={o.bu} value={o.bu} className="text-xs">
-                      {o.label}
-                    </SelectItem>
-                  ))}
-                  {effectiveBu && !(data?.bu_options ?? []).some((o) => o.bu === effectiveBu) ? (
-                    <SelectItem value={effectiveBu} className="text-xs">
-                      {trendBuLabel(effectiveBu)}
-                    </SelectItem>
-                  ) : null}
-                </SelectContent>
-              </Select>
-            </div>
-          )}
-        </div>
-      </div>
+    <div className="relative space-y-5" data-testid="team-online-tab">
+      {/* ช่วง/BU อยู่หัวหน้าหลัก — แท็บนี้บอกแค่ช่วงที่เทียบ + เวลาอ่านข้อมูล */}
       {w ? (
         <p className={cn('text-xs tabular-nums', DASH.muted)}>
           {teamWindowText(w)} · {buText}
           {w.lastBucketOpen ? ' · วันนี้ยังไม่จบวัน' : ''}
+          {generated ? ` · อ่านเมื่อ ${TIME.format(generated)} น.` : ''}
         </p>
-      ) : null}
+      ) : (
+        <p className={cn('text-xs', DASH.muted)}>{loading ? 'กำลังโหลด…' : 'โหลดไม่สำเร็จ'}</p>
+      )}
       {error ? <p className={cn('text-sm', TONE.danger.value)}>{error}</p> : null}
 
       {/* เจ้าหน้าที่: งานของตัวเองก่อน (ต้องรู้ว่าต้องทำอะไรต่อ) */}

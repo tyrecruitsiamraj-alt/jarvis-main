@@ -208,10 +208,11 @@ vi.mock('@/lib/flowSummaryApi', async (orig) => ({
 
 const { default: TeamOnlinePage } = await import('./TeamOnlinePage');
 
-const renderAt = (url = '/?home=online') =>
+/** แท็บ "ทีม Online" ในหน้าหลัก — ช่วง/BU มาจากหัวหน้าหลัก (ค่าทดสอบ = 7 วันล่าสุด · ทุก BU) */
+const renderAt = (bu: string | null = null, from = addDays(TODAY, -6), to = TODAY) =>
   render(
-    <MemoryRouter initialEntries={[url]}>
-      <TeamOnlinePage />
+    <MemoryRouter initialEntries={['/?tab=online']}>
+      <TeamOnlinePage from={from} to={to} bu={bu} />
     </MemoryRouter>,
   );
 
@@ -236,18 +237,17 @@ afterEach(() => cleanup());
 const text = () => document.body.textContent ?? '';
 
 describe('หน้าทีม Online', () => {
-  it('🔴 ตัวกรองช่วงเวลาก้อนเดียว — ค่าตั้งต้น 7 วันล่าสุด รายวัน เทียบช่วงก่อน · กดแล้วมีครบ ดูเป็น/ช่วงวันที่/เทียบกับ', async () => {
+  it('🔴 ช่วงวันที่ + BU มาจากหัวหน้าหลัก (ไม่มีตัวกรองของตัวเอง) · ช่วงยาวเปลี่ยนงวดกราฟเอง', async () => {
     renderAt();
     await waitFor(() => expect(fetchTeamOnline).toHaveBeenCalled());
-    expect(fetchTeamOnline.mock.calls[0][0]).toMatchObject({ from: addDays(TODAY, -6), to: TODAY, grain: 'day', compare: 'previous' });
-    fireEvent.click(screen.getByRole('button', { name: /ช่วงเวลา: 7 วันล่าสุด · รายวัน · เทียบช่วงก่อน/ }));
-    expect(await screen.findByRole('group', { name: 'ดูเป็น' })).toBeTruthy();
-    expect(screen.getByRole('group', { name: 'ช่วงวันที่' })).toBeTruthy();
-    expect(screen.getByRole('group', { name: 'เทียบกับ' })).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'เดือน' }));
-    await waitFor(() => expect(fetchTeamOnline.mock.calls.at(-1)?.[0]).toMatchObject({ grain: 'month' }));
-    fireEvent.click(screen.getByRole('button', { name: 'เทียบปีก่อน' }));
-    await waitFor(() => expect(fetchTeamOnline.mock.calls.at(-1)?.[0]).toMatchObject({ compare: 'lastYear' }));
+    expect(fetchTeamOnline.mock.calls[0][0]).toMatchObject({ from: addDays(TODAY, -6), to: TODAY, grain: 'day', compare: 'previous', bu: null });
+    expect(screen.queryByRole('button', { name: /ช่วงเวลา:/ })).toBeNull();
+    expect(screen.queryByLabelText('รายละเอียด BU')).toBeNull();
+    cleanup();
+    fetchTeamOnline.mockClear();
+    renderAt('LBD', addDays(TODAY, -89), TODAY);
+    await waitFor(() => expect(fetchTeamOnline).toHaveBeenCalled());
+    expect(fetchTeamOnline.mock.calls[0][0]).toMatchObject({ grain: 'week', bu: 'LBD' });
   });
 
   it('การ์ดแบบภาพอ้างอิง: เทียบช่วงก่อน + ป้าย % มุมขวา · หน่วยถูก (คน · อัตรา · สาย · ฐาน Success rate)', async () => {
@@ -324,7 +324,7 @@ describe('หน้าทีม Online', () => {
 
   it('🔴 เลือก BU อยู่ (หน้ารายชื่อไม่แยก BU) = ไม่มีลิงก์ไปถังรายชื่อ — กดไปจะเจอเลขไม่เท่า', async () => {
     fetchTeamOnline.mockResolvedValue({ ...DATA, bu: 'LBD' });
-    renderAt('/?home=online&bu=LBD');
+    renderAt('LBD');
     await waitFor(() => expect(text()).toContain('ติดต่อได้ 2 · นัดแล้ว 1'));
     fireEvent.click(screen.getByRole('button', { name: /ดูรายละเอียด ผู้สมัครใหม่/ }));
     await waitFor(() => expect(text()).toContain('ผู้สมัครใหม่ · แต่ละ BU'));
@@ -410,12 +410,6 @@ describe('หน้าทีม Online', () => {
     await waitFor(() => expect(text()).toContain('คนใช้งาน · แต่ละ BU เข้ามาเท่าไหร่'));
     fireEvent.click(screen.getByRole('button', { name: /ดูรายละเอียด คนใช้งาน/ }));
     await waitFor(() => expect(text()).not.toContain('คนใช้งาน · แต่ละ BU เข้ามาเท่าไหร่'));
-  });
-
-  it('?bu= ส่งถึงเส้น API (แปลงเป็นชุดแผนก)', async () => {
-    renderAt('/?home=online&bu=lml');
-    await waitFor(() => expect(fetchTeamOnline).toHaveBeenCalled());
-    expect(fetchTeamOnline.mock.calls[0][0]).toMatchObject({ bu: 'LM' });
   });
 
   it('🔴 ผู้ใช้ถูกล็อกแผนก: ไม่มีตัวเลือก BU · เส้นอื่นได้ BU ที่เซิร์ฟเวอร์บังคับ', async () => {

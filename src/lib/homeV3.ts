@@ -21,10 +21,10 @@ import * as React from 'react';
 
 export const HOME_V3_KEY = 'jarvis.home.v3';
 
-export type HomeVariant = 'overview' | 'exec' | 'new' | 'classic' | 'v3' | 'online' | 'v5' | 'v6';
+export type HomeVariant = 'overview' | 'exec' | 'new' | 'classic' | 'v3' | 'v5' | 'v6';
 
 const isVariant = (v: unknown): v is HomeVariant =>
-  v === 'overview' || v === 'exec' || v === 'new' || v === 'classic' || v === 'v3' || v === 'online' || v === 'v5' || v === 'v6';
+  v === 'overview' || v === 'exec' || v === 'new' || v === 'classic' || v === 'v3' || v === 'v5' || v === 'v6';
 
 function paramMode(): HomeVariant | null {
   try {
@@ -49,7 +49,7 @@ export function homeVariant(): HomeVariant {
   try {
     const v = window.localStorage.getItem(HOME_V3_KEY);
     // 'new' ที่จำไว้จากปุ่มเดิม = ไม่ใช้แล้ว (หน้าแท็บรวมเข้าหน้าผู้บริหาร 25 ต.ค. 2569)
-    return v === '1' || v === 'v3' ? 'v3' : v === 'online' ? 'online' : v === 'classic' ? 'classic' : 'v6';
+    return v === '1' || v === 'v3' ? 'v3' : v === 'classic' ? 'classic' : 'v6';
   } catch {
     // อ่าน storage ไม่ได้ = ค่าตั้งต้น (โฉมเดโม 5 แท็บ)
     return 'v6';

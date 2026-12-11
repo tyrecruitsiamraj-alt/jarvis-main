@@ -61,15 +61,6 @@
      "effects": [],
      "when": "พิมพ์ URL (จำ)",
      "src": "src/pages/HomePage.tsx:429"
-    },
-    {
-     "label": "?home=online",
-     "action": "tab",
-     "target": "home-team-online",
-     "api": null,
-     "effects": [],
-     "when": "พิมพ์ URL (จำ)",
-     "src": "src/pages/HomePage.tsx:427"
     }
    ]
   },
@@ -15836,29 +15827,11 @@
   {
    "id": "home-team-online",
    "kind": "page",
-   "title": "หน้าทีม Online (?home=online)",
-   "route": "/?home=online",
-   "parent": "home-router",
-   "src": "src/pages/TeamOnlinePage.tsx:290",
+   "title": "แท็บทีม Online (หน้าหลัก)",
+   "route": "/?tab=online",
+   "parent": "home-v5",
+   "src": "src/components/home-standard/HomeStandardView.tsx:236",
    "controls": [
-    {
-     "label": "ดูเป็น / ช่วงวันที่ / เทียบกับ (TeamTimeFilter)",
-     "action": "filter",
-     "target": "ช่วงเวลา",
-     "api": "GET /api/team-online",
-     "effects": [],
-     "when": null,
-     "src": "src/components/team-online/TeamTimeFilter.tsx:94"
-    },
-    {
-     "label": "รายละเอียด BU",
-     "action": "filter",
-     "target": "กรอง BU",
-     "api": null,
-     "effects": [],
-     "when": null,
-     "src": "src/pages/TeamOnlinePage.tsx:315"
-    },
     {
      "label": "ตรวจคิวโทร N สาย",
      "action": "popup",

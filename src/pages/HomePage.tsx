@@ -417,16 +417,13 @@ const HomeExecPage = lazyPage(() => import('@/pages/HomeExecPage'));
 /** หน้าหลักสรุปหน้าเดียว (28 ต.ค. 2569) — ค่าตั้งต้น · หน้าผู้บริหารแบบแท็บ = `?home=exec` (ทางถอย) */
 const HomeOverviewPage = lazyPage(() => import('@/pages/HomeOverviewPage'));
 const HomeV3Page = lazyPage(() => import('@/pages/HomeV3Page'));
-const TeamOnlinePage = lazyPage(() => import('@/pages/TeamOnlinePage'));
 
 const HomePage: React.FC = () => {
   const variant = useHomeVariant();
   if (variant === 'classic') return <HomePageClassic />;
   return (
     <Suspense fallback={null}>
-      {variant === 'online' ? (
-        <TeamOnlinePage />
-      ) : variant === 'v3' ? (
+      {variant === 'v3' ? (
         <HomeV3Page />
       ) : variant === 'new' ? (
         <HomeAiSharePage />

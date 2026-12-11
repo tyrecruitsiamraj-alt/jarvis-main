@@ -231,7 +231,6 @@ describe('หน้าแรกต้องไม่มีตัวอักษ�
     'src/components/team-online/TeamOnlineSections.tsx',
     'src/components/team-online/TeamViews.tsx',
     'src/components/team-online/BuDonut.tsx',
-    'src/components/team-online/TeamTimeFilter.tsx',
     'src/components/jobs/ReleaseSkipControl.tsx',
   ];
 
