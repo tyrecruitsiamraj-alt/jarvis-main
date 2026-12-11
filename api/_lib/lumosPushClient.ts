@@ -403,25 +403,6 @@ export async function cancelPushedInterview(clientInterviewId: string): Promise<
 }
 
 /**
- * ยกเลิก interview แล้วคืนรหัส HTTP ตรง ๆ (ไม่ throw ตามสถานะ) — ตัวยกเลิกสายบทเก่า (`lumosStaleScriptCancel.ts`)
- * ต้องแยก 404 (Lumos ไม่มีสายนี้) ออกจาก error อื่น · ข้อความ error ของ Lumos ไม่มีเลขสถานะให้เดา
- */
-export async function cancelInterviewWithStatus(
-  clientInterviewId: string,
-): Promise<{ httpStatus: number; eventId: string | null; message: string | null }> {
-  const config = getLumosPushConfig();
-  if (!config) throw new Error('LUMOS_BASE_URL / LUMOS_CONNECTION_ID / LUMOS_PUSH_API_KEY ยังไม่ได้ตั้งค่า');
-  const res = await lumosFetch(
-    config,
-    `/api/public/v1/webhooks/${encodeURIComponent(config.connectionId)}/interviews/${encodeURIComponent(clientInterviewId)}`,
-    { method: 'DELETE' },
-  );
-  if (!res.ok) return { httpStatus: res.status, eventId: null, message: await readLumosError(res) };
-  const body = (await res.json().catch(() => null)) as LumosPushResponse | null;
-  return { httpStatus: res.status, eventId: body?.results?.[0]?.event_id ?? null, message: null };
-}
-
-/**
  * ยกเลิก reminder plan ทุก step ที่ยังรอโทร
  * ใช้ client_contact_id ที่ push ไป (async — Lumos คืน 202 แล้วดำเนินการเอง)
  */

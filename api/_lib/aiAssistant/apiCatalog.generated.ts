@@ -1350,18 +1350,6 @@ export const API_CATALOG: ApiCatalogEntry[] = [
   "reachesPeople": false
  },
  {
-  "path": "/api/lumos-stale-script-cancel",
-  "file": "api/_handlers/lumos-stale-script-cancel.ts",
-  "methods": [
-   "GET",
-   "POST"
-  ],
-  "doc": "═══ GET/POST /api/lumos-stale-script-cancel — ยกเลิกสายบทเก่า 19 สายที่ค้างที่ Lumos (หน้า ตั้งค่า › เชื่อมระบบภายนอก · 11 ธ.ค. 2569) ═══\n- GET: รายการ 19 สาย + ยิงได้ไหมตอนนี้ + ผลล่าสุดของแต่ละสาย\n- POST: ยกเลิกที่ Lumos **ทีละสาย** (สายถัดไปที่ยังไม่จบ) แล้วถามว่าไปยกเลิกสายไหน — ไม่ตรง = หยุดทั้งชุด\nแอดมินเท่านั้น · จดผลทุกสายลงบันทึกการใช้งาน · ไม่แตะคิว ใบสมัคร หรือการพักเบอร์ · กติกาดู `api/_lib/lumosStaleScriptCancel.ts`",
-  "query": [],
-  "body": [],
-  "reachesPeople": true
- },
- {
   "path": "/api/lumos/call-batches",
   "file": "api/_handlers/lumos-call-batches.ts",
   "methods": [

@@ -11,7 +11,7 @@ import { readJsonBody } from '../_lib/body.js';
 import { sendError, handleApiError, type ApiReq, type ApiRes } from '../_lib/http.js';
 import { logInfo, logWarn } from '../_lib/logger.js';
 import { readInboxFields, recordLumosResultInbox, splitLumosResults } from '../_lib/lumosResultInbox.js';
-import { takePendingLumosItems, applyLumosResult } from '../_lib/lumosDispatch.js';
+import { takePendingLumosItems, applyLumosResult, LUMOS_STALE_RESULT_NOTE } from '../_lib/lumosDispatch.js';
 import { normalizeInterviewOutcome } from '../_lib/lumosInterviewOutcome.js';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -411,8 +411,13 @@ async function postInterviewResults(req: ApiReq, res: ApiRes): Promise<void> {
       await recordLumosResultInbox({
         channel: 'interview',
         ...readInboxFields(r),
-        matched: ok,
-        unmatchedReason: ok ? null : 'ไม่พบแถวคิวที่ตรงกับ client_candidate_id ที่ส่งมา',
+        matched: ok !== false,
+        unmatchedReason:
+          ok === 'stale'
+            ? LUMOS_STALE_RESULT_NOTE
+            : ok
+              ? null
+              : 'ไม่พบแถวคิวที่ตรงกับ client_candidate_id ที่ส่งมา',
         payload: r,
       });
     }

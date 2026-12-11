@@ -53,7 +53,7 @@ export const AI_FUNCTION_RULES: Rule[] = [
   { re: /^\/api\/app-users$/, read: 'users_manage', topic: 'ผู้ใช้งาน' },
   { re: /^\/api\/audit-logs$/, read: 'audit_logs', topic: 'Audit Log' },
   {
-    re: /^\/api\/(bu-line-ids|call-followup-policy|call-scripts|ai-age-policy|match-priority-weights|system-health|pdpa-requests|lumos\/dispatch-mode|lumos-stale-script-cancel|application-auto-move|application-auto-move-status)$/,
+    re: /^\/api\/(bu-line-ids|call-followup-policy|call-scripts|ai-age-policy|match-priority-weights|system-health|pdpa-requests|lumos\/dispatch-mode|application-auto-move|application-auto-move-status)$/,
     read: 'settings_access',
     topic: 'ตั้งค่าระบบ',
   },

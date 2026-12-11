@@ -3690,6 +3690,58 @@ export async function takePendingLumosItems(
   return rows.map((r) => bumpScheduledAtForward(r.payload));
 }
 
+/** เวลา ISO ที่ Lumos ส่งมา — ไม่ตรงรูป = ไม่แปลง (แปลงพังแล้วผลทั้งก้อนล้ม) */
+const LUMOS_RESULT_TS_RE =
+  '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}(:[0-9]{2}(\\.[0-9]+)?)?(Z|[+-][0-9]{2}(:?[0-9]{2})?)$';
+
+/** ผลที่เริ่มโทรก่อนผลในคิวเกินเท่านี้ = เก่ากว่า ไม่ทับ (สายที่โทรซ้อนกันห่างไม่เกินนาที) */
+export const LUMOS_STALE_RESULT_MARGIN_MINUTES = 30;
+
+/** `true` = บันทึกแล้ว · `'stale'` = เจอแถวแต่ผลนี้โทรก่อนผลที่อยู่ ไม่ทับ · `false` = ไม่เจอแถว */
+export type LumosApplyOutcome = boolean | 'stale';
+
+/** คำในกล่องรับผล สำหรับใบที่โทรก่อนผลที่อยู่ในคิว */
+export const LUMOS_STALE_RESULT_NOTE = 'ผลนี้โทรก่อนผลที่อยู่ในคิว — ไม่ทับ';
+
+/**
+ * 🔴 **ผลที่มาถึงทีหลังแต่โทรก่อน ห้ามทับผลที่ใหม่กว่า** (เจ้าของสั่ง 11 ธ.ค. 2569)
+ * ตอนดึงผลที่เคยตอบ 400 กลับเข้าคิว 27 พ.ย. ผล "ขอโทรกลับ" ของสายเก่าทับผลของสายโทรกลับ
+ * ที่ Lumos โทรไปแล้ว (เช่น คิว 32715 · 32835) จอเลยขึ้นว่ายังค้างทั้งที่จบแล้ว
+ * ตัวเทียบ = `scheduled_at` ของผล = เวลา**เริ่ม**สาย (วัด 30 วัน ~25,000 ผล ไม่มีผลไหนมาถึงก่อนเวลานี้)
+ * ⚠️ เวลาเริ่ม ไม่ใช่เวลาจบ — Lumos โทรซ้อนได้ (คิว 45864: สาย "สนใจ" เริ่ม 12:05 จบทีหลังสายไม่รับที่เริ่ม 12:06)
+ *    เทียบตรง ๆ จะทิ้งผล "สนใจ" ⇒ นับว่าเก่ากว่าเมื่อเริ่มก่อนเกิน 30 นาทีเท่านั้น
+ *    (วัด 60 วัน: ผลที่มาสลับลำดับเองมี 3 ใบ ห่างกันไม่เกิน 1 นาที · ที่ทับผิดห่างกันเป็นชั่วโมง)
+ * ไม่มีเวลาฝั่งใดฝั่งหนึ่ง หรือห่างไม่เกิน 30 นาที (รวม Lumos ส่งซ้ำ) = บันทึกตามเดิม
+ * ผลเก่ากว่า = แถวไม่ขยับเลย ไม่ตามงานต่อ แต่นับว่าจับคู่ได้ (กล่องรับจดว่าเก่ากว่า)
+ *
+ * ⚠️ stamp `first_result_at` **ใน UPDATE เดียวกับผล** (migration 088) — เวลานี้คือหลักฐาน
+ * "ถูกโทรแล้ว" ของ dashboard เขียนครั้งเดียวด้วย coalesce ห้ามมี reset ที่ไหนล้าง (มีเทสต์คุม)
+ * · `withStamps=false` = ฐานยังไม่รัน 088 (คิวห้ามหยุดเดิน)
+ * พารามิเตอร์: $1 channel · $2 รหัส · $3 status · $4 ผล (json) · ($5 step เมื่อจับด้วยแผน)
+ */
+export function buildApplyLumosResultSql(table: string, idField: string, withStamps: boolean): string {
+  const ts = (expr: string) =>
+    `case when coalesce(${expr}, '') ~ '${LUMOS_RESULT_TS_RE}' then (${expr})::timestamptz end`;
+  const staleExpr = `coalesce(${ts(`result->>'scheduled_at'`)} > ${ts(`$4::jsonb->>'scheduled_at'`)} + interval '${LUMOS_STALE_RESULT_MARGIN_MINUTES} minutes', false)`;
+  return `with hit as (
+       select id, ${staleExpr} as stale
+         from ${table}
+        where channel = $1 and payload->>'${idField}' = $2
+     ), upd as (
+       update ${table} q
+          set status = $3, result = $4::jsonb, updated_at = now()${
+            withStamps
+              ? `,
+              first_result_at = coalesce(first_result_at, now()),
+              last_result_at = now()`
+              : ''
+          }
+         from hit
+        where q.id = hit.id and not hit.stale
+     )
+     select id, stale from hit`;
+}
+
 /** ผูกผลจาก Lumos กลับเข้าคิว — หาแถวจาก client id ใน payload */
 export async function applyLumosResult(
   channel: 'reminder' | 'interview',
@@ -3702,7 +3754,7 @@ export async function applyLumosResult(
    * ใช้ศัพท์คนละชุด · **ผลดิบใน `result` ยังเป็นคำเดิมของ Lumos ไม่ถูกทับ**
    */
   outcomeForFollowup?: string | null,
-): Promise<boolean> {
+): Promise<LumosApplyOutcome> {
   const idField = channel === 'reminder' ? 'client_contact_id' : 'client_candidate_id';
   /**
    * 🔴 **แผนเดียวหลายรอบ: ผลต้องเข้าแถวของรอบนั้น ไม่ใช่ทับกันที่แถวเดียว**
@@ -3714,22 +3766,20 @@ export async function applyLumosResult(
    * (แถวเก่าที่เป็นแผนเดี่ยวไม่มีสองคอลัมน์นี้ · ฐานที่ยังไม่ migrate 117 ก็ไม่มี)
    */
   const stepPosition = readStepPosition(result);
-  // ⚠️ stamp `first_result_at` **ใน UPDATE เดียวกับผล** (migration 088) — เวลานี้คือ
-  // หลักฐาน "ถูกโทรแล้ว" ของ dashboard เขียนครั้งเดียวด้วย coalesce แล้วห้ามมี reset
-  // ที่ไหนล้าง (มีเทสต์ guard คุม) · ฐานยังไม่รัน 088 → ถอยไป SQL เดิม (คิวห้ามหยุดเดิน)
-  const applySql = (withStamps: boolean) =>
-    `update ${queueTable}
-        set status = $3, result = $4::jsonb, updated_at = now()${
-          withStamps
-            ? `,
-            first_result_at = coalesce(first_result_at, now()),
-            last_result_at = now()`
-            : ''
-        }
-      where channel = $1 and payload->>'${idField}' = $2
-      returning id`;
+  const applySql = (withStamps: boolean) => buildApplyLumosResultSql(queueTable, idField, withStamps);
   const params = [channel, clientId, status, JSON.stringify(result ?? null)];
-  let rows: Array<{ id: number }> = [];
+  type HitRow = { id: number; stale?: boolean | null };
+  let rows: HitRow[] = [];
+  /** เจอแถวแล้ว: มีแถวที่บันทึกจริง = ตามงานต่อจากแถวนั้น · เก่ากว่าทุกแถว = ไม่แตะอะไร */
+  const finish = async (hits: HitRow[]): Promise<LumosApplyOutcome> => {
+    const fresh = hits.find((h) => !h.stale);
+    if (!fresh) {
+      logWarn('lumos.result.stale', { channel, clientId, queueIds: hits.map((h) => h.id) });
+      return 'stale';
+    }
+    await runFollowupForResult(fresh.id, result, outcomeForFollowup);
+    return true;
+  };
   // แผนที่ส่งซ้ำมีรหัส `-g<เวลา>` ต่อท้าย (21 ต.ค. 2569) — จับแถวด้วยรหัสแผนของเรา
   // รอบโทรซ้ำ (`-r<n>`) เป็นแผนสายเดียวของแถวนั้น ห้ามจับด้วย step ของแผนหัวขบวน — ไปทางเดิมด้านล่าง
   const baseKey = channel === 'reminder' ? followPlanRefOfClientId(clientId) : clientId;
@@ -3742,33 +3792,30 @@ export async function applyLumosResult(
         'where channel = $1 and plan_ref = $2 and step_position = $5',
       )}`;
     try {
-      ({ rows } = await dbQuery<{ id: number }>(planSql(true), [channel, planKey, status, params[3], stepPosition]));
+      ({ rows } = await dbQuery<HitRow>(planSql(true), [channel, planKey, status, params[3], stepPosition]));
     } catch (e) {
       // ไม่มีคอลัมน์ (ยังไม่ migrate 117) หรือไม่มี stamp 088 — ถอยไปทางเดิมทั้งคู่
       if (!isUndefinedColumnError(e)) throw e;
       try {
-        ({ rows } = await dbQuery<{ id: number }>(planSql(false), [channel, planKey, status, params[3], stepPosition]));
+        ({ rows } = await dbQuery<HitRow>(planSql(false), [channel, planKey, status, params[3], stepPosition]));
       } catch (e2) {
         if (!isUndefinedColumnError(e2)) throw e2;
         rows = [];
       }
     }
-    if (rows.length > 0) {
-      await runFollowupForResult(rows[0].id, result, outcomeForFollowup);
-      return true;
-    }
+    if (rows.length > 0) return finish(rows);
   }
 
-  const applyById = async (id: string): Promise<Array<{ id: number }>> => {
+  const applyById = async (id: string): Promise<HitRow[]> => {
     const p = [channel, id, status, JSON.stringify(result ?? null)];
     try {
-      return (await dbQuery<{ id: number }>(applySql(true), p)).rows;
+      return (await dbQuery<HitRow>(applySql(true), p)).rows;
     } catch (e) {
       if (!isUndefinedColumnError(e)) throw e;
       logError('lumos.result.stamps.missing', {
         hint: 'ยังไม่ได้รัน migration 088 — ผลถูกบันทึกแต่ไม่มี first_result_at (เวลารอโทรจะไม่แม่น)',
       });
-      return (await dbQuery<{ id: number }>(applySql(false), p)).rows;
+      return (await dbQuery<HitRow>(applySql(false), p)).rows;
     }
   };
   rows = await applyById(clientId);
@@ -3779,8 +3826,7 @@ export async function applyLumosResult(
   const baseId = baseKey;
   if (rows.length === 0 && baseId !== clientId) rows = await applyById(baseId);
   if (rows.length === 0) return false;
-  await runFollowupForResult(rows[0].id, result, outcomeForFollowup);
-  return true;
+  return finish(rows);
 }
 
 /** ลำดับ step ที่ Lumos ส่งกลับ — `null` = ผลนี้ไม่ได้มาจากแผนหลาย step */

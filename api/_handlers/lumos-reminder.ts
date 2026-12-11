@@ -9,7 +9,7 @@ import { readJsonBody } from '../_lib/body.js';
 import { sendError, handleApiError, type ApiReq, type ApiRes } from '../_lib/http.js';
 import { logInfo, logWarn } from '../_lib/logger.js';
 import { recordLumosResultInbox, readInboxFields, splitLumosResults } from '../_lib/lumosResultInbox.js';
-import { takePendingLumosItems, applyLumosResult } from '../_lib/lumosDispatch.js';
+import { takePendingLumosItems, applyLumosResult, LUMOS_STALE_RESULT_NOTE } from '../_lib/lumosDispatch.js';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -152,10 +152,13 @@ async function postReminderResults(req: ApiReq, res: ApiRes): Promise<void> {
       await recordLumosResultInbox({
         channel: 'reminder',
         ...readInboxFields(item),
-        matched: ok,
-        unmatchedReason: ok
-          ? null
-          : 'ไม่พบแถวคิวที่ตรงกับ client_contact_id (+step_position) ที่ส่งมา',
+        matched: ok !== false,
+        unmatchedReason:
+          ok === 'stale'
+            ? LUMOS_STALE_RESULT_NOTE
+            : ok
+              ? null
+              : 'ไม่พบแถวคิวที่ตรงกับ client_contact_id (+step_position) ที่ส่งมา',
         payload: item,
       });
     }

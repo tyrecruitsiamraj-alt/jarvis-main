@@ -79,7 +79,6 @@ import postImagesHandler from './post-images.js';
 import publicPostImageHandler from './public/post-image.js';
 import integrationKeysHandler from './integration-keys.js';
 import followOldIdRepushHandler from './follow-oldid-repush.js';
-import lumosStaleScriptCancelHandler from './lumos-stale-script-cancel.js';
 import homeMoneyHandler from './home-money.js';
 import applicationDispatchHandler from './application-dispatch.js';
 import applicationCallChoiceHandler from './application-call-choice.js';
@@ -317,7 +316,6 @@ export const apiRoutes: Record<string, ApiHandler> = {
   '/api/public/post-image': publicPostImageHandler as ApiHandler,
   '/api/integration-keys': integrationKeysHandler as ApiHandler,
   '/api/follow-oldid-repush': followOldIdRepushHandler as ApiHandler,
-  '/api/lumos-stale-script-cancel': lumosStaleScriptCancelHandler as ApiHandler,
   '/api/home-money': homeMoneyHandler as ApiHandler,
   '/api/application-dispatch': applicationDispatchHandler as ApiHandler,
   // "ใครจะโทรหาคนนี้" — ปุ่มเก็บไปโทรเอง (claim+ล็อกเบอร์) / ส่ง AI โทร · กอง "เลือกวิธีโทร"
