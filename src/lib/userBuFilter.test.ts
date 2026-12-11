@@ -6,7 +6,7 @@
 import { describe, expect, it } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
-import { USER_BU_ALL, matchesUserBu, userBuChips, userBuOf } from './userBuFilter';
+import { USER_BU_ALL, USER_BU_EVERY, matchesUserBu, seesEveryBu, userBuChips, userBuOf } from './userBuFilter';
 import { compareBu, countPresenceByBu, type PresencePerson } from './homePresence';
 
 const u = (department_code: string | null) => ({ department_code });
@@ -82,3 +82,23 @@ describe('ตั้งค่า › ผู้ใช้งาน: ปุ่ม BU
     expect(page).toMatch(/user\?\.id === u\.id \? \(\s*'คุณ'/);
   });
 });
+
+describe('ดูทุก BU แยกกลุ่ม (เจ้าของ 11 ธ.ค. 2569 "ใครดูได้ทุก Bu ก็แยกออกมาดิ")', () => {
+  const every = { department_code: 'LBA', extra_department_codes: ['SN', 'DS', 'LM', 'LBD'], role: 'supervisor' };
+  const twoBu = { department_code: 'LBA', extra_department_codes: ['LBD'], role: 'supervisor' };
+  const admin = { department_code: null, role: 'admin' };
+  it('Admin หรือ BU หลัก+เพิ่มครบทุก BU = ดูทุก BU · ไม่ครบ = อยู่ BU หลัก', () => {
+    expect(seesEveryBu(every)).toBe(true);
+    expect(seesEveryBu(admin)).toBe(true);
+    expect(seesEveryBu(twoBu)).toBe(false);
+  });
+  it('ชิป "ดูทุก BU" ต่อจากทั้งหมด · ไม่นับซ้ำใน BU หลัก · รวมยังเท่าทั้งหมด', () => {
+    const chips = userBuChips([every, admin, twoBu, u('LBD')], USER_BU_ALL);
+    expect(chips.map((c) => `${c.label} ${c.count}`)).toEqual(['ทั้งหมด 4', 'ดูทุก BU 2', 'LBD 1', 'LBA 1']);
+    expect(matchesUserBu(every, USER_BU_EVERY)).toBe(true);
+    expect(matchesUserBu(every, 'LBA')).toBe(false);
+    expect(matchesUserBu(twoBu, 'LBA')).toBe(true);
+    expect(userBuOf(every)).toBe('LBA');
+  });
+});
+

@@ -14,6 +14,7 @@ import { buildApplicantFunnel, FUNNEL_CHANNELS, funnelChannelOf, type FunnelChan
 import { normalizeTrendBu } from './trends/bu';
 import { NO_PROVINCE } from './recruitRequestTab';
 import type { ProportionItem } from './homeProportion';
+import { isAppointmentOverdue } from './appointmentDue';
 
 export { NO_PROVINCE };
 
@@ -36,13 +37,13 @@ const idRow = (key: string, label: string, list: readonly RecruitAppFact[]): IdR
 
 /**
  * งานที่ต้องตาม (การ์ดบนสุด) — เดโมเขียน "พบผู้ถือ ยังไม่พบผลโทรหลัง AI" ฯลฯ จากไฟล์นิ่ง · ที่นี่ใช้ข้อมูลสด
- * 1) AI ว่าสนใจ มีคนเก็บชื่อแล้ว ยังไม่มีคนโทร · 2) AI ว่าสนใจ ยังไม่มีใครเก็บชื่อ ยังไม่มีคนโทร · 3) นัดเลยวันแล้ว ยังไม่ลงผลมา/ไม่มา
+ * 1) AI ว่าสนใจ มีคนเก็บชื่อแล้ว ยังไม่มีคนโทร · 2) AI ว่าสนใจ ยังไม่มีใครเก็บชื่อ ยังไม่มีคนโทร · 3) นัดก่อนวันนี้ ยังไม่ลงผลมา/ไม่มา (11 ธ.ค. 2569)
  */
 export function followUpTodo(apps: readonly RecruitAppFact[], nowMs: number): IdRow[] {
   const waiting = interestedOf(apps).filter((f) => !f.calledByStaff);
   const held = waiting.filter((f) => Boolean(f.claimedBy));
   const free = waiting.filter((f) => !f.claimedBy);
-  const pastAppt = apps.filter((f) => f.appointmentAt && Date.parse(f.appointmentAt) < nowMs && !f.attendance);
+  const pastAppt = apps.filter((f) => isAppointmentOverdue(f.appointmentAt, new Date(nowMs)) && !f.attendance);
   return [
     idRow('heldNoCall', 'AI ว่าสนใจ มีคนเก็บชื่อแล้ว ยังไม่โทร', held),
     idRow('noHolder', 'AI ว่าสนใจ ยังไม่มีใครเก็บชื่อ', free),

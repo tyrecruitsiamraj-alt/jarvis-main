@@ -9,6 +9,7 @@
 import type { RecruitAppFact } from './recruitOverviewTypes';
 import { aiStage, staffResultOf } from './recruitJourney';
 import { aiBranchOf } from './recruitPersonJourney';
+import { isAppointmentOverdue } from './appointmentDue';
 
 export const PERSON_STAGES = [
   'noQueue',
@@ -92,7 +93,7 @@ export function personStageOf(f: RecruitAppFact, now: Date = new Date()): Person
   if (f.appointmentAt) {
     if (f.attendance === 'showed') return f.screening === 'passed' || f.screening === 'not_passed' ? 'screened' : 'screening';
     if (f.attendance === 'no_show') return 'noShow';
-    return Date.parse(f.appointmentAt) > now.getTime() ? 'upcoming' : 'overdue';
+    return isAppointmentOverdue(f.appointmentAt, now) ? 'overdue' : 'upcoming';
   }
   const contacted = (): PersonStageKey =>
     f.appointmentFailed === true || f.staffAnswer === 'said_no' || f.staffAnswer === 'wrong_person' ? 'notBooked' : 'undecided';

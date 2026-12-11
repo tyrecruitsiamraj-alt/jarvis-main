@@ -49,6 +49,8 @@ export type ApplicantNameRow = {
   job_id?: string | null;
   /** วันนัดล่าสุด (กด มา/ไม่มา ต้องส่งค่านี้) · null = ไม่มีนัด */
   appointment_at?: string | null;
+  /** ที่นัด (ผลติดต่อที่นัดได้ล่าสุด) · null = ไม่ได้ลงที่ หรือ AI นัด (11 ธ.ค. 2569) */
+  appointment_place?: string | null;
 };
 
 /** คนของการ์ด "ต้องทำ" + BU (เจ้าของ 19 พ.ย. 2569) — ตัวนับเดียวกับเลขบนการ์ด */

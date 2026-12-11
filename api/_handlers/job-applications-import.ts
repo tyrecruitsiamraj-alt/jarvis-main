@@ -23,7 +23,7 @@
 import * as XLSX from 'xlsx';
 import { withRbac, sendError, handleApiError, type ApiRes, type AuthedReq } from '../_lib/http.js';
 import { readJsonBody } from '../_lib/body.js';
-import { boxBuFor, noStandalonePostingMessage, parseStandaloneKind, pickStandaloneEntryPosting } from '../_lib/standaloneEntryPosting.js';
+import { boxBuFor, boxPostingBus, ensureStandaloneEntryPosting, parseStandaloneKind, pickStandaloneEntryPosting } from '../_lib/standaloneEntryPosting.js';
 import { loadUserDepartmentScope } from '../_lib/departmentScope.js';
 import { dbQuery, dbTransaction } from '../_lib/postgres.js';
 import { readImportRows, type ImportFileKind } from '../_lib/importDocRows.js';
@@ -205,15 +205,20 @@ async function handler(req: AuthedReq, res: ApiRes) {
      * AI: นำเข้าไม่ผูกใบขอ = ไม่ส่งทันที (กติกาเดิม) · กล่องที่ตั้ง AI ไม่โทร ตัวส่งอัตโนมัติกรองจาก posting_id อยู่แล้ว
      */
     const standaloneKind = jobId ? null : parseStandaloneKind(raw?.standalone_kind);
-    // บัญชีหลาย BU เลือกในชุด BU ของตัวเอง (10 ธ.ค. 2569 · `boxBuFor`)
-    const { bu: boxBu, allowed: boxBuAllowed } = standaloneKind
-      ? boxBuFor(await loadUserDepartmentScope(req.user), text(raw?.department_code, 20))
-      : { bu: null, allowed: [] as readonly string[] };
+    // BU = BU ของกล่อง · กล่องมีลิงก์หลาย BU ค่อยให้เลือก (11 ธ.ค. 2569 · `boxBuFor`)
+    const { bu: boxBu, choices: boxBuChoices } = standaloneKind
+      ? boxBuFor(await loadUserDepartmentScope(req.user), text(raw?.department_code, 20), await boxPostingBus({ query: (sql: string, params?: unknown[]) => dbQuery(sql, params) } as never, standaloneKind))
+      : { bu: null, choices: [] as string[] };
+    if (standaloneKind && boxBuChoices.length === 0) return sendError(res, 403, 'Forbidden', 'บัญชีนี้ยังไม่มี BU — ให้แอดมินตั้ง BU ก่อน');
     if (standaloneKind && !boxBu) return sendError(res, 400, 'Bad request', 'เลือก BU ของกล่องก่อน');
-    const boxPosting = standaloneKind
-      ? await pickStandaloneEntryPosting({ query: (sql: string, params?: unknown[]) => dbQuery(sql, params) } as never, standaloneKind, boxBu)
+    // ยังไม่มีลิงก์ของกล่องใน BU นี้ = ตอนกดบันทึกสร้างที่เก็บชื่อให้เลย (11 ธ.ค. 2569) · ขั้นดูตัวอย่างห้ามเขียนฐาน
+    const boxDb = { query: (sql: string, params?: unknown[]) => dbQuery(sql, params) } as never;
+    const boxPosting = standaloneKind && boxBu
+      ? dryRun
+        ? await pickStandaloneEntryPosting(boxDb, standaloneKind, boxBu)
+        : await ensureStandaloneEntryPosting(boxDb, standaloneKind, boxBu, { userId: req.user.sub ?? null, name: req.user.email || null })
       : null;
-    if (standaloneKind && !boxPosting) return sendError(res, 400, 'Bad request', noStandalonePostingMessage(boxBu, boxBuAllowed));
+    if (standaloneKind && !dryRun && !boxPosting) return sendError(res, 400, 'Bad request', 'กล่องนี้ถูกปิดใช้แล้ว — เลือกกล่องอื่น');
 
     const shared = {
       responsible_name: text(raw?.responsible_name),

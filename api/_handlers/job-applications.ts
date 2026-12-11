@@ -63,7 +63,7 @@ import { buildRmListModel } from '../../src/lib/rmListModel.js';
 import { buildRmJobLookups } from '../../src/lib/rmLookups.js';
 import { CONTACT_CHIPS, EMPTY_RM_FILTERS } from '../../src/lib/recruitRm.js';
 import type { PublicApplication } from '../../src/lib/publicApplicationsApi.js';
-import { boxBuFor, noStandalonePostingMessage, parseStandaloneKind, pickStandaloneEntryPosting } from '../_lib/standaloneEntryPosting.js';
+import { boxBuFor, boxPostingBus, ensureStandaloneEntryPosting, parseStandaloneKind } from '../_lib/standaloneEntryPosting.js';
 import {
   PROFILE_KEYS,
   changedProfilePatch,
@@ -836,10 +836,11 @@ async function createByStaff(req: AuthedReq, res: ApiRes) {
   // เลือกกล่องลอยในช่องตำแหน่ง (3 ธ.ค. 2569 · `standaloneEntryPosting.ts`) — ผูกใบขอแล้วไม่ใช้
   const standaloneKind = v.job_id ? null : parseStandaloneKind(b.standalone_kind);
   // BU ของกล่องลอย: ล็อก BU = BU ตัวเอง · ดูทุก BU = ต้องเลือกเอง (QA 5 ธ.ค. 2569 · กติกา 24 พ.ย. "ห้ามใส่ BU ให้เอง" · เดิมได้ BU ของประกาศล่าสุด)
-  // บัญชีหลาย BU เลือกในชุด BU ของตัวเอง (10 ธ.ค. 2569 · `boxBuFor`)
-  const { bu: boxBu, allowed: boxBuAllowed } = standaloneKind
-    ? boxBuFor(await loadUserDepartmentScope(req.user), b.department_code)
-    : { bu: null, allowed: [] as readonly string[] };
+  // BU = BU ของกล่อง · กล่องมีลิงก์หลาย BU ค่อยให้เลือก (11 ธ.ค. 2569 · `boxBuFor`)
+  const { bu: boxBu, choices: boxBuChoices } = standaloneKind
+    ? boxBuFor(await loadUserDepartmentScope(req.user), b.department_code, await boxPostingBus({ query: (sql: string, params?: unknown[]) => dbQuery(sql, params) } as never, standaloneKind))
+    : { bu: null, choices: [] as string[] };
+  if (standaloneKind && boxBuChoices.length === 0) return sendError(res, 403, 'Forbidden', 'บัญชีนี้ยังไม่มี BU — ให้แอดมินตั้ง BU ก่อน');
   if (standaloneKind && !boxBu) return sendError(res, 400, 'Bad request', 'เลือก BU ของกล่องก่อน', { fields: ['department_code'] });
   let noStandalonePosting = false;
 
@@ -853,7 +854,8 @@ async function createByStaff(req: AuthedReq, res: ApiRes) {
         repeat = hit.lastAt;
         return [];
       }
-      const posting = standaloneKind ? await pickStandaloneEntryPosting(client, standaloneKind, boxBu) : null;
+      // ยังไม่มีลิงก์ของกล่องใน BU นี้ = สร้างที่เก็บชื่อให้เลย ไม่ต้อง Gen link ก่อน (11 ธ.ค. 2569)
+      const posting = standaloneKind && boxBu ? await ensureStandaloneEntryPosting(client, standaloneKind, boxBu, { userId: req.user.sub ?? null, name: staffName }) : null;
       if (standaloneKind && !posting) {
         noStandalonePosting = true;
         return [];
@@ -909,7 +911,7 @@ async function createByStaff(req: AuthedReq, res: ApiRes) {
     throw e;
   }
   if (repeat) return sendError(res, 409, 'Conflict', repeatStaffMessage(repeat));
-  if (noStandalonePosting) return sendError(res, 400, 'Bad request', noStandalonePostingMessage(boxBu, boxBuAllowed));
+  if (noStandalonePosting) return sendError(res, 400, 'Bad request', 'กล่องนี้ถูกปิดใช้แล้ว — เลือกกล่องอื่น');
   const row = rows[0];
   if (!row) return sendError(res, 500, 'Server error', 'บันทึกไม่สำเร็จ');
   await recordApplicationConsent([String(row.id)], 'staff', staffName);

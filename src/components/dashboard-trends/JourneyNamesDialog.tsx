@@ -21,6 +21,13 @@ import { cn } from '@/lib/utils';
 import { TONE } from '@/lib/designTokens';
 
 const NUM = new Intl.NumberFormat('th-TH');
+const APPT_TIME = new Intl.DateTimeFormat('th-TH', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Bangkok' });
+
+/** วันนัด + เวลา (เวลาไทย) */
+function appointmentWhen(iso: string): string {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? '—' : `${formatYmdTh(toYmdBangkok(d))} ${APPT_TIME.format(d)} น.`;
+}
 
 export default function JourneyNamesDialog({
   open,
@@ -39,7 +46,6 @@ export default function JourneyNamesDialog({
   /** คอลัมน์ "ค้างที่" ต่อราย (หน้าความคุ้มค่า · ค้างอยู่ที่ใคร) */
   notes?: ReadonlyMap<string, string>;
 }) {
-  const cols = notes ? 6 : 5;
   const navigate = useNavigate();
   /** ชื่อตาม id ที่กด (29 ต.ค. 2569) — เดิมดึงลิสต์ผู้สมัครของผู้ใช้ทั้งก้อน คนที่เจ้าหน้าที่คนอื่นเก็บไปแล้วเลย "เปิดชื่อไม่ได้" */
   const [all, setAll] = useState<ApplicantNameRow[] | null>(null);
@@ -78,6 +84,9 @@ export default function JourneyNamesDialog({
         return rank(sx) - rank(sy) || wait(sy) - wait(sx) || (y.created_at ?? '').localeCompare(x.created_at ?? '');
       });
   }, [all, ids, stateOf]);
+  // ชุดที่มีคนนัดแล้ว = โชว์วันนัด · ที่นัด (เจ้าของ 11 ธ.ค. 2569 "บอกด้วยนัดวันไหน ที่ไหน")
+  const showAppt = rows.some((a) => Boolean(a.appointment_at));
+  const cols = 5 + (notes ? 1 : 0) + (showAppt ? 1 : 0);
   const summary = useMemo(() => holderSummary(rows.map((a) => stateOf.get(a.id) ?? { kind: 'free' as const })), [rows, stateOf]);
   // ค้นหา + ดูทีละ 50 (ชุดส่งต่อ G04) — เปิดชุดใหม่ = ล้าง (key ของป๊อปเปลี่ยนตามชุด ids)
   const [q, setQ] = useState('');
@@ -131,6 +140,7 @@ export default function JourneyNamesDialog({
                   <TableHead>ชื่อ</TableHead>
                   <TableHead className="hidden sm:table-cell">เบอร์</TableHead>
                   <TableHead className="hidden sm:table-cell">หน่วยงาน</TableHead>
+                  {showAppt ? <TableHead>วันนัด · ที่นัด</TableHead> : null}
                   <TableHead>อยู่ที่ใคร</TableHead>
                   {notes ? <TableHead>ค้างที่</TableHead> : null}
                   <TableHead className="hidden text-right sm:table-cell">วันที่กรอก</TableHead>
@@ -173,6 +183,18 @@ export default function JourneyNamesDialog({
                       </TableCell>
                       <TableCell className="hidden whitespace-nowrap tabular-nums sm:table-cell">{a.phone ? localThaiPhone(a.phone) : '—'}</TableCell>
                       <TableCell className="hidden max-w-56 truncate sm:table-cell">{applicationUnitLabel(a as PublicApplication) || '—'}</TableCell>
+                      {showAppt ? (
+                        <TableCell className="min-w-36 text-sm" data-testid="journey-name-appointment">
+                          {a.appointment_at ? (
+                            <>
+                              <span className="block whitespace-nowrap tabular-nums">{appointmentWhen(a.appointment_at)}</span>
+                              <span className="block text-xs text-muted-foreground">{a.appointment_place?.trim() || 'ไม่ระบุที่นัด'}</span>
+                            </>
+                          ) : (
+                            '—'
+                          )}
+                        </TableCell>
+                      ) : null}
                       <TableCell className="min-w-32 text-sm">
                         <HolderCell state={stateOf.get(a.id)} />
                       </TableCell>

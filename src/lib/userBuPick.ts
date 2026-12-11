@@ -41,3 +41,18 @@ export function boxBuOptionsFor(
     (c) => (APP_DEPARTMENT_CODES as readonly string[]).includes(c),
   );
 }
+
+/**
+ * BU ของกล่องลอยตอนเพิ่ม/นำเข้า = BU ที่กล่องมีลิงก์ ∩ BU ของบัญชี (เจ้าของ 11 ธ.ค. 2569 "ก็มันมาจากกล่องลอยหนิ")
+ * กล่องยังไม่มีใน BU ของบัญชี = BU ของบัญชี (ระบบสร้างที่เก็บชื่อให้ ไม่ต้อง Gen link ก่อน)
+ * ตัวเดียว = ใช้เลย ไม่โชว์ช่อง · หลายตัว = ให้เลือก
+ * 🔴 ต้องตรงกับ server `boxBuFor` (api/_lib/standaloneEntryPosting.ts)
+ */
+export function boxBuChoicesFor(
+  user: Parameters<typeof boxBuOptionsFor>[0],
+  boxBus: readonly string[],
+): string[] {
+  const mine = boxBuOptionsFor(user);
+  const inBox = [...new Set(boxBus.map((b) => b.trim().toUpperCase()))].filter((b) => mine.includes(b));
+  return inBox.length > 0 ? inBox : mine;
+}

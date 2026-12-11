@@ -26,7 +26,8 @@ import type { JobRequest } from '@/types';
 import { createApplicationByStaff, type PublicApplication } from '@/lib/publicApplicationsApi';
 import { useRecruitPostingKinds } from '@/lib/recruitPostingKindsApi';
 import { useAuth } from '@/contexts/AuthContext';
-import { boxBuOptionsFor } from '@/lib/userBuPick';
+import { boxBuChoicesFor } from '@/lib/userBuPick';
+import { useStandaloneBoxBus } from '@/lib/useStandaloneBoxBus';
 import {
   RM_EDUCATION_LEVELS,
   RM_LICENSE_TYPES,
@@ -106,13 +107,13 @@ const AddApplicantDialog: React.FC<{
   /** กล่องที่ตั้งว่า AI ไม่โทร — ส่ง AI ไม่ได้ เหลือเก็บไปโทรเอง */
   const kindNoAi = pickedKind?.noAiCall === true;
   /**
-   * BU ของกล่องลอย — บัญชีที่ดูทุก BU ต้องเลือกเอง (QA 5 ธ.ค. 2569 · กติกา 24 พ.ย. "ห้ามใส่ BU ให้เอง")
-   * บัญชีหลาย BU (BU หลัก + BU เพิ่ม) เลือกในชุด BU ของตัวเอง — เดิมบังคับ BU หลัก กล่องที่มีลิงก์แค่ BU เพิ่มเพิ่มชื่อไม่ได้ (10 ธ.ค. 2569)
-   * บัญชีที่ล็อก BU เดียวใช้ BU ตัวเอง (server ตัดสิน) ไม่ต้องเลือก
+   * BU ของกล่องลอย = BU ของกล่อง (เจ้าของ 11 ธ.ค. 2569 "ก็มันมาจากกล่องลอยหนิ") — กล่องมีลิงก์ BU เดียว = ใช้เลย ไม่มีช่อง
+   * กล่องมีลิงก์หลาย BU (ใน BU ของบัญชี) ถึงให้เลือก (กติกา 24 พ.ย. ห้ามเดา BU) · server ตัดสินซ้ำ (`boxBuFor`)
    */
   const { user } = useAuth();
-  const boxBuOptions = boxBuOptionsFor(user);
-  const seesAllBu = boxBuOptions.length > 1;
+  const boxBus = useStandaloneBoxBus(open);
+  const buChoices = pickedKind ? boxBuChoicesFor(user, boxBus.byKind[pickedKind.code] ?? []) : [];
+  const seesAllBu = buChoices.length > 1;
   const [boxBu, setBoxBu] = useState('');
   const [callMode, setCallMode] = useState<CallMode | ''>('');
   const [education, setEducation] = useState('');
@@ -181,7 +182,7 @@ const AddApplicantDialog: React.FC<{
         // ผูกใบขอเมื่อเปิดจากป๊อปของใบ (ดู prop `job` ข้างบน)
         job_id: picked?.id ?? fromProp?.id ?? null,
         standalone_kind: pickedKind?.code ?? null,
-        ...(pickedKind && seesAllBu ? { department_code: boxBu } : {}),
+        ...(pickedKind ? { department_code: seesAllBu ? boxBu : (buChoices[0] ?? null) } : {}),
         job_title: picked ? publicJobPositionLabel(picked) : (fromProp?.title ?? null),
         unit_name: picked ? (picked.unit_name ?? null) : (fromProp?.unitName ?? null),
         first_name: firstName.trim(),
@@ -337,7 +338,7 @@ const AddApplicantDialog: React.FC<{
                   ariaLabel="BU ของกล่อง"
                   value={boxBu}
                   onChange={setBoxBu}
-                  options={[{ value: '', label: 'เลือก BU' }, ...boxBuOptions.map((bu) => ({ value: bu, label: bu }))]}
+                  options={[{ value: '', label: 'เลือก BU' }, ...buChoices.map((bu) => ({ value: bu, label: bu }))]}
                 />
               </div>
             ) : null}

@@ -14,6 +14,7 @@ import { aiStage, staffResultOf } from './recruitJourney';
 import { isStaffFollowed } from './recruitOverview';
 import { isInterested } from './recruitContactTab';
 import { isWaitingForStaff } from './waitingForStaff';
+import { isAppointmentOverdue } from './appointmentDue';
 
 export type PersonPart = { key: string; label: string; tone: ToneKey; ids: string[]; /** ทางนี้ไปขั้นถัดไป */ next?: boolean; note?: string };
 export type PersonStage = { key: string; label: string; total: number; ids: string[]; parts: PersonPart[] };
@@ -60,8 +61,9 @@ export function buildPersonJourney(list: readonly RecruitAppFact[], now: Date = 
   const showed = booked.filter((f) => f.attendance === 'showed');
   const noShow = booked.filter((f) => f.attendance === 'no_show');
   const noResult = booked.filter((f) => f.attendance !== 'showed' && f.attendance !== 'no_show');
-  const upcoming = noResult.filter((f) => ms(f.appointmentAt) > now.getTime());
-  const overdue = noResult.filter((f) => !(ms(f.appointmentAt) > now.getTime()));
+  // เลยวัน = นัดก่อนวันนี้ (11 ธ.ค. 2569 · `isAppointmentOverdue`) — นัดวันนี้ยังรอลงผลได้
+  const overdue = noResult.filter((f) => isAppointmentOverdue(f.appointmentAt, now));
+  const upcoming = noResult.filter((f) => !isAppointmentOverdue(f.appointmentAt, now));
 
   return [
     stage('apps', 'กรอกเข้ามา', list, [

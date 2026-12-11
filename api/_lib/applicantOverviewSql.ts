@@ -324,8 +324,11 @@ export const LATEST_ATTENDANCE_SQL = `(
 export const IRECRUIT_LIST_SINCE = '2026-10-01T00:00:00+07:00';
 export const OLD_IRECRUIT_SQL = `(a.created_by_name = 'iRecruit' and a.created_at < timestamptz '${IRECRUIT_LIST_SINCE}')`;
 
+/** เที่ยงคืนวันนี้ (เวลาไทย) — นัดก่อนเวลานี้ = เลยวันแล้ว (11 ธ.ค. 2569 · ตัวเดียวกับจอ `isAppointmentOverdue`) */
+export const START_OF_TODAY_BKK_SQL = `(date_trunc('day', now() at time zone 'Asia/Bangkok') at time zone 'Asia/Bangkok')`;
+
 const OVERDUE_NO_RESULT_SQL = `(
-  ${APPOINTMENT_AT_SQL} < now()
+  ${APPOINTMENT_AT_SQL} < ${START_OF_TODAY_BKK_SQL}
   and coalesce(${LATEST_ATTENDANCE_SQL}, 'rescheduled') = 'rescheduled'
 )`;
 
@@ -334,7 +337,7 @@ const OVERDUE_NO_RESULT_SQL = `(
  * ⚠️ 7 วัน = 7 × 24 ชม. นับจากตอนนี้ (กติกาเจ้าของ: ครบ 24 ชม. ถึงนับเป็นวัน)
  */
 export const UPCOMING_7D_NO_RESULT_SQL = `(
-  ${APPOINTMENT_AT_SQL} >= now()
+  ${APPOINTMENT_AT_SQL} >= ${START_OF_TODAY_BKK_SQL}
   and ${APPOINTMENT_AT_SQL} < now() + interval '7 days'
   and coalesce(${LATEST_ATTENDANCE_SQL}, 'rescheduled') = 'rescheduled'
 )`;
@@ -544,9 +547,9 @@ export function buildAttendanceSummarySql(): string {
   select
     count(*) filter (where l.result = 'showed')::int  as showed,
     count(*) filter (where l.result = 'no_show')::int as no_show,
-    count(*) filter (where s.appointment_at < now()
+    count(*) filter (where s.appointment_at < ${START_OF_TODAY_BKK_SQL}
                        and (l.result is null or l.result = 'rescheduled'))::int as overdue_no_result,
-    count(*) filter (where s.appointment_at >= now()
+    count(*) filter (where s.appointment_at >= ${START_OF_TODAY_BKK_SQL}
                        and (l.result is null or l.result = 'rescheduled'))::int as upcoming
   from sched s left join latest l on l.application_id = s.id`;
 }

@@ -159,7 +159,8 @@ describe('ถัง "เลยนัดยังไม่บันทึกผ�
   it('เป็น expression บน alias a (ไม่ใช่ CTE) และนับ rescheduled เป็นยังไม่มีผล', () => {
     const cond = OVERVIEW_BUCKETS.overdue_no_result;
     expect(cond).toContain('a.id');
-    expect(cond).toContain('< now()');
+    // นัดก่อนวันนี้ (เวลาไทย) ไม่ใช่ก่อนตอนนี้ (เจ้าของ 11 ธ.ค. 2569 · `START_OF_TODAY_BKK_SQL`)
+    expect(cond).toContain("< (date_trunc('day', now() at time zone 'Asia/Bangkok') at time zone 'Asia/Bangkok')");
     expect(cond).toContain("'rescheduled'");
     expect(cond).not.toMatch(/\bwith\b/i);
   });

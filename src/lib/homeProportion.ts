@@ -21,6 +21,7 @@
 import type { RecruitAppFact } from './recruitOverviewTypes';
 import type { TopicReport } from './homeTopicReport';
 import type { ToneKey } from './designTokens';
+import { isAppointmentOverdue } from './appointmentDue';
 import { aiStage, staffResultOf } from './recruitJourney';
 import { FOLLOW_DISPATCH_META, type FollowDispatchState } from './followDispatchState';
 import { ENTRY_KINDS, ENTRY_KIND_META, SYSTEM_ENTRY_KINDS, entryStaffTotal, entrySystemTotal, type EntryCounts } from './homeEntryKind';
@@ -468,7 +469,7 @@ const BOOKED_PARTS = [
 export function appointmentItemOf(a: RecruitAppFact, nowMs: number): ProportionItem | null {
   if (!(a.calledByAi && a.aiAnswer === 'said_yes' && staffResultOf(a) === 'ok')) return null;
   if (a.appointmentAt) {
-    const key = a.attendance === 'showed' ? 'showed' : a.attendance ? 'noShow' : Date.parse(a.appointmentAt) > nowMs ? 'upcoming' : 'unrecorded';
+    const key = a.attendance === 'showed' ? 'showed' : a.attendance ? 'noShow' : isAppointmentOverdue(a.appointmentAt, new Date(nowMs)) ? 'unrecorded' : 'upcoming';
     return { step: 'booked', stepTitle: 'นัดได้', ...partOf(BOOKED_PARTS, key) };
   }
   if (a.appointmentFailed === true) return { step: 'noBook', stepTitle: 'นัดไม่ได้', key: 'noBook', label: 'นัดไม่ได้', tone: 'danger' };

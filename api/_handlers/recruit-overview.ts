@@ -1204,6 +1204,10 @@ export async function loadApplicantNames(ids: readonly string[], scope: Departme
     // job_id + วันนัด (19 พ.ย. 2569): แผงข้างของการ์ด "ต้องทำ" กด มา/ไม่มา ต้องส่งวันนัด · ส่ง AI ได้เฉพาะใบที่ผูกใบขอ
     `select a.id::text as id, a.full_name, a.phone, a.unit_name, a.job_title, a.position_interest, a.created_at,
             a.job_id, ${APPOINTMENT_AT_SQL} as appointment_at,
+            -- ที่นัด (เจ้าของ 11 ธ.ค. 2569 "บอกด้วยนัดวันไหน ที่ไหน") — จากผลติดต่อที่นัดได้ล่าสุด · นัดที่ AI ได้มาไม่มีที่นัด = null
+            (select nullif(btrim(c.appointment_place), '') from ${CONTACTS} c
+              where c.application_id = a.id and c.ok and c.appointment_at is not null
+              order by c.created_at desc limit 1) as appointment_place,
             case when a.claimed_by is not null then coalesce(nullif(btrim(a.claimed_by_name), ''), 'ไม่ระบุชื่อ') end as claimed_by,
             case when a.claimed_by is not null then a.claimed_at end as claimed_at,
             (select c.created_at from ${CONTACTS} c where c.application_id = a.id order by c.created_at desc limit 1) as last_log_at,

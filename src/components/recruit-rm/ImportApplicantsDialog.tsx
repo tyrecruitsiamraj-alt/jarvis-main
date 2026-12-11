@@ -17,7 +17,8 @@ import ChannelPicker from '@/components/shared/ChannelPicker';
 import { FieldSelect } from '@/components/shared/FieldSelect';
 import { useRecruitPostingKinds } from '@/lib/recruitPostingKindsApi';
 import { useAuth } from '@/contexts/AuthContext';
-import { boxBuOptionsFor } from '@/lib/userBuPick';
+import { boxBuChoicesFor } from '@/lib/userBuPick';
+import { useStandaloneBoxBus } from '@/lib/useStandaloneBoxBus';
 import PdpaConsentCheck from '@/components/shared/PdpaConsentCheck';
 import { PDPA_CONSENT_REQUIRED_MESSAGE_STAFF, PDPA_CONSENT_TEXT_STAFF } from '@/lib/pdpaConsent';
 import { cn } from '@/lib/utils';
@@ -63,14 +64,14 @@ const ImportApplicantsDialog: React.FC<{
 }> = ({ open, onClose, onSaved, job = null, kindCode = null }) => {
   /**
    * นำเข้าเข้ากล่องลอย (เจ้าของ 2 ธ.ค. 2569 Choice "เพิ่ม/นำเข้าผู้สมัครเข้ากล่อง") — เลือกกล่องได้เมื่อไม่ได้นำเข้าตามใบขอ
-   * บัญชีที่ดูทุก BU ต้องเลือก BU ของกล่องเอง (กติกา 24 พ.ย. "ห้ามใส่ BU ให้เอง" · ตัวเดียวกับเพิ่มผู้สมัครทีละคน)
+   * BU = BU ของกล่อง · กล่องมีลิงก์หลาย BU ถึงให้เลือก (11 ธ.ค. 2569 · ตัวเดียวกับเพิ่มผู้สมัครทีละคน)
    */
   const kinds = useRecruitPostingKinds().filter((k) => k.isActive);
   const { user } = useAuth();
-  // บัญชีหลาย BU เลือกในชุด BU ของตัวเอง (10 ธ.ค. 2569 · ตัวเดียวกับเพิ่มผู้สมัครทีละคน)
-  const boxBuOptions = boxBuOptionsFor(user);
-  const seesAllBu = boxBuOptions.length > 1;
   const [boxKind, setBoxKind] = useState('');
+  const boxBus = useStandaloneBoxBus(open);
+  const buChoices = !job && boxKind ? boxBuChoicesFor(user, boxBus.byKind[boxKind] ?? []) : [];
+  const seesAllBu = buChoices.length > 1;
   const [boxBu, setBoxBu] = useState('');
   const [channel, setChannel] = useState<RecruitChannelMatch | null>(null);
   const [fileName, setFileName] = useState<string | null>(null);
@@ -180,7 +181,7 @@ const ImportApplicantsDialog: React.FC<{
         pdpaConsent: consent,
         sendAi,
         standaloneKind: job ? null : boxKind || null,
-        departmentCode: boxKind && seesAllBu ? boxBu : null,
+        departmentCode: boxKind ? (seesAllBu ? boxBu : (buChoices[0] ?? null)) : null,
       });
       setPreview(result);
       onSaved(result.inserted ?? 0);
@@ -350,7 +351,7 @@ const ImportApplicantsDialog: React.FC<{
                       value={boxBu}
                       onChange={setBoxBu}
                       disabled={saved || busy === 'saving'}
-                      options={[{ value: '', label: 'เลือก BU' }, ...boxBuOptions.map((bu) => ({ value: bu, label: bu }))]}
+                      options={[{ value: '', label: 'เลือก BU' }, ...buChoices.map((bu) => ({ value: bu, label: bu }))]}
                     />
                   </div>
                 ) : null}

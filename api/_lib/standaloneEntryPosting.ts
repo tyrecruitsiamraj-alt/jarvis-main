@@ -38,23 +38,59 @@ export async function pickStandaloneEntryPosting(
   return rows[0] ?? null;
 }
 
-export const NO_STANDALONE_POSTING_MESSAGE = 'กล่องนี้ยังไม่มีประกาศ — กด Gen link ของกล่องนี้ก่อน แล้วค่อยเพิ่มชื่อ';
+/** BU ที่กล่องมีลิงก์ (ประกาศไม่ผูกใบขอของกล่องนี้) */
+export async function boxPostingBus(client: Pick<PoolClient, 'query'>, kind: string): Promise<string[]> {
+  const { rows } = await client.query<{ bu: string }>(
+    `select distinct upper(btrim(department_code)) as bu
+       from ${tableInAppSchema('recruit_postings')}
+      where job_id is null and standalone_kind = $1 and coalesce(btrim(department_code), '') <> ''`,
+    [kind],
+  );
+  return rows.map((r) => r.bu);
+}
 
 /**
- * BU ของกล่องลอยตอนคีย์/นำเข้า (10 ธ.ค. 2569) — เดิมบัญชีหลาย BU ถูกบังคับ BU หลัก
- * กล่องที่มีลิงก์แค่ BU เพิ่ม (เช่น BU หลัก LBA · ลิงก์กล่องผู้บริหารคนไทยมีแค่ LBD) เพิ่มชื่อไม่ได้
- * BU เดียว = ตัวนั้น · หลาย BU / admin = ต้องเลือกในชุดของตัวเอง (กติกา 24 พ.ย. ห้ามใส่ BU ให้เอง)
- * 🔴 ต้องตรงกับจอ `boxBuOptionsFor` (src/lib/userBuPick.ts)
+ * BU ของใบที่เพิ่ม/นำเข้าเข้ากล่องลอย = BU ของกล่อง (เจ้าของ 11 ธ.ค. 2569 "ก็มันมาจากกล่องลอยหนิ")
+ * ตัวเลือก = BU ที่กล่องมีลิงก์ ∩ BU ของบัญชี · กล่องยังไม่มีใน BU ของบัญชีเลย = BU ของบัญชี
+ * - ตัวเดียว = ใช้ตัวนั้นเลย ไม่ต้องเลือก
+ * - หลายตัว = ให้คนเลือก (กติกา 24 พ.ย. ห้ามเดา BU — เคยเข้าผิด BU 37 คน)
+ * 🔴 ต้องตรงกับจอ `boxBuChoicesFor` (src/lib/userBuPick.ts)
  */
-export function boxBuFor(scope: DepartmentScope, pickedRaw: unknown): { bu: string | null; allowed: readonly string[] } {
+export function boxBuFor(
+  scope: DepartmentScope,
+  pickedRaw: unknown,
+  boxBus: readonly string[],
+): { bu: string | null; choices: string[] } {
   const allowed: readonly string[] = scope.mode === 'code' ? scope.codes : scope.mode === 'all' ? APP_DEPARTMENT_CODES : [];
-  if (allowed.length === 1) return { bu: allowed[0], allowed };
+  const inBox = [...new Set(boxBus.map((b) => b.trim().toUpperCase()))].filter((b) => allowed.includes(b));
+  const choices = inBox.length > 0 ? inBox : [...allowed];
+  if (choices.length === 1) return { bu: choices[0], choices };
   const picked = typeof pickedRaw === 'string' ? pickedRaw.trim().toUpperCase() : '';
-  return { bu: allowed.includes(picked) ? picked : null, allowed };
+  return { bu: choices.includes(picked) ? picked : null, choices };
 }
 
-/** ข้อความเมื่อกล่องไม่มีลิงก์ใน BU ที่เลือก — บอก BU ให้รู้ว่าต้องไป Gen link ที่ไหน */
-export function noStandalonePostingMessage(bu: string | null, allowed: readonly string[]): string {
-  if (!bu) return NO_STANDALONE_POSTING_MESSAGE;
-  return `กล่องนี้ยังไม่มีลิงก์สมัครของ ${bu} — กด Gen link ของกล่องนี้ใน ${bu} ก่อน${allowed.length > 1 ? ' หรือเลือก BU อื่น' : ''}`;
+/**
+ * ที่เก็บชื่อของกล่องใน BU นี้ — ยังไม่มีประกาศ = สร้างประกาศเปล่าของกล่อง (ไม่มีลิงก์) ให้เลย
+ * (เจ้าของ 11 ธ.ค. 2569 "ทำไมต้อง gen ก่อน ในเมื่อมีชื่อแล้วอยากเอามาเพิ่ม") — ใบอยู่กล่องไหนตัดสินจาก posting_id ตัวเดียวกับใบจากลิงก์
+ * กล่องที่ไม่มีจริง/ปิดใช้ = null
+ */
+export async function ensureStandaloneEntryPosting(
+  client: Pick<PoolClient, 'query'>,
+  kind: string,
+  bu: string,
+  actor: { userId: string | null; name: string | null },
+): Promise<StandaloneEntryPosting | null> {
+  const found = await pickStandaloneEntryPosting(client, kind, bu);
+  if (found) return found;
+  const { rows } = await client.query<StandaloneEntryPosting>(
+    `with k as (select code, label, coalesce(no_ai_call, false) as no_ai_call
+                  from ${tableInAppSchema('recruit_posting_kinds')} where code = $1 and is_active)
+     insert into ${tableInAppSchema('recruit_postings')} (job_id, standalone_kind, department_code, title, form_type, created_by_user_id, created_by_name)
+     select null, k.code, $2, k.label, 'rm', $3, $4 from k
+     returning id::text as id, department_code, title as label,
+               (select no_ai_call from k) as no_ai_call`,
+    [kind, bu, actor.userId, actor.name],
+  );
+  return rows[0] ?? null;
 }
+
