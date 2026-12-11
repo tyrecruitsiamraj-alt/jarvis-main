@@ -25,7 +25,7 @@ import { PREQUEST_ID_PREFIX } from '../_lib/siamrajSqlServerPrequests.js';
 import { loadRequestTrendPayload, requestTrendDataFrom } from '../_lib/requestTrendRows.js';
 import { toBangkokYmd } from '../_lib/businessDate.js';
 import { queueCancelled, queueOutcome, queueReplySql } from '../_lib/lumosQueueDefs.js';
-import { appBuJoin, appBuSql, parseBuParam, pickDashboardBu, queueBuJoins, queueBuSql } from '../_lib/homeBuSql.js';
+import { appBuJoin, appBuSql, parseBuParam, pickDashboardBuSet, queueBuJoins, queueBuSql } from '../_lib/homeBuSql.js';
 import { HAS_APPOINTMENT_SQL, buildApplicantFactsSql } from '../_lib/applicantOverviewSql.js';
 import { siteBuSql, trendBuSql } from '../_lib/siteBuSql.js';
 import { logWarn } from '../_lib/logger.js';
@@ -528,8 +528,14 @@ export async function buildTeamOnline(
 ): Promise<TeamOnlineResponse> {
   const today = toBangkokYmd(now);
   const w = teamWindow(query, today);
-  const picked = pickDashboardBu(scope, bu);
+  /**
+   * บัญชีหลาย BU เปิดมา = รวมทุก BU ในสิทธิ์ แล้วเลือกดูทีละ BU ได้ (เจ้าของ Choice 11 ธ.ค. 2569 "เห็นครบทุก BU ที่ดูได้")
+   * เดิมเปิดมาเห็นแค่ BU หลัก · BU นอกสิทธิ์ไม่ขึ้นทุกก้อน (`scopeBus`)
+   */
+  const picked = pickDashboardBuSet(scope, bu);
   const forcedBu = picked.forcedBu;
+  const scopeBus: readonly string[] | null = picked.choices ?? (forcedBu ? [forcedBu] : null);
+  bu = picked.bu;
   const body: TeamOnlineResponse = {
     generated_at: now.toISOString(),
     scope: scope.mode,
@@ -574,7 +580,7 @@ export async function buildTeamOnline(
   ]);
 
   // ผู้ใช้ถูกล็อกแผนก = เห็นแค่ BU ตัวเอง ทุกก้อน (ต่อ BU ก็แถวเดียว) · ไม่ล็อก = ทุก BU
-  const inScope = (b: string | null) => !forcedBu || b === forcedBu;
+  const inScope = (b: string | null) => !scopeBus || (!!b && scopeBus.includes(b));
   const inPage = (b: string | null) => inScope(b) && (!bu || b === bu);
   const labelOf = (b: string) => (b ? trendBuLabel(b) : 'ไม่ระบุ BU');
 
@@ -588,7 +594,7 @@ export async function buildTeamOnline(
   const addBu = (b: string | null | undefined) => {
     if (b && inScope(b)) knownBus.add(b);
   };
-  if (forcedBu) knownBus.add(forcedBu);
+  scopeBus?.forEach((b) => knownBus.add(b));
   // เฉพาะ BU ที่มีงานในช่วงนี้/ตอนนี้จริง — BU ที่นาน ๆ มีใบทีเดียว (CR · IO) ไม่ต้องขึ้นแถวว่างทุกช่วง
   const at = makeLocator(w);
   requests?.forEach((r) => at(r.ymd)?.side === 'cur' && addBu(r.bu));
@@ -597,10 +603,10 @@ export async function buildTeamOnline(
   if (actR.ok) actR.v.accounts.forEach((a) => addBu(a.bu));
 
   if (actR.ok) {
-    const accounts = forcedBu ? actR.v.accounts.filter((a) => a.bu === forcedBu) : actR.v.accounts;
+    const accounts = scopeBus ? actR.v.accounts.filter((a) => inScope(a.bu || null)) : actR.v.accounts;
     const perBu = usersSummary(w, accounts, actR.v.activity, labelOf, knownBus);
     // ยอดรวมบนการ์ด "คนใช้งาน · ทุก BU" = ทุกบัญชีเสมอ (ตามป้าย)
-    const all = forcedBu ? usersSummary(w, actR.v.accounts, actR.v.activity, labelOf) : perBu;
+    const all = scopeBus ? usersSummary(w, actR.v.accounts, actR.v.activity, labelOf) : perBu;
     body.users = { total: all.total, accounts: all.accounts, coverage: coverageOf(w, actR.v.since), byBu: perBu.byBu };
   } else body.errors.users = 'อ่านการใช้งานของเจ้าหน้าที่ไม่ได้';
 
@@ -715,7 +721,7 @@ export async function buildTeamOnline(
 
   // ── รายชื่อคนใช้งาน (เฉพาะหัวหน้า/admin) ──
   if (canSeePeople && actR.ok) {
-    const accounts = actR.v.accounts.filter((a) => inScope(a.bu || null) || (!forcedBu && a.bu === ''));
+    const accounts = actR.v.accounts.filter((a) => inScope(a.bu || null) || (!scopeBus && a.bu === ''));
     body.people = peopleOf(w, accounts, actR.v.activity, actR.v.lastLogin);
   }
 
@@ -751,8 +757,8 @@ async function handler(req: AuthedReq, res: ApiRes) {
     const q = req.query ?? {};
     const query = { from: q.from, to: q.to, grain: q.grain, compare: q.compare };
     const scope: DepartmentScope = await loadMatchingBuScope(req.user);
-    // ผู้ใช้หลาย BU เลือกได้ทีละ BU ในสิทธิ์ (26 ต.ค. 2569 · `pickDashboardBu`)
-    const { bu } = pickDashboardBu(scope, q.bu);
+    // ผู้ใช้หลาย BU: ไม่เลือก = รวมทุก BU ในสิทธิ์ · เลือก = BU นั้น (11 ธ.ค. 2569 · `pickDashboardBuSet`)
+    const { bu } = pickDashboardBuSet(scope, q.bu);
     const cacheKey = JSON.stringify([scope, query, bu, req.user.role]);
     const hit = cache.get(cacheKey);
     const stamp = await closedRequestStamp();

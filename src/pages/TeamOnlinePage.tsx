@@ -295,12 +295,13 @@ const TeamOnlinePage: React.FC = () => {
         <div className="flex items-center gap-2">
           <span className={cn('whitespace-nowrap text-xs', DASH.muted)}>รายละเอียด BU</span>
           {data?.bu_choices?.length ? (
-            /* ดูได้หลาย BU — เลือกทีละ BU ในสิทธิ์ (26 ต.ค. 2569) */
+            /* ดูได้หลาย BU — เปิดมารวมทุก BU ในสิทธิ์ เลือกดูทีละ BU ได้ (11 ธ.ค. 2569) */
             <div className="w-52 sm:w-60">
               <BuChoiceSelect
                 value={effectiveBu ?? null}
                 choices={data.bu_choices}
                 onChange={setBu}
+                allOption
                 triggerClassName="text-xs"
                 itemClassName="text-xs"
                 ariaLabel="รายละเอียด BU"

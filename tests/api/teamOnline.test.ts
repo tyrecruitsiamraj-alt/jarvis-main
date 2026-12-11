@@ -187,6 +187,21 @@ describe('ช่วงเวลา + ขอบเขต + BU', () => {
     expect(body.users.total.cur).toBe(2);
   });
 
+  it('🔴 บัญชีหลาย BU เปิดมา = รวมทุก BU ในสิทธิ์ · เลือก BU ได้ · BU นอกสิทธิ์ไม่ขึ้น (เจ้าของ 11 ธ.ค. 2569)', async () => {
+    loadMatchingBuScope.mockResolvedValue({ mode: 'code', code: 'LM', codes: ['LM', 'LBD'] });
+    const all = await run({});
+    expect(all.bu).toBeNull();
+    expect(all.bu_choices).toEqual(['LM', 'LBD']);
+    expect(all.requests.positions.cur).toBe(8);
+    expect(all.users.byBu.map((r: { bu: string }) => r.bu).sort()).toEqual(['LBD', 'LM']);
+    expect(all.byBu.map((r: { bu: string }) => r.bu).sort()).toEqual(['LBD', 'LM']);
+    const one = await run({ bu: 'LM' });
+    expect(one.bu).toBe('LM');
+    expect(one.requests.positions.cur).toBe(5);
+    const outside = await run({ bu: 'DS' });
+    expect(outside.bu).toBeNull();
+  });
+
   it('ยังไม่ผูกแผนก = ไม่มีตัวเลข + บอกเหตุ ไม่ยิงคิวรี', async () => {
     loadMatchingBuScope.mockResolvedValue({ mode: 'none' });
     const body = await run({});
