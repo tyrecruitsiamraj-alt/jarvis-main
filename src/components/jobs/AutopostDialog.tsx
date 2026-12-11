@@ -54,6 +54,7 @@ import {
   soAddWithinCap,
   soDefaultAccount,
   soRejectReason,
+  soConfirmWaitReason,
   soDefaultWorker,
   soGroupCap,
   soNoAccountReadyText,
@@ -635,9 +636,12 @@ export function AutopostBody({
           {runningOrder ? (
             <p className={cn('rounded-xl border px-3 py-2 text-sm', TONE.warn.soft)} data-testid="autopost-open-order">
               {/* ใบที่ส่งผ่าน phone-box ไม่ใช่งานของ So Scraping — รอแอดมินอนุมัติ/รอตรวจผลได้ถึง 24 ชม. (9 ธ.ค. 2569 เดิมขึ้น "So Scraping กำลังโพสต์" ผิดคน) */}
+              {/* กดโพสต์แล้วแต่ยังหาโพสต์ไม่เจอ (11 ธ.ค. 2569) — เครื่องโพสต์เสร็จแล้ว อย่าขึ้นว่ากำลังโพสต์ */}
               {(runningOrder.job_snapshot as { sent_via?: unknown } | null)?.sent_via === 'phone-box'
                 ? 'ส่งผ่าน phone-box แล้ว รอผลอยู่ — สั่งใหม่ได้เมื่อได้ผล'
-                : 'So Scraping กำลังโพสต์ใบนี้อยู่ — รอให้เสร็จก่อนถึงสั่งใหม่ได้'}
+                : soConfirmWaitReason(runningOrder)
+                  ? `รอยืนยันโพสต์: ${soConfirmWaitReason(runningOrder)} — สั่งใหม่ได้เมื่อได้ผล`
+                  : 'So Scraping กำลังโพสต์ใบนี้อยู่ — รอให้เสร็จก่อนถึงสั่งใหม่ได้'}
             </p>
           ) : null}
           {rejectedOrder ? (

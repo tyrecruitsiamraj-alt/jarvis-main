@@ -276,12 +276,24 @@ export function soWaitReason(r: { status: string; notes?: string | null }): stri
   return m ? m[1].trim() || null : null;
 }
 
+/**
+ * ใบโพสต์ที่กดโพสต์แล้วแต่ยังหาโพสต์ในกลุ่มไม่เจอ — So Scraping จดลง notes ขึ้นต้น "รอยืนยันโพสต์:" (11 ธ.ค. 2569)
+ * เช่น "กดโพสต์แล้ว 1 กลุ่ม แต่ยังหาโพสต์ในกลุ่มไม่เจอ (แอดมินกลุ่มอาจยังไม่อนุมัติ) · ระบบหาต่อถึง 12 ธ.ค. 08:35 …"
+ * เดิมป๊อปขึ้น "So Scraping กำลังโพสต์ใบนี้อยู่" ทั้งที่เครื่องโพสต์เสร็จแล้ว รอเช็กผล ⇒ บอกตามจริง · ไม่ได้รอ = null
+ */
+export function soConfirmWaitReason(r: { status: string; notes?: string | null }): string | null {
+  if (r.status !== 'in_progress') return null;
+  const m = /^\s*รอยืนยันโพสต์\s*[:：]\s*([\s\S]+)$/u.exec(r.notes ?? '');
+  return m ? m[1].trim() || null : null;
+}
+
 /** สถานะเป็นคำคน + สี — เหลือง = รอ/กำลังทำ · เขียว = โพสต์แล้ว/เสร็จ · แดง = ไม่สำเร็จ/รอนาน */
 export function soStatusView(r: { status: string; created_at: string; notes?: string | null }, nowMs = Date.now()): SoStatusView {
   const status = (r.status in SO_STATUS_LABEL ? r.status : 'pending') as SoStatus;
   const waitLong = status === 'pending' && nowMs - Date.parse(r.created_at) > SO_WAIT_LONG_MS;
   if (waitLong) return { label: 'รอนาน ยังไม่มีใครรับ', tone: 'danger', open: true, waitLong };
   if (soWaitReason(r)) return { label: 'รอคิว', tone: 'warn', open: true, waitLong };
+  if (soConfirmWaitReason(r)) return { label: 'รอยืนยันโพสต์', tone: 'warn', open: true, waitLong };
   const tone: ToneKey =
     status === 'rejected' ? 'danger' : status === 'posted' || status === 'completed' || status === 'filled' ? 'success' : status === 'cancelled' ? 'neutral' : 'warn';
   return { label: SO_STATUS_LABEL[status], tone, open: status === 'pending' || status === 'in_progress', waitLong };
@@ -335,6 +347,8 @@ export function soStuckLine(r: { status: string; notes?: string | null; issues?:
   if (r.status === 'rejected') return soRejectReason(r.notes);
   const wait = soWaitReason(r);
   if (wait) return `รอคิว: ${wait}`;
+  const confirm = soConfirmWaitReason(r);
+  if (confirm) return `รอยืนยันโพสต์: ${confirm}`;
   if (r.status === 'pending' && r.issues?.length) return `ยังเริ่มไม่ได้: ${r.issues.join(' · ')}`;
   return null;
 }
