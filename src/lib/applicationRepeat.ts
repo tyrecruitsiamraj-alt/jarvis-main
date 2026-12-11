@@ -53,3 +53,24 @@ export function repeatImportReason(lastAt: Date | string): string {
 export function repeatWindowSql(col = 'created_at'): string {
   return `(${col} at time zone 'Asia/Bangkok')::date >= ((now() at time zone 'Asia/Bangkok')::date - ${REPEAT_BLOCK_DAYS - 1})`;
 }
+
+/**
+ * ก้อน `previous` ใน 409 ของ POST /api/public/apply — **ส่งเฉพาะบอท LINE ที่แนบกุญแจถูก** (ทีมบอทขอ 11 ธ.ค. 2569)
+ * หน้าเว็บสาธารณะไม่ได้ก้อนนี้ (ใครพิมพ์เบอร์ใครก็ได้ = รู้ว่าคนนั้นสมัครงานไหน)
+ * เจ้าหน้าที่ = ผู้สรรหาของใบขอ (ชื่อเล่น + เบอร์ ตัวเดียวกับการ์ดบอท) · ใบปิดแล้ว/ไม่มีใบขอ = null
+ */
+export function repeatBotPrevious(
+  prev: { jobId: string | null; jobTitle: string | null; appliedAt: Date | string },
+  recruiter: { name?: string | null; phone?: string | null } | null,
+) {
+  const jobId = prev.jobId?.trim() || null;
+  const i = jobId ? jobId.lastIndexOf(':') : -1;
+  return {
+    job_id: jobId,
+    request_no: jobId ? (i >= 0 ? jobId.slice(i + 1) : jobId) || null : null,
+    job_title: prev.jobTitle?.trim() || null,
+    applied_at: new Date(prev.appliedAt).toISOString(),
+    recruiter_name: recruiter?.name?.trim() || null,
+    recruiter_phone: recruiter?.phone?.trim() || null,
+  };
+}

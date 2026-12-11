@@ -14,7 +14,8 @@ import { repeatWindowSql } from '../../src/lib/applicationRepeat.js';
 
 const tbl = tableInAppSchema('public_job_applications');
 
-export type RepeatHit = { kind: 'phone'; lastAt: Date };
+/** `lastId` = ใบล่าสุดของเบอร์นั้น (บอท LINE ใช้บอกว่าเคยสมัครงานไหน · 11 ธ.ค. 2569) */
+export type RepeatHit = { kind: 'phone'; lastAt: Date; lastId: string | null };
 
 const IP_RE = /^[0-9a-f.:]{3,45}$/i;
 
@@ -41,14 +42,16 @@ export async function lockAndFindRepeat(
   const e164 = toE164Thai(input.phone);
   if (e164) {
     await client.query(`select pg_advisory_xact_lock(hashtextextended($1, 0))`, [`apply-phone:${e164}`]);
-    const { rows } = await client.query<{ last_at: Date | null }>(
-      `select max(created_at) as last_at from ${tbl}
+    const { rows } = await client.query<{ id: string | null; last_at: Date | null }>(
+      `select id::text as id, created_at as last_at from ${tbl}
         where phone_e164 = jarvis_phone_e164_thai($1)
           and ${repeatWindowSql('created_at')}
-          and ($2::uuid is null or id <> $2::uuid)`,
+          and ($2::uuid is null or id <> $2::uuid)
+        order by created_at desc
+        limit 1`,
       [input.phone, input.excludeId ?? null],
     );
-    if (rows[0]?.last_at) return { kind: 'phone', lastAt: new Date(rows[0].last_at) };
+    if (rows[0]?.last_at) return { kind: 'phone', lastAt: new Date(rows[0].last_at), lastId: rows[0].id ?? null };
   }
   return null;
 }
@@ -100,4 +103,23 @@ export async function existingApplicationsByPhone(
     out.set(r.phone_e164, { lastAt: new Date(r.created_at), status: r.status, job: r.job, count: Number(r.n) || 1 });
   }
   return out;
+}
+
+/** ใบเดิมที่บอท LINE ใช้บอกผู้สมัคร — งานไหน · สมัครเมื่อไร (เจ้าหน้าที่ของงานเติมที่ขารับ) */
+export type PreviousApplication = { id: string; jobId: string | null; jobTitle: string | null; appliedAt: Date };
+
+/** อ่านใบเดิมด้วย id (อ่านอย่างเดียว) — ไม่พบ = null */
+export async function previousApplicationById(
+  query: <T>(sql: string, params: unknown[]) => Promise<{ rows: T[] }>,
+  id: string,
+): Promise<PreviousApplication | null> {
+  const { rows } = await query<{ id: string; job_id: string | null; job: string | null; created_at: Date }>(
+    `select id::text as id, nullif(job_id, '') as job_id,
+            coalesce(nullif(job_title, ''), nullif(position_interest, ''), nullif(unit_name, '')) as job,
+            created_at
+       from ${tbl} where id = $1::uuid`,
+    [id],
+  );
+  const r = rows[0];
+  return r ? { id: r.id, jobId: r.job_id, jobTitle: r.job, appliedAt: new Date(r.created_at) } : null;
 }

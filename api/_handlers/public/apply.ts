@@ -14,8 +14,9 @@ import { isCallTimePreference } from '../../../src/lib/callTimePreference.js';
 import { splitIrecruitDuplicates } from '../../_lib/irecruitDuplicates.js';
 import { logError, logWarn } from '../../_lib/logger.js';
 import { auditFromAnonymous } from '../../_lib/audit.js';
-import { applicantClientIp, lockAndFindRepeat } from '../../_lib/applicationRepeatGuard.js';
-import { repeatPublicMessage } from '../../../src/lib/applicationRepeat.js';
+import { applicantClientIp, lockAndFindRepeat, previousApplicationById } from '../../_lib/applicationRepeatGuard.js';
+import { repeatAllowedFromYmd, repeatBotPrevious, repeatPublicMessage } from '../../../src/lib/applicationRepeat.js';
+import { getLinkedPublicJob } from './jobs.js';
 import { recordApplicationConsent } from '../../_lib/applicationConsent.js';
 import { appBaseUrlOfRequest, getLineBotConfig, notifyLineBotApplicationCreated, verifyLineUser } from '../../_lib/lineBotSoWork.js';
 import { applyFieldsOfPosting, noAiCallOfPosting } from '../../_lib/applyForms.js';
@@ -258,7 +259,24 @@ export default async function handler(req: ApiReq, res: ApiRes) {
     if ('hit' in outcome && outcome.hit) {
       // link_id = แยกได้ว่าคนจากกลุ่ม FB ไหนโดนกัน (การ์ดกลุ่ม Facebook · 10 พ.ย. 2569)
       logPublicApply(req, 'public_application.repeat_rejected', 'repeat', v, { kind: outcome.hit.kind, link_id: v.linkId ?? null });
-      return sendError(res, 409, 'Conflict', repeatPublicMessage(outcome.hit.kind, outcome.hit.lastAt));
+      /**
+       * บอท LINE (กุญแจถูก) ได้ใบเดิมล่าสุด + เบอร์เจ้าหน้าที่ของงานนั้น ไว้บอกผู้สมัครให้โทรคุยต่อ (ทีมบอทขอ 11 ธ.ค. 2569)
+       * หน้าเว็บได้แค่ข้อความ + วันที่สมัครใหม่ได้ · อ่านใบเดิมไม่ขึ้น = ตอบ 409 แบบเดิม ห้ามทำให้ขารับล้ม
+       */
+      const extra: Record<string, unknown> = { reapply_date: repeatAllowedFromYmd(outcome.hit.lastAt) };
+      if (botKey === 'valid' && outcome.hit.lastId) {
+        try {
+          const prev = await previousApplicationById(dbQuery, outcome.hit.lastId);
+          if (prev) {
+            const job = prev.jobId ? await getLinkedPublicJob(prev.jobId).catch(() => null) : null;
+            const recruiter = job && typeof job === 'object' ? (job as { recruiter_contact?: { name?: string; phone?: string } }).recruiter_contact ?? null : null;
+            extra.previous = repeatBotPrevious(prev, recruiter);
+          }
+        } catch (e) {
+          logWarn('public-apply: อ่านใบเดิมของเบอร์ซ้ำไม่ขึ้น', { error: e instanceof Error ? e.message : String(e) });
+        }
+      }
+      return sendError(res, 409, 'Conflict', repeatPublicMessage(outcome.hit.kind, outcome.hit.lastAt), extra);
     }
     const id = 'id' in outcome ? outcome.id : null;
     if (!id) return sendError(res, 500, 'Failed to submit application');
