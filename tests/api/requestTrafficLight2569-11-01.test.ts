@@ -103,11 +103,8 @@ describe('ลูกศรแนวโน้มการ์ด', () => {
     expect(by.work_status_total.trendPercent).toBeNull();
   });
 
-  it('เปิด Dashboard มาที่เดือนก่อนเต็มเดือน (Choice "เดือนก่อน") ลูกศรขึ้นเลย', () => {
-    // 9 พ.ย. 2569 เดือนนี้ (แทนเดือนก่อน)
-    expect(defaultDashboardDateRange(new Date(2026, 10, 1, 10))).toEqual({ from: '2026-11-01', to: '2026-11-30' });
-    expect(defaultDashboardDateRange(new Date(2027, 0, 15))).toEqual({ from: '2027-01-01', to: '2027-01-31' });
-    expect(defaultDashboardDateRange(new Date(2028, 1, 3))).toEqual({ from: '2028-02-01', to: '2028-02-29' });
+  it('เปิด Dashboard มาที่ ทั้งหมด (เจ้าของ 11 ธ.ค. 2569 Choice) — เหลือหาเท่าหน้าหลัก', () => {
+    expect(defaultDashboardDateRange()).toBeNull();
   });
 
   it('แท่งเข้ามารายเดือนบน hero ไม่ขึ้นกับงวด · เดือนที่ไม่มีใบ = 0', () => {

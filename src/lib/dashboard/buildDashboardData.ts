@@ -457,15 +457,13 @@ export function filterJobsByRequestDate(jobs: JobRequest[], from: string, to: st
 }
 
 /**
- * ช่วงวันที่เริ่มต้นสำหรับ Dashboard = **เดือนนี้เต็มเดือน** (นับตามวันที่ต้องการคน — ใบที่ต้องการปลายเดือนอยู่ในช่วงด้วย)
- * เจ้าของ 9 พ.ย. 2569 Choice "เดือนนี้" ทุกหน้าเหมือนกัน (แทน "เดือนก่อน" ของ 1 พ.ย.) · เหลือหาทั้งระบบยังดูได้ที่ปุ่ม "ทั้งหมด"
+ * ช่วงวันที่เริ่มต้นสำหรับ Dashboard = **ทั้งหมด** (null) — เลขเหลือหาเท่าหน้าหลักตั้งแต่เปิดหน้า
+ * เจ้าของ 11 ธ.ค. 2569 Choice "Dashboard เปิดมาที่ ทั้งหมด" (QA 5 ธ.ค. ข้อ 20/22: เปิดมาที่เดือนนี้แล้ว
+ * เหลือหาไม่เท่าหน้าหลัก และ "ค้าง 30 วันขึ้นไป" ขึ้น 0 เสมอ) · แทน "เดือนนี้" ของ 9 พ.ย. 2569
+ * อยากดูเดือนไหนกด "เดือนนี้" / "เดือนก่อน" / เลือกเดือนในตัวกรอง
  */
-export function defaultDashboardDateRange(now = new Date()): { from: string; to: string } | null {
-  const y = now.getFullYear();
-  const m = now.getMonth() + 1;
-  const last = new Date(y, m, 0).getDate();
-  const mm = String(m).padStart(2, '0');
-  return { from: `${y}-${mm}-01`, to: `${y}-${mm}-${String(last).padStart(2, '0')}` };
+export function defaultDashboardDateRange(): { from: string; to: string } | null {
+  return null;
 }
 
 function trendPercent(current: number, previous: number): number | null {
