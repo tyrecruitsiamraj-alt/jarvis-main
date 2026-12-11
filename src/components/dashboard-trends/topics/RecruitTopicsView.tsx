@@ -74,7 +74,7 @@ const BU_ORDER = ['LBD', 'LBA', 'LM', 'DS', 'SN'];
 
 const fbParts = (c: Record<string, number>): TopicPart[] => [
   { key: 'posted', label: W.posted, tone: 'success', value: c.posted ?? 0 },
-  { key: 'pending', label: W.pending, tone: 'warn', value: (c.pending_approval ?? 0) + (c.waiting ?? 0) },
+  { key: 'pending', label: W.pending, tone: 'warn', value: (c.pending_approval ?? 0) + (c.unconfirmed ?? 0) + (c.waiting ?? 0) },
   { key: 'failed', label: W.failed, tone: 'danger', value: (c.failed ?? 0) + (c.declined ?? 0) },
   { key: 'notTried', label: W.notPosted, tone: 'neutral', value: (c.not_tried_machine ?? 0) + (c.not_tried_account ?? 0) + (c.not_tried_unknown ?? 0) },
   { key: 'removed', label: W.removed, tone: 'orange', value: c.removed ?? 0 },

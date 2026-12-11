@@ -44,6 +44,8 @@ export function soPostBuPicker(overviewBu: string | null, buChoices: string[] | 
 export const SO_POST_STATUS_TONE: Record<string, keyof typeof TONE> = {
   posted: 'success',
   pending_approval: 'warn',
+  // กดโพสต์แล้ว ยังหาโพสต์ในกลุ่มไม่เจอ · So Scraping หาต่อ ≤24 ชม. (11 ธ.ค. 2569) — ยังไม่ใช่ไม่สำเร็จ
+  unconfirmed: 'warn',
   declined: 'danger',
   removed: 'danger',
   failed: 'danger',

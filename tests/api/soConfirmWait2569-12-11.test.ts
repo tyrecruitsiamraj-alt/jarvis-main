@@ -37,3 +37,17 @@ describe('ใบโพสต์รอยืนยันโพสต์', () => {
     expect(readFileSync('src/components/jobs/OrderPostButton.tsx', 'utf8')).toMatch(/soConfirmWaitReason\(req\)/);
   });
 });
+
+describe('สถานะรายกลุ่ม "รอยืนยัน" (unconfirmed) จาก So Scraping', () => {
+  it('การ์ดใบนับเป็น "รอ" · สามช่องยังบวกได้สั่งทั้งหมด', async () => {
+    const { postGroupBuckets } = await import('@/lib/jobPostActions');
+    const b = postGroupBuckets(5, { posted: 2, unconfirmed: 1, pending_approval: 1, failed: 1 });
+    expect(b).toEqual({ posted: 2, waiting: 2, failed: 1 });
+    expect(b.posted + b.waiting + b.failed).toBe(5);
+  });
+
+  it('ป้ายสีเหลือง และหน้าภาพรวม 8 เรื่องนับเข้าช่องรอ', () => {
+    expect(readFileSync('src/components/dashboard-trends/stuck/SoPostGroupsCard.tsx', 'utf8')).toMatch(/unconfirmed: 'warn'/);
+    expect(readFileSync('src/components/dashboard-trends/topics/RecruitTopicsView.tsx', 'utf8')).toMatch(/c\.unconfirmed \?\? 0/);
+  });
+});

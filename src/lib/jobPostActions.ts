@@ -97,7 +97,8 @@ export function summarizeJobPostActions(links: readonly JobPostLinkInput[], orde
  */
 export function postGroupBuckets(total: number, counts: Record<string, number>): { posted: number; waiting: number; failed: number } {
   const posted = counts.posted ?? 0;
-  const waiting = (counts.pending_approval ?? 0) + (counts.waiting ?? 0);
+  // รอยืนยัน (unconfirmed · 11 ธ.ค. 2569) = กดโพสต์แล้ว So Scraping ยังหาโพสต์ต่อ ≤24 ชม. ⇒ นับเป็นรอ ไม่ใช่ไม่สำเร็จ
+  const waiting = (counts.pending_approval ?? 0) + (counts.unconfirmed ?? 0) + (counts.waiting ?? 0);
   return { posted, waiting, failed: Math.max(0, total - posted - waiting) };
 }
 
