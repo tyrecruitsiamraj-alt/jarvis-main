@@ -27,7 +27,7 @@ import {
   type RequestLeadKind,
 } from '@/lib/requestLeadKind';
 import type { ToneKey } from '@/lib/designTokens';
-import type { SlaStatus } from '@/lib/jobSla';
+import { computeJobSla, type SlaStatus } from '@/lib/jobSla';
 
 /**
  * ช่องในตาราง — คีย์ตรงกับ `slaStatus` ของ record บวกสองถังพิเศษ
@@ -134,6 +134,28 @@ export function slaCellOf(record: RequestControlRecord): SlaCellKey {
   return record.slaStatus ?? 'unknown';
 }
 
+/** สถานะใบแบบเดียวกับกล่องบนหน้า Dashboard (ยังไม่ปิด / ปิดแล้ว / ยกเลิก) */
+export type SlaRequestState = 'open' | 'filled' | 'cancelled';
+
+/**
+ * ช่อง SLA จากสถานะใบของกล่องบน (เจ้าของ 12 ธ.ค. 2569 QA ข้อ 22 "ให้ตรงกล่องบน")
+ * เดิมตารางตัดสินจากสถานะ ERP ของตัวเอง ⇒ ใบที่จบแบบได้คนบางส่วนแล้วยกเลิกที่เหลือ ไปอยู่ช่องยังเปิด
+ * ปิด/ยกเลิก/ยังเปิด เลยไม่เท่ากล่องบน (3,509/1,743/349 เทียบ 3,554/1,800/327)
+ * - ยกเลิก = ช่องยกเลิก
+ * - ปิดแล้ว = ปิดทัน/ไม่ทันจากวันปิดใบ · ไม่รู้วันปิด = คิด SLA ไม่ได้ (ห้ามเดาว่าทัน)
+ * - ยังไม่ปิด = เกิน/ใกล้/ยังทันจากวันนี้
+ * - ไม่รู้สถานะ = ตัวตัดสินเดิม
+ */
+export function slaCellOfRequestState(record: RequestControlRecord, state: SlaRequestState | null, today = new Date()): SlaCellKey {
+  if (state === 'cancelled') return 'cancelled';
+  if (state === 'filled') {
+    if (!record.closureDate) return 'unknown';
+    return computeJobSla({ ...record.job, closed_date: record.closureDate }, 'fully_closed', today).slaStatus;
+  }
+  if (state === 'open') return computeJobSla(record.job, 'open', today).slaStatus;
+  return slaCellOf(record);
+}
+
 const emptyCells = (): Record<SlaCellKey, number> => ({
   closed_on_time: 0,
   closed_late: 0,
@@ -178,6 +200,8 @@ export function buildSlaByLeadKind(
   extraUnknown: Partial<Record<RequestLeadKind, number>> = {},
   /** ชนิดใบขอจากชุดของการ์ด (ถ้ามี) — แถวตารางต้องเท่าแถวการ์ดรายชนิดด้วย ไม่ใช่แค่ยอดรวม (29 ต.ค. 2569) */
   kindOf?: (r: RequestControlRecord) => RequestLeadKind | undefined,
+  /** ตัวตัดสินช่อง (ไม่ส่ง = slaCellOf) — หน้า Dashboard ส่งตัวที่อิงสถานะใบของกล่องบน */
+  cellOf: (r: RequestControlRecord) => SlaCellKey = slaCellOf,
 ): SlaByLeadKind {
   const byKind = new Map<RequestLeadKind, Record<SlaCellKey, number>>();
   for (const k of LEAD_KIND_ORDER) byKind.set(k, emptyCells());
@@ -188,7 +212,7 @@ export function buildSlaByLeadKind(
     const kind = kindOf?.(r) ?? computeJobUrgency(r.job, today).kind;
     const cells = byKind.get(kind);
     if (!cells) continue;
-    const cell = slaCellOf(r);
+    const cell = cellOf(r);
     cells[cell] += 1;
   }
 
@@ -227,8 +251,9 @@ export function filterRecordsForSlaCell(
   cell: SlaCellKey,
   today = new Date(),
   kindOf?: (r: RequestControlRecord) => RequestLeadKind | undefined,
+  cellOf: (r: RequestControlRecord) => SlaCellKey = slaCellOf,
 ): RequestControlRecord[] {
-  return records.filter((r) => kindMatches(r, kind, today, kindOf) && slaCellOf(r) === cell);
+  return records.filter((r) => kindMatches(r, kind, today, kindOf) && cellOf(r) === cell);
 }
 
 /** กรองทั้งแถว (ชนิดใบขอเดียว ทุกถัง) — กดชื่อแถว/ช่องรวม · kind null = ทุกชนิด */

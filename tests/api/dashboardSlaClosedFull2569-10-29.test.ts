@@ -25,9 +25,9 @@ describe('ตาราง = ใบชุดเดียวกับการ์�
     expect(t.totalRow.total).toBe(3);
     expect(t.totalRow.cells.unknown).toBe(3);
     const page = read('src/pages/dashboard/SupervisorDashboard.tsx');
-    expect(page).toContain('buildSlaByLeadKind(slaCohort.records, new Date(), slaCohort.extraUnknown, slaCohort.kindOf)');
+    expect(page).toContain('buildSlaByLeadKind(slaCohort.records, new Date(), slaCohort.extraUnknown, slaCohort.kindOf, slaCohort.cellOf)'); // + ตัวตัดสินช่องตามกล่องบน (QA 12 ธ.ค. 2569 ข้อ 22)
     // ใบปิดยังไม่มา = ชุดเดิม (กันช่องคิด SLA ไม่ได้บวมระหว่างรอ)
     expect(page).toContain('if (cohortScope.records.length === 0 || (!period && !closedAllJobs)) {'); // QA 30 ต.ค. 2569 โหมดมีงวดก็ใช้ชุดของการ์ด
-    expect(page).toContain('filterRecordsForSlaCell(slaCohort.records, kind, cell, new Date(), slaCohort.kindOf)');
+    expect(page).toContain('filterRecordsForSlaCell(slaCohort.records, kind, cell, new Date(), slaCohort.kindOf, slaCohort.cellOf)');
   });
 });

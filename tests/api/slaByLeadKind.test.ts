@@ -5,6 +5,7 @@ import {
   buildSlaByLeadKind,
   filterRecordsForLeadKind,
   filterRecordsForSlaCell,
+  slaCellOfRequestState,
 } from '@/lib/dashboard/slaByLeadKind';
 import type { RequestControlRecord } from '@/lib/requestControl';
 import type { SlaStatus } from '@/lib/jobSla';
@@ -215,5 +216,29 @@ describe('slaByLeadKind — drill-down', () => {
     for (const row of t.rows) {
       expect(filterRecordsForLeadKind(records, row.kind, TODAY)).toHaveLength(row.total);
     }
+  });
+});
+
+describe('ช่อง SLA ตามสถานะใบของกล่องบน (QA 12 ธ.ค. 2569 ข้อ 22 · เจ้าของ "ให้ตรงกล่องบน")', () => {
+  // ล่วงหน้า ต้องการ 21 ก.ค. → ครบกำหนด 5 ส.ค.
+  const partial = { ...advance('PRQ-LBD-0001', 'breached', 'partially_filled_cancelled_remaining'), closureDate: '2026-08-20' };
+
+  it('ได้คนบางส่วนแล้วยกเลิกที่เหลือ = ปิดแล้ว คิดทัน/ไม่ทันจากวันปิด (เดิมไปอยู่ช่องเกินกำหนดของใบยังเปิด)', () => {
+    expect(slaCellOfRequestState(partial, 'filled', TODAY)).toBe('closed_late');
+    expect(slaCellOfRequestState({ ...partial, closureDate: '2026-08-01' }, 'filled', TODAY)).toBe('closed_on_time');
+  });
+  it('ปิดแล้วแต่ไม่รู้วันปิด = คิด SLA ไม่ได้ · ยกเลิก = ยกเลิก · ยังไม่ปิด = นับจากวันนี้ · ไม่รู้สถานะ = ตัวเดิม', () => {
+    expect(slaCellOfRequestState({ ...partial, closureDate: null }, 'filled', TODAY)).toBe('unknown');
+    expect(slaCellOfRequestState(advance('PRQ-LBD-0002', 'closed_on_time', 'fully_closed'), 'cancelled', TODAY)).toBe('cancelled');
+    expect(slaCellOfRequestState(advance('PRQ-LBD-0003', 'closed_on_time', 'fully_closed'), 'open', TODAY)).toBe('breached');
+    expect(slaCellOfRequestState(partial, null, TODAY)).toBe('breached');
+  });
+  it('ตารางใช้ตัวตัดสินที่ส่งมา ทั้งเลขและรายการที่กด', () => {
+    const recs = [partial, advance('PRQ-LBD-0004', 'on_track', 'open')];
+    const cellOf = (r: RequestControlRecord) => slaCellOfRequestState(r, r.id === 'PRQ-LBD-0001' ? 'filled' : 'open', TODAY);
+    const t = buildSlaByLeadKind(recs, TODAY, {}, undefined, cellOf);
+    expect(t.totalRow.cells.closed_late).toBe(1);
+    expect(t.totalRow.cells.breached).toBe(1);
+    expect(filterRecordsForSlaCell(recs, null, 'closed_late', TODAY, undefined, cellOf).map((r) => r.id)).toEqual(['PRQ-LBD-0001']);
   });
 });

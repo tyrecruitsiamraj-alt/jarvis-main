@@ -68,6 +68,8 @@ import {
 } from '@/lib/dashboard/drillDownFilters';
 import {
   buildSlaByLeadKind,
+  slaCellOfRequestState,
+  type SlaRequestState,
   filterRecordsForLeadKind,
   filterRecordsForSlaCell,
   type SlaCellKey,
@@ -1193,6 +1195,7 @@ const SupervisorDashboard: React.FC = () => {
         records: slaControlRecords,
         extraUnknown: {} as Partial<Record<RequestLeadKind, number>>,
         kindOf: undefined as ((r: RequestControlRecord) => RequestLeadKind | undefined) | undefined,
+        cellOf: undefined as ((r: RequestControlRecord) => SlaCellKey) | undefined,
       };
     }
     const keyOfRecord = (r: { requestNo?: string; jobId?: string }) => (r.requestNo ?? '').trim() || (r.jobId ?? '').trim();
@@ -1235,16 +1238,38 @@ const SupervisorDashboard: React.FC = () => {
     // ชนิดใบขอ = ของชุดการ์ด (แถวตารางเท่าแถวการ์ดรายชนิด)
     const kindOf = (r: RequestControlRecord) =>
       wanted.get(r.requestNo) ?? wanted.get(r.id) ?? wanted.get(alias.get(r.requestNo) ?? alias.get(r.id) ?? '');
-    return { records, extraUnknown, kindOf };
-  }, [cohortScope.records, slaControlRecords, period, closedAllJobs, flowScope, jobsWithoutAgeFilter, scopedClosedJobs]);
+    /**
+     * ช่องปิด/ยกเลิก/ยังเปิด = สถานะใบชุดเดียวกับกล่องบน (เจ้าของ 12 ธ.ค. 2569 QA ข้อ 22 "ให้ตรงกล่องบน")
+     * โหมดทั้งหมดเท่านั้น — โหมดเลือกช่วงกล่องบนนับตามเหตุการณ์ในช่วง คนละเรื่อง
+     */
+    let cellOf: ((r: RequestControlRecord) => SlaCellKey) | undefined;
+    if (!flowScope && data.workOpenRequestIds) {
+      const openSet = new Set(data.workOpenRequestIds);
+      const now = new Date();
+      const states = cohortDoneRequestStates(cohortScope.records, cohortScope.from, cohortScope.to, openSet, toYmdBangkok(now));
+      // คีย์ของกล่องบน = jobId ก่อน · ตารางหาใบด้วยเลขที่ใบหรือ id ⇒ แปลงให้เป็นคีย์เดียวกัน
+      const stateKeyOf = new Map<string, string>();
+      for (const r of cohortScope.records) {
+        const sk = r.jobId?.trim() || r.requestNo?.trim();
+        if (!sk) continue;
+        for (const a of [r.jobId, r.requestNo]) if (a?.trim() && !stateKeyOf.has(a.trim())) stateKeyOf.set(a.trim(), sk);
+      }
+      cellOf = (r) => {
+        const sk = stateKeyOf.get(r.id) ?? stateKeyOf.get(r.requestNo) ?? r.id;
+        const state: SlaRequestState | null = openSet.has(sk) ? 'open' : (states.get(sk)?.kind ?? null);
+        return slaCellOfRequestState(r, state, now);
+      };
+    }
+    return { records, extraUnknown, kindOf, cellOf };
+  }, [cohortScope.records, cohortScope.from, cohortScope.to, slaControlRecords, period, closedAllJobs, flowScope, jobsWithoutAgeFilter, scopedClosedJobs, data.workOpenRequestIds]);
   const slaByLeadKind = useMemo(
-    () => buildSlaByLeadKind(slaCohort.records, new Date(), slaCohort.extraUnknown, slaCohort.kindOf),
+    () => buildSlaByLeadKind(slaCohort.records, new Date(), slaCohort.extraUnknown, slaCohort.kindOf, slaCohort.cellOf),
     [slaCohort],
   );
 
   const handleSlaCellClick = useCallback(
     (kind: RequestLeadKind | null, cell: SlaCellKey, label: string) => {
-      openControlList(`SLA · ${label}`, filterRecordsForSlaCell(slaCohort.records, kind, cell, new Date(), slaCohort.kindOf));
+      openControlList(`SLA · ${label}`, filterRecordsForSlaCell(slaCohort.records, kind, cell, new Date(), slaCohort.kindOf, slaCohort.cellOf));
     },
     [openControlList, slaCohort],
   );
