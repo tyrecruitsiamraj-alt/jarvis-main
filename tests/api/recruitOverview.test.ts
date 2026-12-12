@@ -235,7 +235,7 @@ describe('งานค้างตอนนี้ — อายุนับว�
     expect(b.uncalled).toEqual({ total: 4, d0_3: 1, d4_7: 2, over7: 1, inQueue: 1, badPhone: 1 });
   });
 
-  it('ตอบ AI ว่าสนใจ รอคนโทรต่อ: คนลงมือหลังคำตอบ AI = ไม่ค้าง · อายุนับจากเวลาที่ AI ได้คำตอบ', () => {
+  it('ตอบ AI ว่าสนใจ รอคนโทรต่อ: คนเคยลงมือ (ก่อนหรือหลังคำตอบ AI) = ไม่ค้าง · อายุนับจากเวลาที่ AI ได้คำตอบ · แยกมีคนเก็บชื่อ', () => {
     const yes = (aiH: number, staffH: number | null) => ({
       created_at: hoursAgo(300),
       called: true,
@@ -243,8 +243,8 @@ describe('งานค้างตอนนี้ — อายุนับว�
       ai_at: hoursAgo(aiH),
       staff_last_at: staffH === null ? null : hoursAgo(staffH),
     });
-    const b = mod.toBacklog([yes(23, null), yes(24, null), yes(72, null), yes(96, null), yes(50, 10), { created_at: hoursAgo(5), called: true, ai_outcome: 'declined', ai_at: hoursAgo(4) }], null, NOW.getTime());
-    expect(b.waitingStaff).toEqual({ total: 4, d0: 1, d1_3: 2, over3: 1 });
+    const b = mod.toBacklog([yes(23, null), yes(24, null), { ...yes(72, null), claimed: true }, yes(96, null), yes(50, 10), yes(20, 40), { created_at: hoursAgo(5), called: true, ai_outcome: 'declined', ai_at: hoursAgo(4) }], null, NOW.getTime());
+    expect(b.waitingStaff).toEqual({ total: 4, d0: 1, d1_3: 2, over3: 1, held: 1 });
     expect(b.appointments).toBeNull();
   });
 

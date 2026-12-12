@@ -15,8 +15,14 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { HOME_MAUVE } from '@/lib/designTokens';
 import { requestPathOfJobId } from '@/lib/jobNavigation';
 import type { FunnelStep } from '@/lib/homeOverviewFunnel';
-import { channelStageRows, followUpTodo, isShortRequest, sharesOf } from '@/lib/homeStandard';
-import type { RecruitAppFact, RecruitStaffRow } from '@/lib/recruitOverviewTypes';
+import { channelStageRows, followUpTodoRows, isShortRequest, sharesOf, type TodoRow } from '@/lib/homeStandard';
+import type { RecruitAppFact, RecruitBacklog, RecruitStaffRow } from '@/lib/recruitOverviewTypes';
+import { fetchTodoPeople, type TodoBucket } from '@/lib/recruitOverviewApi';
+import { fetchAftercarePeople } from '@/lib/aftercareApi';
+import { AFTERCARE_TOPIC } from '@/lib/aftercareRounds';
+import { listFollowEntries } from '@/lib/followApi';
+import { aftercareOverduePeople, buildAftercareRealPlans } from '@/lib/aftercarePlanning';
+import { normalizeTrendBu, trendBuFromSiteCode } from '@/lib/trends/bu';
 import type { AiShareWindow } from '@/lib/homeAiShare';
 import type { StuckRequest } from '@/lib/recruitStuck';
 import { fetchRecruitStuck } from '@/lib/recruitStuckApi';
@@ -55,6 +61,8 @@ export type HomeStandardProps = {
   staff: RecruitStaffRow[] | null;
   openJobIds: ReadonlySet<string> | null;
   openNames: (title: string, ids: readonly string[]) => void;
+  /** งานค้างทั้งหมดถึงวันนี้ (ภาพรวม `toBacklog`) — "งานที่ต้องตาม" · null = ยังโหลด */
+  backlog: RecruitBacklog | null;
   openStep: (s: FunnelStep) => void;
   kpis: { money: React.ReactNode; remain: React.ReactNode; apps: React.ReactNode; follow: React.ReactNode; replace: React.ReactNode };
   blocks: { ledger: React.ReactNode; release: React.ReactNode; funnel: React.ReactNode; follow: React.ReactNode; callers: React.ReactNode };
@@ -110,7 +118,39 @@ export default function HomeStandardView(p: HomeStandardProps) {
   const applied = p.funnel?.[0] ?? null;
   const ai = p.funnel?.[1] ?? null;
   const aiPct = applied && ai && applied.value > 0 ? Math.round((ai.value / applied.value) * 100) : null;
-  const todo = useMemo(() => (p.apps ? followUpTodo(p.apps, Date.now()) : null), [p.apps]);
+  // ── งานที่ต้องตาม = ค้างทั้งหมดถึงวันนี้ (QA 12 ธ.ค. 2569 ข้อ 19–20, 23) ──
+  const [aftercare, setAftercare] = useState<{ key: string; n: number | null } | null>(null);
+  useEffect(() => {
+    let alive = true;
+    const want = normalizeTrendBu(p.bu);
+    Promise.all([fetchAftercarePeople(false), listFollowEntries({ topic: AFTERCARE_TOPIC })])
+      .then(([people, calls]) => {
+        const now = new Date();
+        const inBu = want ? people.items.filter((x) => trendBuFromSiteCode(x.site_code) === want) : people.items;
+        const plans = buildAftercareRealPlans(calls.filter((c) => c.topic === AFTERCARE_TOPIC), now);
+        if (alive) setAftercare({ key: p.dataKey, n: aftercareOverduePeople(inBu, plans, now).length });
+      })
+      .catch(() => alive && setAftercare({ key: p.dataKey, n: null }));
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- dataKey มาจาก range/bu ชุดเดียวกัน
+  }, [p.dataKey]);
+  const todo = useMemo(
+    () => followUpTodoRows(p.backlog, aftercare?.key === p.dataKey ? aftercare.n : null),
+    [p.backlog, aftercare, p.dataKey],
+  );
+  const TODO_BUCKET: Record<Exclude<TodoRow['key'], 'aftercareOverdue'>, TodoBucket> = {
+    heldNoCall: 'waiting_held',
+    noHolder: 'waiting_free',
+    apptNoResult: 'overdue_now',
+  };
+  const openTodo = (r: TodoRow) => {
+    if (r.key === 'aftercareOverdue') return navigate('/aftercare');
+    void fetchTodoPeople(TODO_BUCKET[r.key], p.bu)
+      .then((items) => p.openNames(r.label, items.map((x) => x.id)))
+      .catch(() => p.openNames(r.label, []));
+  };
   const topChannels = useMemo(() => {
     if (!p.apps) return null;
     const rows = channelStageRows(p.apps);
@@ -155,10 +195,10 @@ export default function HomeStandardView(p: HomeStandardProps) {
           <section className="min-w-0 space-y-3 rounded-2xl border border-border bg-card p-5" data-testid="hs-todo">
             <h2 className="text-base font-medium">งานที่ต้องตาม</h2>
             <ul className="divide-y divide-border text-sm">
-              {(todo ?? followUpTodo([], 0)).map((r) => (
+              {todo.map((r) => (
                 <li key={r.key} className="flex items-center justify-between gap-3 py-2.5">
                   <span>{r.label}</span>
-                  <HsNum value={todo ? r.value : null} onOpen={() => p.openNames(r.label, r.ids)} className="text-lg" testId={`hs-todo-${r.key}`} />
+                  <HsNum value={r.value} onOpen={() => openTodo(r)} className="text-lg" testId={`hs-todo-${r.key}`} />
                 </li>
               ))}
             </ul>

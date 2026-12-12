@@ -146,10 +146,10 @@ describe('ยอดของเดือน — รายชื่อที่�
     expect(t.reachedByAi + t.reachedByStaff).toBe(t.reached);
   });
 
-  it('🔴 คนโทรต่อแล้ว = ตอบ AI ว่าสนใจ แล้วเจ้าหน้าที่ลงมือ "หลัง" เวลาที่ AI ได้คำตอบ', () => {
+  it('🔴 คนโทรต่อแล้ว = ตอบ AI ว่าสนใจ แล้วเจ้าหน้าที่เคยลงมือ (ก่อนหรือหลังคำตอบ AI ก็ได้ · เจ้าของ 12 ธ.ค. 2569 Choice)', () => {
     const yes = { aiAnswer: 'said_yes' as const, aiAnswerAt: '2026-09-10T04:00:00.000Z', calledByAi: true };
     expect(isStaffFollowed(fact({ ...yes, staffLastAt: '2026-09-10T05:00:00.000Z' }))).toBe(true);
-    expect(isStaffFollowed(fact({ ...yes, staffLastAt: '2026-09-10T03:00:00.000Z' }))).toBe(false);
+    expect(isStaffFollowed(fact({ ...yes, staffLastAt: '2026-09-10T03:00:00.000Z' }))).toBe(true);
     expect(isStaffFollowed(fact({ ...yes }))).toBe(false);
     expect(isStaffFollowed(fact({ aiAnswer: 'said_no', aiAnswerAt: yes.aiAnswerAt, staffLastAt: '2026-09-11T00:00:00.000Z' }))).toBe(false);
   });

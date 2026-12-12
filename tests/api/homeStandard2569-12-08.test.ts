@@ -8,7 +8,7 @@ import {
   channelStageRows,
   dailyStock,
   dayBars,
-  followUpTodo,
+  followUpTodoRows,
   ladderOf,
   monthBars,
   monthsBack,
@@ -73,14 +73,20 @@ const apps: RecruitAppFact[] = [
 ];
 
 describe('งานที่ต้องตาม + โทรทัน 24 ชม. (เดโม "รอเชื่อมประวัติ")', () => {
-  it('งานที่ต้องตาม: มีคนเก็บยังไม่โทร · ยังไม่มีใครเก็บ · นัดเลยวันยังไม่ลงผล', () => {
-    const t = Object.fromEntries(followUpTodo(apps, NOW).map((r) => [r.key, r.value]));
-    expect(t).toEqual({ heldNoCall: 1, noHolder: 1, apptNoResult: 1 });
+  it('งานที่ต้องตาม: ค้างทั้งหมดถึงวันนี้จาก server · มีคนเก็บ + ไม่มีคนเก็บ = รอเจ้าหน้าที่โทร · เลยรอบดูแล (QA 12 ธ.ค. 2569)', () => {
+    const backlog = { uncalled: { total: 0, d0_3: 0, d4_7: 0, over7: 0, inQueue: 0, badPhone: 0 }, waitingStaff: { total: 9, d0: 0, d1_3: 0, over3: 9, held: 4 }, appointments: { overdue: 2, next7: 0 } };
+    const t = Object.fromEntries(followUpTodoRows(backlog, 11).map((r) => [r.key, r.value]));
+    expect(t).toEqual({ heldNoCall: 4, noHolder: 5, apptNoResult: 2, aftercareOverdue: 11 });
   });
   it('4 ถังรวมกัน = คนที่ AI ว่าสนใจ (ขั้นสนใจของเส้นผู้สมัครเดิม)', () => {
     const r = callWithin24h(apps, NOW);
     const by = Object.fromEntries(r.rows.map((x) => [x.key, x.value]));
     expect(by).toEqual({ within: 1, late: 1, waiting: 1, overdue: 1 });
+    // เจ้าหน้าที่ลงมือก่อน AI ได้คำตอบ = โทรทัน (เจ้าของ 12 ธ.ค. 2569 Choice)
+    const before = app({ calledByAi: true, aiAnswer: 'said_yes', aiAnswerAt: '2026-12-06T04:00:00Z', calledByStaff: true, staffLastAt: '2026-12-04T02:00:00Z', claimedBy: 'เอ' });
+    const r2 = callWithin24h([...apps, before], NOW);
+    expect(r2.rows.find((x) => x.key === 'within')!.value).toBe(2);
+    expect(r2.rows.find((x) => x.key === 'overdue')!.value).toBe(1);
     expect(r.total).toBe(buildApplicantFunnel(apps)[2].value);
     expect(r.rows.reduce((n, x) => n + x.value, 0)).toBe(r.total);
   });

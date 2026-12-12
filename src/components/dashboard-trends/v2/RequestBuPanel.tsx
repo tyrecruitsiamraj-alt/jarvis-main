@@ -129,7 +129,14 @@ export default function RequestBuPanel({
    * บรรทัดรอง = จำนวนใบของเรื่องนั้น แบบเดียวกันทุกเรื่อง — หาได้แล้ว = ใบที่ได้คนแล้ว · ยกเลิก = ใบที่มีอัตราถูกยกเลิก
    * (เจ้าของ 20 พ.ย. 2569 "151 อัตรา ปิดครบ 57 ใบคือไร เอาแค่ ปิดได้กี่อัตรา กี่ใบพอ" — เดิมบอกใบปิดครบ/ยกเลิกทั้งใบ อ่านเป็น 151 อัตราจาก 57 ใบ)
    */
-  const subOf = (t: Topic, onlyBu?: string | null) => `${fmt(t.rows.filter((r) => !onlyBu || buKey(r) === onlyBu).length)} ใบ`;
+  /**
+   * 🔴 12 ธ.ค. 2569 เจ้าของ Choice "ใช้ชุดเดียวกับหน้าหลัก" (QA ข้อ 21) — ฝั่งใบของหาได้แล้ว/ยกเลิก = ใบที่ปิดแล้ว/ยกเลิกทั้งใบ (`stuckEquation`)
+   * ⇒ ยกมา + ขอใหม่ − ปิดแล้ว − ยกเลิก = เหลือหา ลงตัวเป็นใบ (1–12 ธ.ค.: 292 + 81 − 35 − 11 = 327) เท่าหน้าหลัก
+   * ใบที่ได้คนแล้วแต่ยังไม่ครบ ขึ้นเป็นบรรทัดเล็กใต้เลขใหญ่ของเรื่องหาได้แล้ว
+   */
+  const reqRowsOf = (t: Topic): readonly StuckMonthRow[] => (eq && t.key === 'filled' ? eq.filled : eq && t.key === 'cancelled' ? eq.cancelled : t.rows);
+  const subOf = (t: Topic, onlyBu?: string | null) =>
+    `${t.key === 'filled' ? 'ปิดแล้ว ' : ''}${fmt(reqRowsOf(t).filter((r) => !onlyBu || buKey(r) === onlyBu).length)} ใบ`;
 
   // ไม่ระบุ BU ขึ้นเฉพาะเมื่อมีใบแบบนั้นจริง (BU อื่นอยู่เสมอ ว่าง = 0)
   // ลำดับคงที่ BU ใหญ่ซ้ายสุด (ภาพรวมจริง 19 พ.ย. 2569 ขึ้น SN DS LM LBA LBD ตามลำดับสิทธิ์ผู้ใช้)
@@ -368,6 +375,11 @@ export default function RequestBuPanel({
                   {fmt(total)}
                 </p>
                 <p className={cn('mt-1 text-sm', DASH.sub)}>อัตรา · {subOf(topic)}</p>
+                {topic.key === 'filled' ? (
+                  <p className={cn('text-xs', DASH.sub)} data-testid="req-bu-filled-any">
+                    ได้คนแล้ว {fmt(topic.rows.length)} ใบ
+                  </p>
+                ) : null}
               </div>
             </div>
 

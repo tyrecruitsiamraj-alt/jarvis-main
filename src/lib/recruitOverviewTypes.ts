@@ -164,7 +164,8 @@ export type RecruitBacklog = {
   /** ยังไม่มีใครโทร — แยกอายุใบ · ในนั้นรอ AI โทรอยู่ / เบอร์ใช้โทรไม่ได้ */
   uncalled: { total: number; d0_3: number; d4_7: number; over7: number; inQueue: number; badPhone: number };
   /** ตอบ AI ว่าสนใจ แต่ยังไม่มีเจ้าหน้าที่โทรต่อ — อายุนับจากเวลาที่ AI ได้คำตอบ */
-  waitingStaff: { total: number; d0: number; d1_3: number; over3: number };
+  /** held = มีคนเก็บชื่อแล้ว (ส่วนที่เหลือ = ยังไม่มีใครเก็บ) · ไม่มีในข้อมูลรุ่นเก่า */
+  waitingStaff: { total: number; d0: number; d1_3: number; over3: number; held?: number };
   /** นัดที่รอบันทึกผลมา/ไม่มา — null = ตารางผลนัดยังไม่พร้อม */
   appointments: { overdue: number; next7: number } | null;
   /** แยกกรุงเทพ+ปริมณฑล / ต่างจังหวัด / ไม่ระบุ ตามจังหวัดของงาน (28 ต.ค. 2569) · ไม่มี = เวอร์ชันเก่า */

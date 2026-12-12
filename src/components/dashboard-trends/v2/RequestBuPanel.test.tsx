@@ -230,3 +230,18 @@ describe('RequestBuPanel', () => {
     expect(screen.queryByTestId('req-bu-month-2026-11')).toBeNull();
   });
 });
+
+describe('ฝั่งใบของหาได้แล้ว/ยกเลิก = ใบปิดแล้ว/ยกเลิกทั้งใบ ชุดเดียวกับหน้าหลัก (QA 12 ธ.ค. 2569 ข้อ 21)', () => {
+  it('ใบได้คนบางส่วนไม่นับเป็นใบปิดแล้ว · ขึ้นเป็นบรรทัดได้คนแล้วแยก', () => {
+    const set = [
+      req('OPL6912001', { state: 'filled', filled: 1, remaining: 0, flow: { carryIn: 0, new: 1, filled: 1, cancelled: 0, remaining: 0 } } as never),
+      req('OPL6912002', { requested: 3, filled: 1, remaining: 2, flow: { carryIn: 0, new: 3, filled: 1, cancelled: 0, remaining: 2 } } as never),
+      req('OPL6912003', { requested: 2, cancelled: 1, remaining: 1, flow: { carryIn: 0, new: 2, filled: 0, cancelled: 1, remaining: 1 } } as never),
+    ];
+    render(<RequestBuPanel rows={set} jobs={null} bus={['LBD']} rangeText="" months={null} today={TODAY} error={null} onOpenRequest={vi.fn()} onNames={vi.fn()} resetKey="k" />);
+    expect(screen.getByTestId('req-bu-number-filled').textContent).toContain('ปิดแล้ว 1 ใบ');
+    expect(screen.getByTestId('req-bu-number-cancelled').textContent).toContain('0 ใบ');
+    fireEvent.click(screen.getByTestId('req-bu-number-filled'));
+    expect(screen.getByTestId('req-bu-filled-any').textContent).toBe('ได้คนแล้ว 2 ใบ');
+  });
+});

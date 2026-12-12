@@ -1,7 +1,7 @@
 import type { FollowEntry } from '@/lib/followApi';
 import type { AftercarePerson } from '@/lib/aftercareApi';
 import { phoneKey } from '@/lib/followDuplicateGuard';
-import { buildAftercareRounds, type AftercareRound } from '@/lib/aftercareRounds';
+import { buildAftercareRounds, presetOverdueSince, type AftercareRound } from '@/lib/aftercareRounds';
 import { followRoundState, type FollowPlanningRound } from '@/lib/followPlanning';
 import { effectiveCallOutcome } from '@/lib/followStaffCall';
 
@@ -212,4 +212,23 @@ export function aftercareRealPlanSummary(plan: AftercareRealPlan): string {
   if (plan.done > 0) parts.push(`มีผลแล้ว ${n(plan.done)}`);
   if (plan.overdue > 0) parts.push(`เลยกำหนด ${n(plan.overdue)}`);
   return parts.join(' · ');
+}
+
+/**
+ * คนที่ "เลยรอบโทร" — นิยามเดียวของหน้าดูแลหลังเริ่มงาน (การ์ดบนหัว) และหน้าหลัก "งานที่ต้องตาม" (QA 12 ธ.ค. 2569 ข้อ 23)
+ * มีแผนจริง (ตั้งสายตอนกดย้าย) = แผนนั้นมีสายเลยกำหนด · ไม่มีแผน = รอบ 3/7/30 วันที่เลยแล้วยังไม่มีผลโทร (`presetOverdueSince`)
+ * นับเฉพาะคนที่ยังเปิดอยู่ (ไม่ปิดดูแล)
+ */
+export function aftercareOverduePeople(
+  people: readonly AftercarePerson[],
+  plans: ReadonlyMap<string, AftercareRealPlan>,
+  now: Date = new Date(),
+): AftercarePerson[] {
+  return people.filter((p) => {
+    if (p.closed_at) return false;
+    const key = phoneKey(p.phone_e164);
+    const plan = key ? (plans.get(key) ?? null) : null;
+    if (plan) return plan.overdue > 0;
+    return presetOverdueSince(p.start_date, p.last_contact?.created_at, now) !== null;
+  });
 }

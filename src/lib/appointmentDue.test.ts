@@ -4,8 +4,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { isAppointmentOverdue } from './appointmentDue';
-import { followUpTodo } from './homeStandard';
-import type { RecruitAppFact } from './recruitOverviewTypes';
+import { followUpTodoRows } from './homeStandard';
 
 // 2 ธ.ค. 2569 14:00 เวลาไทย
 const now = new Date('2026-12-02T07:00:00.000Z');
@@ -29,14 +28,10 @@ describe('isAppointmentOverdue', () => {
 });
 
 describe('การ์ดหน้าหลัก "นัดเลยวันแล้ว" ใช้ตัวเดียวกัน', () => {
-  const fact = (appointmentAt: string | null, attendance: RecruitAppFact['attendance'] = null) =>
-    ({ id: `app-${appointmentAt}`, appointmentAt, attendance }) as unknown as RecruitAppFact;
-  it('นับเฉพาะนัดก่อนวันนี้ที่ยังไม่ลงผล', () => {
-    const rows = followUpTodo(
-      [fact('2026-12-01T03:00:00.000Z'), fact('2026-12-02T03:00:00.000Z'), fact('2026-11-30T03:00:00.000Z', 'showed')],
-      now.getTime(),
-    );
-    expect(rows.find((r) => r.key === 'apptNoResult')?.value).toBe(1);
+  it('หน้าหลักอ่านนัดเลยวันจากงานค้างของ server (ถังเดียวกับภาพรวม · QA 12 ธ.ค. 2569 ข้อ 19)', () => {
+    const backlog = { uncalled: { total: 0, d0_3: 0, d4_7: 0, over7: 0, inQueue: 0, badPhone: 0 }, waitingStaff: { total: 0, d0: 0, d1_3: 0, over3: 0, held: 0 }, appointments: { overdue: 3, next7: 1 } };
+    expect(followUpTodoRows(backlog, null).find((r) => r.key === 'apptNoResult')?.value).toBe(3);
+    expect(followUpTodoRows(null, null).every((r) => r.value === null)).toBe(true);
   });
   it('SQL ฝั่ง server ใช้เที่ยงคืนวันนี้เวลาไทย · ป๊อปรายชื่อมีวันนัด · ที่นัด', () => {
     const sql = readFileSync('api/_lib/applicantOverviewSql.ts', 'utf8');

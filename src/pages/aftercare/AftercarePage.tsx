@@ -41,6 +41,7 @@ import AftercareContactPanel from '@/components/aftercare/AftercareContactPanel'
 import {
   aftercareMissingStartDate,
   aftercareRealPlanSummary,
+  aftercareOverduePeople,
   buildAftercareRealPlans,
 } from '@/lib/aftercarePlanning';
 import { phoneKey } from '@/lib/followDuplicateGuard';
@@ -171,15 +172,11 @@ const AftercarePage: React.FC = () => {
     () => open.filter((p) => !p.start_date && !realPlanOf(p)),
     [open, realPlanOf],
   );
+  /** นิยามเดียวกับหน้าหลัก "งานที่ต้องตาม" (`aftercareOverduePeople`) */
   const overdueCount = useMemo(
-    () =>
-      open.filter((p) => {
-        const plan = realPlanOf(p);
-        if (plan) return plan.overdue > 0;
-        return presetOverdueSince(p.start_date, p.last_contact?.created_at, now) !== null;
-      }).length,
+    () => aftercareOverduePeople(open, realPlans, now).length,
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [open, realPlanOf],
+    [open, realPlans],
   );
 
   const { pageItems, bar } = useListPagination(shown);

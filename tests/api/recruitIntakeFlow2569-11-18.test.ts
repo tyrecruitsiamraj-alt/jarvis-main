@@ -22,7 +22,7 @@ const cohort: RecruitAppFact[] = [
   fact({ calledByAi: true, aiAnswer: 'said_yes', claimedBy: 'คิว', channelLabel: 'Jobthai' }),
   fact({ calledByAi: true, aiAnswer: 'said_yes', aiAnswerAt: '2026-11-17T04:00:00Z', calledByStaff: true, logOk: true, logAt: '2026-11-17T05:00:00Z', staffLastAt: '2026-11-17T05:00:00Z', appointmentAt: '2026-11-19T02:00:00Z', attendance: 'showed', channelLabel: 'Tiktok · Tiktok Live', bringer: 'ว่าน', postSource: 'manual' }),
   fact({ calledByAi: true, aiAnswer: 'said_yes', aiAnswerAt: '2026-11-17T04:00:00Z', calledByStaff: true, staffAnswer: 'no_pickup', staffAnswerAt: '2026-11-17T06:00:00Z', staffLastAt: '2026-11-17T06:00:00Z' }),
-  // สนใจกับ AI ทีหลังที่เจ้าหน้าที่เคยโทร = ยังรอเจ้าหน้าที่โทร (นิยามเดียว 18 พ.ย. 2569)
+  // สนใจกับ AI ทีหลังที่เจ้าหน้าที่เคยโทร = โทรแล้ว (เจ้าของ 12 ธ.ค. 2569 Choice · เดิม 18 พ.ย. นับว่ายังรอ)
   fact({ calledByAi: true, aiAnswer: 'said_yes', aiAnswerAt: '2026-11-17T09:00:00Z', calledByStaff: true, logOk: false, logAt: '2026-11-17T03:00:00Z', staffLastAt: '2026-11-17T03:00:00Z' }),
   fact({ calledByStaff: true, logOk: false, logAt: '2026-11-17T06:00:00Z', referralSource: 'facebook' }),
   fact({ calledByStaff: true, logOk: true, logAt: '2026-11-17T06:00:00Z', appointmentAt: '2026-11-18T02:00:00Z' }),
@@ -38,7 +38,7 @@ describe('รายชื่อเข้ามาไปถึงไหน', () =
     expect(apps.rows.map((r) => [r.label, r.ids.length])).toEqual([['AI โทร', 7], ['ทีมโทรเอง', 2], ['รอ AI โทร', 1], ['ยังไม่โทร', 1]]);
     expect(ai.ids.length).toBe(7);
     expect(ai.rows.find((r) => r.key === 'not_yet')).toBeUndefined();
-    expect(follow.rows.map((r) => r.ids.length)).toEqual([1, 0, 1, 1, 2]);
+    expect(follow.rows.map((r) => r.ids.length)).toEqual([1, 0, 2, 1, 1]);
     expect(self.rows.map((r) => r.ids.length)).toEqual([1, 0, 1]);
     expect(booked.rows.map((r) => r.ids.length)).toEqual([1, 0, 1]);
   });

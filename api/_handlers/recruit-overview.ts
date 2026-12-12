@@ -259,7 +259,8 @@ export function backlogSql(): string {
          ${CALLED_SQL} as called,
          ${IN_QUEUE_SQL} as in_queue,
          air.outcome as ai_outcome, air.summary as ai_summary, air.reply as ai_reply, air.at as ai_at,
-         ${STAFF_LAST_AT_SQL} as staff_last_at
+         ${STAFF_LAST_AT_SQL} as staff_last_at,
+         (a.claimed_by is not null) as claimed
     from ${APPS} a
     ${appBuJoin('a')}
     ${LATEST_AI_RESULT_LATERAL}
@@ -286,7 +287,8 @@ export function appointmentBacklogSql(): string {
  * การ์ด "ต้องทำ" กดแล้วไปหน้าผู้สมัคร เห็นคนชุดเดียวกับเลขบนการ์ด (เจ้าของ 18 พ.ย. 2569 Choice)
  * ถังพวกนี้คิดจากแถวชุดเดียวกับ `toBacklog` แล้วส่ง id ให้หน้ารายชื่อ — ห้ามเขียนเงื่อนไขซ้ำที่อื่น
  */
-export const BACKLOG_BUCKETS = ['waiting_staff', 'uncalled_now', 'overdue_now'] as const;
+// waiting_held / waiting_free = waiting_staff แยกมีคนเก็บ/ยังไม่มีใครเก็บ — "งานที่ต้องตาม" หน้าหลัก (QA 12 ธ.ค. 2569 ข้อ 19–20 เจ้าของ Choice "ค้างทั้งหมดถึงวันนี้")
+export const BACKLOG_BUCKETS = ['waiting_staff', 'waiting_held', 'waiting_free', 'uncalled_now', 'overdue_now'] as const;
 export type BacklogBucket = (typeof BACKLOG_BUCKETS)[number];
 export const isBacklogBucket = (v: unknown): v is BacklogBucket => typeof v === 'string' && (BACKLOG_BUCKETS as readonly string[]).includes(v);
 
@@ -307,7 +309,14 @@ export async function backlogPeople(kind: BacklogBucket, buSet: BuSet): Promise<
     return pick(rows);
   }
   const { rows } = await dbQuery<Row>(backlogSql(), [buSet]);
-  return pick(rows.filter((r) => (kind === 'uncalled_now' ? !bool(r.called) : isWaitingStaffRow(r))));
+  const held = (r: Row) => bool(r.claimed);
+  return pick(
+    rows.filter((r) => {
+      if (kind === 'uncalled_now') return !bool(r.called);
+      if (!isWaitingStaffRow(r)) return false;
+      return kind === 'waiting_held' ? held(r) : kind === 'waiting_free' ? !held(r) : true;
+    }),
+  );
 }
 
 export async function backlogIds(kind: BacklogBucket, buSet: BuSet): Promise<string[]> {
@@ -729,7 +738,7 @@ export function toBacklog(
   regionOf: (jobId: string | null) => Region = () => 'unknown',
 ): RecruitBacklog {
   const uncalled = { total: 0, d0_3: 0, d4_7: 0, over7: 0, inQueue: 0, badPhone: 0 };
-  const waitingStaff = { total: 0, d0: 0, d1_3: 0, over3: 0 };
+  const waitingStaff = { total: 0, d0: 0, d1_3: 0, over3: 0, held: 0 };
   const regions = { uncalled: emptyRegionCount(), waitingStaff: emptyRegionCount(), appointments: apptRows ? emptyRegionCount() : null };
   const regionRows = {
     uncalled: { d0_3: emptyRegionCount(), d4_7: emptyRegionCount(), over7: emptyRegionCount() },
@@ -753,6 +762,7 @@ export function toBacklog(
     if (!isWaitingStaffRow(r)) continue;
     const aiAt = iso(r.ai_at);
     waitingStaff.total += 1;
+    if (bool(r.claimed)) waitingStaff.held += 1;
     const reg = regionOf(jobOf(r));
     regions.waitingStaff[reg] += 1;
     const d = fullDays(aiAt, now);

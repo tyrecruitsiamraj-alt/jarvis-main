@@ -54,7 +54,7 @@ export type ApplicantNameRow = {
 };
 
 /** คนของการ์ด "ต้องทำ" + BU (เจ้าของ 19 พ.ย. 2569) — ตัวนับเดียวกับเลขบนการ์ด */
-export type TodoBucket = 'waiting_staff' | 'uncalled_now' | 'overdue_now';
+export type TodoBucket = 'waiting_staff' | 'waiting_held' | 'waiting_free' | 'uncalled_now' | 'overdue_now';
 export async function fetchTodoPeople(todo: TodoBucket, bu: string | null): Promise<Array<{ id: string; bu: string | null }>> {
   const qs = new URLSearchParams({ todo });
   if (bu) qs.set('bu', bu);

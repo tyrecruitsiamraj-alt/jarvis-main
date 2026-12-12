@@ -176,3 +176,17 @@ describe('ข้อ 17 — Gen link นับเฉพาะลิงก์โ�
     expect(s.match(/manualLinkSql\('l', 'p', ORDERS\)/g)?.length).toBe(5);
   });
 });
+
+describe('ข้อ 23 · ดูแลหลังเริ่มงาน เลยรอบโทร = นิยามเดียวสองหน้า', () => {
+  it('ไม่มีแผน + เลยรอบ 3 วันยังไม่ลงผล = เลยรอบ · ปิดดูแลแล้วไม่นับ · หน้าหลักกับหน้าดูแลใช้ตัวเดียวกัน', async () => {
+    const { aftercareOverduePeople } = await import('@/lib/aftercarePlanning');
+    const now = new Date('2026-12-12T03:00:00Z');
+    const person = (o: Record<string, unknown>) => ({ phone_e164: '+66810000001', full_name: 'สมมติ ทดสอบ', unit_name: null, site_code: '69LBD001', start_date: '2026-10-01', source: 'manual', from_follow_id: null, note: null, moved_by_name: null, closed_at: null, closed_reason: null, created_at: null, ...o }) as never;
+    const list = [person({}), person({ phone_e164: '+66810000002', closed_at: '2026-11-01T00:00:00Z' })];
+    expect(aftercareOverduePeople(list, new Map(), now)).toHaveLength(1);
+    const page = readFileSync('src/pages/aftercare/AftercarePage.tsx', 'utf8');
+    const home = readFileSync('src/components/home-standard/HomeStandardView.tsx', 'utf8');
+    expect(page).toContain('aftercareOverduePeople(open, realPlans, now)');
+    expect(home).toContain('aftercareOverduePeople(inBu, plans, now)');
+  });
+});

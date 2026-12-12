@@ -1118,6 +1118,7 @@ const HomeOverviewPage: React.FC<{
           staff={roNow?.staff ?? null}
           openJobIds={openJobIds}
           openNames={openNames}
+          backlog={roNow?.backlog ?? null}
           openStep={openStep}
           kpis={{ money: kpiMoney, remain: kpiRemain, apps: kpiApps, follow: kpiFollow, replace: kpiReplace }}
           blocks={{ ledger: ledgerCard, release: releaseCard, funnel: funnelCard, follow: followCard, callers: callersCard }}

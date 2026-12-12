@@ -7,14 +7,13 @@
  * - งานรายคน = `/api/staff-activity` (นิยามเดียวกับแท็บงานรายคน)
  * ไฟล์นี้ pure — เทสต์ `tests/api/homeStandard2569-12-08.test.ts` (ทุกก้อนบวกลงตัว)
  */
-import type { RecruitAppFact } from './recruitOverviewTypes';
+import type { RecruitAppFact, RecruitBacklog } from './recruitOverviewTypes';
 import type { StuckDailyRow, StuckRequest } from './recruitStuck';
 import type { StaffActivityKind, StaffActivityRow } from './staffActivity';
 import { buildApplicantFunnel, FUNNEL_CHANNELS, funnelChannelOf, type FunnelChannel } from './homeOverviewFunnel';
 import { normalizeTrendBu } from './trends/bu';
 import { NO_PROVINCE } from './recruitRequestTab';
 import type { ProportionItem } from './homeProportion';
-import { isAppointmentOverdue } from './appointmentDue';
 import { AGE_BUCKETS, dimValueOf, GENDER_LABEL, GENDER_UNKNOWN, HOME_UNKNOWN } from './recruitAudience';
 
 export { NO_PROVINCE };
@@ -37,18 +36,20 @@ export type IdRow = { key: string; label: string; value: number; ids: string[] }
 const idRow = (key: string, label: string, list: readonly RecruitAppFact[]): IdRow => ({ key, label, value: list.length, ids: idsOf(list) });
 
 /**
- * งานที่ต้องตาม (การ์ดบนสุด) — เดโมเขียน "พบผู้ถือ ยังไม่พบผลโทรหลัง AI" ฯลฯ จากไฟล์นิ่ง · ที่นี่ใช้ข้อมูลสด
- * 1) AI ว่าสนใจ มีคนเก็บชื่อแล้ว ยังไม่มีคนโทร · 2) AI ว่าสนใจ ยังไม่มีใครเก็บชื่อ ยังไม่มีคนโทร · 3) นัดก่อนวันนี้ ยังไม่ลงผลมา/ไม่มา (11 ธ.ค. 2569)
+ * งานที่ต้องตาม (การ์ดบนสุด) — **ค้างทั้งหมดถึงวันนี้ ไม่ตัดตามช่วงวันกรอก** (QA 12 ธ.ค. 2569 ข้อ 19–20 เจ้าของ Choice "ค้างทั้งหมดถึงวันนี้")
+ * เลขชุดเดียวกับการ์ด "ต้องทำ" ของภาพรวม (`toBacklog` · กดดูชื่อ = `?todo=` ถังเดียวกัน) · ดูแลหลังเริ่มงานเลยรอบ (ข้อ 23) = นิยามเดียวกับหน้าดูแล
+ * 1) AI ว่าสนใจ มีคนเก็บชื่อแล้ว ยังไม่โทร · 2) AI ว่าสนใจ ยังไม่มีใครเก็บชื่อ · 3) นัดเลยวัน ยังไม่ลงผล · 4) ดูแลหลังเริ่มงาน เลยรอบโทร
+ * null = ยังโหลด/อ่านไม่ได้ (ขึ้นขีด ไม่ขึ้น 0)
  */
-export function followUpTodo(apps: readonly RecruitAppFact[], nowMs: number): IdRow[] {
-  const waiting = interestedOf(apps).filter((f) => !f.calledByStaff);
-  const held = waiting.filter((f) => Boolean(f.claimedBy));
-  const free = waiting.filter((f) => !f.claimedBy);
-  const pastAppt = apps.filter((f) => isAppointmentOverdue(f.appointmentAt, new Date(nowMs)) && !f.attendance);
+export type TodoRow = { key: 'heldNoCall' | 'noHolder' | 'apptNoResult' | 'aftercareOverdue'; label: string; value: number | null };
+export function followUpTodoRows(backlog: RecruitBacklog | null, aftercareOverdue: number | null): TodoRow[] {
+  const w = backlog?.waitingStaff ?? null;
+  const held = w && typeof w.held === 'number' ? w.held : null;
   return [
-    idRow('heldNoCall', 'AI ว่าสนใจ มีคนเก็บชื่อแล้ว ยังไม่โทร', held),
-    idRow('noHolder', 'AI ว่าสนใจ ยังไม่มีใครเก็บชื่อ', free),
-    idRow('apptNoResult', 'นัดเลยวันแล้ว ยังไม่ลงผลมา/ไม่มา', pastAppt),
+    { key: 'heldNoCall', label: 'AI ว่าสนใจ มีคนเก็บชื่อแล้ว ยังไม่โทร', value: held },
+    { key: 'noHolder', label: 'AI ว่าสนใจ ยังไม่มีใครเก็บชื่อ', value: w && held !== null ? w.total - held : null },
+    { key: 'apptNoResult', label: 'นัดเลยวันแล้ว ยังไม่ลงผลมา/ไม่มา', value: backlog?.appointments?.overdue ?? null },
+    { key: 'aftercareOverdue', label: 'ดูแลหลังเริ่มงาน เลยรอบโทร', value: aftercareOverdue },
   ];
 }
 
@@ -67,7 +68,10 @@ export function callWithin24h(apps: readonly RecruitAppFact[], nowMs: number): {
       continue;
     }
     const first = f.staffFirstAt ? Date.parse(f.staffFirstAt) : NaN;
-    if (Number.isFinite(first)) (first - start <= limit ? b.within : b.late).push(f);
+    // เจ้าหน้าที่ลงมือไปก่อน AI ได้คำตอบ = โทรทัน (เจ้าของ 12 ธ.ค. 2569 Choice · QA ข้อ 20 — เดิมตก "ยังไม่โทร")
+    const before = !Number.isFinite(first) && f.staffLastAt ? Date.parse(f.staffLastAt) <= start : false;
+    if (before) b.within.push(f);
+    else if (Number.isFinite(first)) (first - start <= limit ? b.within : b.late).push(f);
     else (nowMs - start < limit ? b.waiting : b.overdue).push(f);
   }
   const rows = [
