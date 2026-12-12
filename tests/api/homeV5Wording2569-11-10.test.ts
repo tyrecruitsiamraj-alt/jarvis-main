@@ -61,6 +61,6 @@ describe('หน้าหลักโฉม Codex ไม่มีภาษา AI
     expect(page).toContain('title="ใบขอเข้า-ปิด"');
     expect(page).toContain('title="สถานะประกาศใบขอใหม่"');
     expect(page).toContain('title="ผู้สมัครถึงวันนัด"');
-    expect(page).toContain('title="AI และคนโทร"');
+    expect(page).toContain('title="สายติดตาม · AI และคนโทร (สาย)"'); // QA 12 ธ.ค. 2569 ข้อ 24 บอกเรื่องและหน่วย
   });
 });

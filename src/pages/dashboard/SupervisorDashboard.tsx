@@ -990,6 +990,7 @@ const SupervisorDashboard: React.FC = () => {
       const todayYmd = toYmdBangkok(new Date());
       const cohortKind = done.kind === 'filled' ? 'closed' : 'cancelled';
       let drill: ReturnType<typeof buildCohortDrillDown>;
+      let movedPositions = 0;
       if (flowScope) {
         // สมการเดียว: รายการ = ใบที่มีอัตราหาได้/ยกเลิกในช่วง ชุดเดียวกับเลขบนกล่อง · ล่วงหน้าใช้ตัวตัดสินเดียวกับกล่อง
         const advanceOf = workFlowAdvanceOf(jobsWithoutAgeFilter, new Date(), todayYmd);
@@ -1013,7 +1014,10 @@ const SupervisorDashboard: React.FC = () => {
             return Boolean(st && st.kind === done.kind && (!done.advance || st.advance));
           };
           const rows = drill.rows.filter(keep);
-          drill = { ...drill, rows, positions: rows.reduce((n, r) => n + r.positions, 0) };
+          const kept = rows.reduce((n, r) => n + r.positions, 0);
+          // อัตรานับเหมือนเดิม (เลขบนกล่อง) — ส่วนที่อยู่ในใบสถานะอื่นบอกไว้ใต้รายการ ไม่ให้เลขต่างกันเงียบ ๆ
+          movedPositions = drill.rows.reduce((n, r) => n + r.positions, 0) - kept;
+          drill = { ...drill, rows, positions: kept };
         }
       }
       let panel = buildCohortLeadPanel(drill.rows, (row) => {
@@ -1029,7 +1033,16 @@ const SupervisorDashboard: React.FC = () => {
           () => true,
         );
       }
-      const note = drill.positionsWithoutRequestNo > 0 ? `ไม่มีเลขที่ใบ ${drill.positionsWithoutRequestNo.toLocaleString('th-TH')} อัตรา` : null;
+      const moved =
+        movedPositions > 0
+          ? done.kind === 'filled'
+            ? `ได้คนอีก ${movedPositions.toLocaleString('th-TH')} อัตราอยู่ในใบที่ยังไม่ปิด`
+            : `ยกเลิกอีก ${movedPositions.toLocaleString('th-TH')} อัตราอยู่ในใบที่ยังไม่ปิดหรือใบที่ปิดแล้ว`
+          : null;
+      const note =
+        [drill.positionsWithoutRequestNo > 0 ? `ไม่มีเลขที่ใบ ${drill.positionsWithoutRequestNo.toLocaleString('th-TH')} อัตรา` : null, moved]
+          .filter(Boolean)
+          .join(' · ') || null;
       return { kpiId, label: done.advance ? `ล่วงหน้า · ${label}` : label, panel, amountLabel: LEAD_AMOUNT_LABEL[cohortKind], note };
     }
     const statusFromCohort = Boolean(period) && cohortReady && (kpiId === 'work_status_total' || kpiId === 'work_status_none');

@@ -1048,8 +1048,9 @@ const HomeOverviewPage: React.FC<{
                   </div>
                 </V5Card>
     );
+    // QA 12 ธ.ค. 2569 ข้อ 24 — เลขชุดนี้ = สายติดตามก่อนเริ่มงาน/ส่งคนแทน ไม่ใช่รายชื่อที่ AI คัดกรอง (การ์ดบน 2,301 รายชื่อ) ⇒ ป้ายบอกเรื่องและหน่วย
     const callersCard = (
-                <V5Card title="AI และคนโทร" testId="v5-callers">
+                <V5Card title="สายติดตาม · AI และคนโทร (สาย)" testId="v5-callers">
                   <table className="w-full text-sm">
                     <thead>
                       <tr className="border-b border-border text-xs text-muted-foreground">

@@ -170,7 +170,8 @@ const BoardReleaseHeader: React.FC<BoardReleaseHeaderProps> = ({
         <LaneCell
           laneKey="all"
           count={ledger.all}
-          sub={totalOpen != null && totalOpen !== ledger.all ? `กำลังดำเนินการสรรหา · จาก ${th(totalOpen)} ใบเปิด` : undefined}
+          // บอกว่าตัดอะไรออก (QA 12 ธ.ค. 2569 ข้อ 27 — เดิม "จาก 327 ใบเปิด" ไม่บอกว่าอีก 155 ใบหายไปไหน)
+          sub={totalOpen != null && totalOpen !== ledger.all ? `เฉพาะกำลังดำเนินการสรรหา · ใบเปิด ${th(totalOpen)} − สถานะอื่น ${th(totalOpen - ledger.all)}` : undefined}
           active={lane === null || lane === 'all'}
           onClick={() => onLaneChange(null)}
         />

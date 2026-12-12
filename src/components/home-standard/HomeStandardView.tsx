@@ -13,6 +13,7 @@ import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { HOME_MAUVE } from '@/lib/designTokens';
+import { METRICS } from '@/lib/metricDictionary';
 import { requestPathOfJobId } from '@/lib/jobNavigation';
 import type { FunnelStep } from '@/lib/homeOverviewFunnel';
 import { channelStageRows, followUpTodoRows, isShortRequest, sharesOf, type TodoRow } from '@/lib/homeStandard';
@@ -183,7 +184,9 @@ export default function HomeStandardView(p: HomeStandardProps) {
             </span>
             <span className="space-y-2">
               <span className="flex items-center justify-between gap-2 text-sm">
-                <span>AI โทรแล้ว {hsNum(ai?.value)} รายชื่อ</span>
+                <span title={METRICS['home.hero_ai_called'].what}>
+                  {METRICS['home.hero_ai_called'].label} {hsNum(ai?.value)} {METRICS['home.hero_ai_called'].unit}
+                </span>
                 <span className="tabular-nums">{aiPct == null ? '—' : `${aiPct}%`}</span>
               </span>
               <span className={cn('block h-1.5 overflow-hidden rounded-full', HOME_MAUVE.heroTrack)}>
