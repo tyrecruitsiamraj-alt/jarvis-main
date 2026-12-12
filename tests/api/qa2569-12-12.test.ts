@@ -190,3 +190,15 @@ describe('ข้อ 23 · ดูแลหลังเริ่มงาน เ�
     expect(home).toContain('aftercareOverduePeople(inBu, plans, now)');
   });
 });
+
+describe('ข้อ 22 · ช่วงของ Dashboard ครอบใบเปิดที่ต้องการคนเดือนหน้า', () => {
+  it('ใบเปิดต้องการคน ก.พ. 2570 = ปลายช่วงขยายถึงสิ้น ก.พ. · ไม่มีใบเลยปีนี้ = จบสิ้นเดือนนี้เหมือนเดิม', async () => {
+    const { resolveOpenStockTrendRange } = await import('@/lib/dashboard/buildDashboardData');
+    const now = new Date('2026-12-12T03:00:00Z');
+    const job = (required_date: string) => ({ id: `siamraj-sql:OPL69120${required_date.slice(5, 7)}`, required_date, request_date: '2026-12-11' }) as never;
+    expect(resolveOpenStockTrendRange([job('2026-12-20')], now).to).toBe('2026-12-31');
+    const r = resolveOpenStockTrendRange([job('2026-12-20'), job('2027-02-03')], now);
+    expect(r.from).toBe('2026-01-01');
+    expect(r.to).toBe('2027-02-28');
+  });
+});

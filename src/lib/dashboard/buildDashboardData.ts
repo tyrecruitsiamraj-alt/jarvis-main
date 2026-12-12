@@ -429,16 +429,20 @@ export function resolveOpenStockTrendRange(
 } {
   const ytd = resolveYearToDateTrendRange(now);
   let earliest = ytd.from;
+  // ปลายช่วงต้องครอบใบเปิดที่ต้องการคนเดือนหน้าด้วย (QA 12 ธ.ค. 2569 ข้อ 22 — ใบล่วงหน้า ม.ค.–ก.พ. 2570
+  // 46 ใบ / 53 อัตรา หลุดจากการ์ดชนิดใบขอ ทั้งที่การ์ดใบขอทั้งหมดนับ)
+  let latest = ytd.to;
   for (const j of openJobs) {
     const ymd = dashboardCohortYmd(j);
     if (ymd && ymd < earliest) earliest = `${ymd.slice(0, 7)}-01`;
+    if (ymd && ymd > latest) latest = toYmdLocal(endOfMonth(parseISO(ymd)));
   }
-  if (earliest >= ytd.from) return ytd;
+  if (earliest >= ytd.from && latest <= ytd.to) return ytd;
   const fromDate = parseISO(earliest);
-  const toDate = parseISO(ytd.to);
+  const toDate = parseISO(latest);
   return {
     from: earliest,
-    to: ytd.to,
+    to: latest,
     label: `${monthYearTh(fromDate)} – ${monthYearTh(toDate)}`,
   };
 }
