@@ -29,7 +29,7 @@ import { buildCohortDrillDown, type CohortDrillKpi } from '@/lib/dashboard/cohor
 import { isPrequestJob } from '@/lib/publicJobVisibility';
 import { LEAD_AMOUNT_LABEL, NO_STATUS_LABEL, buildCohortLeadPanel, buildStatusLeadPanel, filterLeadPanel } from '@/lib/dashboard/statusLeadPanel';
 import { WORK_STATUS_ADVANCE_ID, WORK_STATUS_DUE_ID, advanceStatusBoxId, isAdvanceStatusBoxId, jobInWorkStatusBox, parseWorkDoneBoxId, parseWorkTopTotalId } from '@/lib/dashboard/workStatusBox';
-import { buildWorkMonths, isAdvanceNotDueRecord } from '@/lib/dashboard/throughput';
+import { buildWorkMonths, cohortDoneRequestStates, isAdvanceNotDueRecord } from '@/lib/dashboard/throughput';
 import {
   buildFlowMonths,
   scopeWorkFlowMonths,
@@ -1005,6 +1005,16 @@ const SupervisorDashboard: React.FC = () => {
           to,
           cohortKind,
         );
+        // ใบละสถานะเดียว ชุดเดียวกับเลขใบบนกล่อง (เจ้าของ 12 ธ.ค. 2569 · QA ข้อ 22) — ใบเปิดไม่ขึ้นในปิดแล้ว/ยกเลิก
+        if (!doneScope && data.workOpenRequestIds) {
+          const states = cohortDoneRequestStates(cohortScope.records, from, to, new Set(data.workOpenRequestIds), todayYmd);
+          const keep = (row: { jobId: string | null; requestNo: string }) => {
+            const st = states.get(row.jobId || row.requestNo);
+            return Boolean(st && st.kind === done.kind && (!done.advance || st.advance));
+          };
+          const rows = drill.rows.filter(keep);
+          drill = { ...drill, rows, positions: rows.reduce((n, r) => n + r.positions, 0) };
+        }
       }
       let panel = buildCohortLeadPanel(drill.rows, (row) => {
         const feedJob = (row.jobId ? jobById.get(row.jobId) : undefined) ?? jobById.get(row.requestNo);
@@ -1057,7 +1067,7 @@ const SupervisorDashboard: React.FC = () => {
           })();
     const pickLabel = !(kpiId in WORK_STATUS_OF_KPI) ? label : isAdvanceStatusBoxId(kpiId) ? `ล่วงหน้า · ${label}` : `สถานะ ${label}`;
     return { kpiId, label: pickLabel, panel: buildStatusLeadPanel(jobs), amountLabel: LEAD_AMOUNT_LABEL.remaining, note: null };
-  }, [statusPick, period, dateRange, jobsWithoutAgeFilter, cohortScope, doneScope, flowScope, flowMonthsScope, jobById]);
+  }, [statusPick, period, dateRange, jobsWithoutAgeFilter, cohortScope, doneScope, flowScope, flowMonthsScope, jobById, data.workOpenRequestIds]);
 
   const handleKpiClick = useCallback(
     (kpiId: string, label: string, expectedRequests?: number | null) => {

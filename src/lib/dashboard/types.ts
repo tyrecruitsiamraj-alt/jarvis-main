@@ -320,6 +320,8 @@ export type DashboardData = {
   /** แถวบนสุด ใบขอทั้งหมด · ปิดแล้ว · ยกเลิก ของสถานะทำงาน / ของแถวล่วงหน้า (23 พ.ย. 2569) */
   workStatusTopKpis?: DashboardKpi[];
   workStatusAdvanceTopKpis?: DashboardKpi[];
+  /** id ใบที่ยังเปิด (ชุดเดียวกับ "ยังไม่ปิด") — รายการกล่องปิดแล้ว/ยกเลิกตัดใบพวกนี้ออก ใบละสถานะเดียว (12 ธ.ค. 2569) */
+  workOpenRequestIds?: string[];
   /** โหมดทั้งหมด: ยังเปิดในช่วง → เหลือหา แตกส่วนต่างให้เห็น (31 ต.ค. 2569 · `remainingBridge.ts`) */
   remainingBridge?: RemainingBridge;
   activityTrend: DashboardActivityTrendPoint[];

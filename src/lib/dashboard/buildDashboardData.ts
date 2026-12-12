@@ -50,6 +50,7 @@ import {
   jobsToThroughputRecords,
   sumThroughputInRange,
   sumCohortStockByRequestDate,
+  cohortDoneRequestStates,
   sumCohortDoneByAdvance,
   sumDoneByEvent,
   type DoneEventInform,
@@ -1452,15 +1453,17 @@ export function buildDashboardData(
   const advanceRest = workStatusRows.advance[0];
   const openIds = openRemainingJobs.map((j) => String(j.id));
   const advanceOpenIds = openRemainingJobs.filter((j) => isAdvanceStatusBoxId(workStatusBoxIdOf(j, today))).map((j) => String(j.id));
+  // ใบละสถานะเดียว (เจ้าของ 12 ธ.ค. 2569 · QA ข้อ 22) — ใบที่ยังเปิดอยู่ไม่นับเป็นใบปิดแล้ว/ยกเลิก
   const workTop = buildWorkTopKpis(
-    sumCohortDoneByAdvance(throughputRecords, periodFrom, periodTo, todayYmd),
+    sumCohortDoneByAdvance(throughputRecords, periodFrom, periodTo, todayYmd, new Set(openIds)),
     {
       all: { positions: statusTotal.value, requests: statusTotal.secondaryCount ?? 0 },
       advance: { positions: advanceRest.value, requests: advanceRest.secondaryCount ?? 0 },
     },
     {
       all: period && cohortStock ? cohortStock.requestCount : new Set([...openIds, ...doneKeys.all]).size,
-      advance: new Set([...advanceOpenIds, ...doneKeys.advance]).size,
+      // ใบละสถานะเดียว: ใบเปิดล่วงหน้า + ใบที่จบแล้วของชุดล่วงหน้า (ใบเปิดชุดหลักที่มีแถวล่วงหน้าไม่นับซ้ำ)
+      advance: advanceOpenIds.length + [...cohortDoneRequestStates(throughputRecords, periodFrom, periodTo, new Set(openIds), todayYmd).values()].filter((x) => x.advance).length,
     },
     period ? 'ต้องการคนในช่วงที่เลือก' : 'ต้องการคนในช่วงแนวโน้ม',
     period && trend?.doneEvents ? sumDoneByEvent(trend.doneEvents.records, trend.doneEvents.informs, periodFrom, periodTo, todayYmd) : null,
@@ -1489,6 +1492,7 @@ export function buildDashboardData(
     workStatusKpis: workStatusRows.main,
     workStatusAdvanceKpis: workStatusRows.advance,
     workStatusTopKpis: workTop.main,
+    workOpenRequestIds: openIds,
     workStatusAdvanceTopKpis: workTop.advance,
     remainingBridge,
     activityTrend,

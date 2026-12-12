@@ -270,7 +270,44 @@ export function isAdvanceNotDueRecord(r: Pick<ThroughputRecord, 'leadKind' | 're
   return r.leadKind === 'advance' && required.length === 10 && required > todayYmd;
 }
 
-export function sumCohortDoneByAdvance(records: ThroughputRecord[], from: string, to: string, todayYmd: string): CohortDoneSplit {
+/**
+ * สถานะของใบที่จบแล้ว ใบละสถานะเดียว (เจ้าของ 12 ธ.ค. 2569 Choice "ใบละสถานะเดียว แบบหน้าหลัก" · QA ข้อ 22)
+ * ใบที่ยังเปิด (`openKeys`) ไม่อยู่ในนี้ · ปิดแล้ว = จบและได้คนอย่างน้อย 1 · ยกเลิก = จบโดยไม่ได้คนเลย
+ * ⇒ ยังไม่ปิด + ปิดแล้ว + ยกเลิก = ใบขอทั้งหมด พอดี · คีย์ใบ = id เต็ม › เลขที่ใบ (ตัวเดียวกับ `cohortDoneRequestKeys`)
+ */
+export function cohortDoneRequestStates(
+  records: ThroughputRecord[],
+  from: string,
+  to: string,
+  openKeys: ReadonlySet<string>,
+  todayYmd: string,
+): Map<string, { kind: WorkDoneKind; advance: boolean }> {
+  const out = new Map<string, { kind: WorkDoneKind; advance: boolean }>();
+  for (const r of records) {
+    if (!inYmdRange(r.requestDate, from, to)) continue;
+    const kind = resolveKind(r);
+    if (kind === 'remaining') continue;
+    const key = r.jobId?.trim() || r.requestNo?.trim();
+    if (!key || openKeys.has(key)) continue;
+    const cur = out.get(key);
+    const advance = isAdvanceNotDueRecord(r, todayYmd);
+    if (!cur) out.set(key, { kind, advance });
+    else {
+      if (kind === 'filled') cur.kind = 'filled';
+      if (advance) cur.advance = true;
+    }
+  }
+  return out;
+}
+
+export function sumCohortDoneByAdvance(
+  records: ThroughputRecord[],
+  from: string,
+  to: string,
+  todayYmd: string,
+  /** มี = จำนวนใบนับใบละสถานะเดียว (`cohortDoneRequestStates`) · อัตรายังนับทุกแถวเหมือนเดิม */
+  openKeys?: ReadonlySet<string>,
+): CohortDoneSplit {
   const cell = () => ({ positions: 0, ids: new Set<string>() });
   const acc = { filled: { main: cell(), advance: cell() }, cancelled: { main: cell(), advance: cell() } };
   for (const r of records) {
@@ -280,7 +317,10 @@ export function sumCohortDoneByAdvance(records: ThroughputRecord[], from: string
     const c = acc[kind][isAdvanceNotDueRecord(r, todayYmd) ? 'advance' : 'main'];
     c.positions += r.positionUnits;
     const id = r.requestNo?.trim();
-    if (id) c.ids.add(id);
+    if (id && !openKeys) c.ids.add(id);
+  }
+  if (openKeys) {
+    for (const [key, st] of cohortDoneRequestStates(records, from, to, openKeys, todayYmd)) acc[st.kind][st.advance ? 'advance' : 'main'].ids.add(key);
   }
   const out = (c: ReturnType<typeof cell>): CohortDoneCounts => ({ positions: c.positions, requests: c.ids.size });
   return {
