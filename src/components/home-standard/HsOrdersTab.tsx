@@ -3,7 +3,7 @@
  * - ยอดต่อประเภท/ต่อคน/ต่อวัน = งานรายคน (`/api/staff-activity` · นิยามเดียวกับแท็บงานรายคนของภาพรวม) · BU = BU ของคนทำ
  * - กราฟรายเดือน → รายวัน = 6 เดือนถึงวันสุดท้ายของช่วง (เดือนของช่วง = ยอดบนการ์ดเมื่อเลือกทั้งเดือน)
  * - สถานะ Autopost = สถานะจริงจาก So Scraping (`/api/so-post-groups` แบ่งหน้าที่เซิร์ฟเวอร์) — เดโมขึ้น "—" เพราะไม่มีประวัติ
- * - รายใบขอ = ยอดสะสมของใบ (`/api/job-post-actions`) เฉพาะใบในขอบเขต BU ของหน้า
+ * - รายใบขอ = ยอดสะสมของใบ (`/api/job-post-actions?doer=1`) นับตาม BU ของคนสั่งเหมือนทั้งแท็บ (QA 12 ธ.ค. 2569 ข้อ 10)
  */
 import React, { useEffect, useMemo, useState } from 'react';
 import { Button } from '@/components/ui/button';
@@ -18,6 +18,7 @@ import { fetchJobPostActions } from '@/lib/jobPostActionsApi';
 import type { JobPostActionsSummary } from '@/lib/jobPostActions';
 import type { StuckRequest } from '@/lib/recruitStuck';
 import { requestPathOfJobId } from '@/lib/jobNavigation';
+import { requestNoOf } from '@/lib/jobKeyIndex';
 import { formatYmdTh } from '@/lib/dateTh';
 import { friendlyErrorText } from '@/lib/friendlyError';
 import { dayBars, matchText, monthBars, monthsBack, ORDER_KINDS, orderByBu, orderDayValues, orderPeople, orderTotals, type OrderKind, type OrderPerson } from '@/lib/homeStandard';
@@ -115,26 +116,31 @@ export default function HsOrdersTab({ range, bu, dataKey, stuck }: { range: { fr
   const base = soBase?.key === dataKey ? soBase.d : null;
 
   // ── รายใบขอ (ยอดสะสมของใบ) ──
-  const [byJob, setByJob] = useState<Record<string, JobPostActionsSummary> | null>(null);
+  // นับตาม BU ของคนสั่ง เหมือนทั้งแท็บ (เจ้าของเลือก 12 ธ.ค. 2569 QA ข้อ 10) — เดิมเอาเฉพาะใบใน BU ของใบขอ
+  // เลือก SN แล้วการ์ด Autopost ขึ้นใบ OPL ที่คน SN สั่ง แต่การ์ดนี้ว่าง · ชื่อไซต์/หน่วยงานเติมจากใบที่หน้านี้โหลดไว้ (ค้นหาได้)
+  const [byJob, setByJob] = useState<{ bu: string | null; d: Record<string, JobPostActionsSummary> } | null>(null);
   useEffect(() => {
     let alive = true;
-    fetchJobPostActions()
-      .then((d) => alive && setByJob(d.byJob))
-      .catch(() => alive && setByJob({}));
+    fetchJobPostActions({ bu })
+      .then((d) => alive && setByJob({ bu, d: d.byJob }))
+      .catch(() => alive && setByJob({ bu, d: {} }));
     return () => {
       alive = false;
     };
-  }, []);
+  }, [bu]);
   const [jobQ, setJobQ] = useState('');
   useEffect(() => setJobQ(''), [dataKey]);
   const jobRows = useMemo(() => {
-    if (!byJob || !stuck) return null;
-    return stuck
-      .filter((r) => r.jobId && byJob[r.jobId])
-      .map((r) => ({ r, s: byJob[r.jobId!] }))
-      .filter(({ r }) => matchText(jobQ, r.requestNo, r.siteName, r.unitName))
+    if (!byJob || byJob.bu !== bu) return null;
+    const known = new Map((stuck ?? []).filter((r) => r.jobId).map((r) => [r.jobId!, r]));
+    return Object.entries(byJob.d)
+      .map(([jobId, s]) => {
+        const r = known.get(jobId);
+        return { jobId, requestNo: r?.requestNo ?? requestNoOf(jobId), siteName: r?.siteName ?? null, unitName: r?.unitName ?? null, s };
+      })
+      .filter((x) => matchText(jobQ, x.requestNo, x.siteName, x.unitName))
       .sort((a, b) => b.s.autopost.orders - a.s.autopost.orders || b.s.manual.links - a.s.manual.links);
-  }, [byJob, stuck, jobQ]);
+  }, [byJob, bu, stuck, jobQ]);
 
   return (
     <div className="space-y-4" data-testid="hs-pane-order">
@@ -317,21 +323,21 @@ export default function HsOrdersTab({ range, bu, dataKey, stuck }: { range: { fr
 
       <HsCard
         title="การสั่งงานรายใบขอ"
-        sub="ยอดสะสมของใบ"
+        sub={bu ? `ยอดสะสมของใบ · ที่คน ${bu} สั่ง` : 'ยอดสะสมของใบ'}
         right={<Input value={jobQ} onChange={(e) => setJobQ(e.target.value)} placeholder="ค้นหาใบขอ" className="h-9 w-52" data-testid="hs-order-job-search" />}
         testId="hs-order-jobs"
       >
         <PagedTable
           rows={jobRows}
-          rowKey={({ r }) => r.jobId!}
+          rowKey={(x) => x.jobId}
           resetKey={`${dataKey}|${jobQ}`}
           columns={[
             {
               key: 'no',
               head: 'ใบขอ',
-              cell: ({ r }) => (
-                <Button type="button" variant="link" className="h-auto p-0 font-medium" onClick={() => navigate(requestPathOfJobId(r.jobId!))}>
-                  {r.requestNo}
+              cell: (x) => (
+                <Button type="button" variant="link" className="h-auto p-0 font-medium" onClick={() => navigate(requestPathOfJobId(x.jobId))}>
+                  {x.requestNo}
                 </Button>
               ),
             },

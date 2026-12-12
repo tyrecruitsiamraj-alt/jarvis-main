@@ -51,9 +51,10 @@ async function loadLinks(jobId?: string) {
   // ใครทำ (เจ้าของ 20 พ.ย. 2569 "มันต้องโชว์ทันทีเลยสิ่ว่าใครสั่งทำอะไร ไม่งั้นจะรู้ได้ไงว่าแต่ละวันทำอะไรไปแล้ว")
   // link_by = คนกด Gen (ชื่อเล่น) › ผู้รับผิดชอบที่เลือก (เจ้าของ 1 ธ.ค. 2569 ใครทำ ชื่อคนนั้น) · posted_* = ลิงก์โพสต์ล่าสุดของลิงก์ + คนวาง (ชื่อเล่น) + เวลาวาง
   const { rows } = await dbQuery<
-    JobPostLinkInput & { id: string; code: string; channel_label: string | null; fb_group_id: string | null; created_by_name: string | null; post_url: string | null; posted_at: string | null; posted_by: string | null; link_by: string | null }
+    JobPostLinkInput & { id: string; code: string; channel_label: string | null; fb_group_id: string | null; created_by_name: string | null; post_url: string | null; posted_at: string | null; posted_by: string | null; link_by: string | null; doer_bu: string | null }
   >(
     `select l.id::text, coalesce(p.job_id, '${STANDALONE_KEY_PREFIX}' || p.standalone_kind) as job_id, l.note, l.created_at, l.hit_count, l.code, l.channel_label, l.fb_group_id, p.created_by_name,
+       upper(btrim(cu.department_code)) as doer_bu,
        lp.post_url, lp.posted_at, lp.posted_by,
        coalesce(${STAFF_NAME_SQL('cu', 'p.created_by_name')}, nullif(btrim(l.responsible_name), '')) as link_by,
        coalesce(a.n, 0)::int as applicants
@@ -74,9 +75,9 @@ async function loadLinks(jobId?: string) {
 }
 
 async function loadOrders(jobId?: string) {
-  const { rows } = await dbQuery<JobPostOrderInput & { request_no: string | null; requested_by_name: string | null; notes: string | null }>(
+  const { rows } = await dbQuery<JobPostOrderInput & { request_no: string | null; requested_by_name: string | null; notes: string | null; doer_bu: string | null }>(
     // คนสั่ง = ชื่อเล่น (เจ้าของ 13 พ.ย. 2569 Choice "ชื่อเล่น" แทนอีเมล)
-    `select o.job_id, o.request_no, o.request_type, o.status, o.created_at, o.updated_at,
+    `select o.job_id, o.request_no, o.request_type, o.status, o.created_at, o.updated_at, upper(btrim(u.department_code)) as doer_bu,
        ${STAFF_NAME_SQL('u', 'o.requested_by_name')} as requested_by_name, o.notes
      from ${ORDERS} o left join ${USERS} u on u.id = o.requested_by_user_id ${jobId ? 'where o.job_id = $1' : ''} order by o.created_at`,
     jobId ? [jobId] : [],
@@ -88,8 +89,18 @@ async function loadOrders(jobId?: string) {
  * ยอดทุกใบ (การ์ด) — `allowJob` = สิทธิ์ BU ของคนดู
  * `byKind` = กล่องลอยต่อประเภท (มีแต่โพสต์เอง) · ไม่กรอง BU เหมือนตัวเลขบนการ์ดกล่องลอยเดิม (ผู้สมัคร · ประกาศ)
  */
-export async function listJobPostActions(allowJob: (jobId: string) => boolean): Promise<{ byJob: Record<string, JobPostActionsSummary>; byKind: Record<string, JobPostActionsSummary> }> {
-  const [links, orders] = await Promise.all([loadLinks(), loadOrders()]);
+export async function listJobPostActions(
+  allowJob: (jobId: string) => boolean,
+  /**
+   * BU ของคนทำ (แผนกในบัญชีผู้ใช้ของคนกด Gen/สั่ง) — หน้าหลักแท็บการสั่งงานนับทั้งแท็บตาม BU ของคนสั่ง
+   * (เจ้าของเลือก 12 ธ.ค. 2569 QA ข้อ 10 · เดิมการ์ดรายใบขอนับตาม BU ของใบขอ ขัดกับการ์ดสถานะ Autopost) · null = ไม่กรอง
+   */
+  doerBus: readonly string[] | null = null,
+): Promise<{ byJob: Record<string, JobPostActionsSummary>; byKind: Record<string, JobPostActionsSummary> }> {
+  const [allLinks, allOrders] = await Promise.all([loadLinks(), loadOrders()]);
+  const byDoer = (bu: string | null) => doerBus === null || (bu !== null && doerBus.includes(bu));
+  const links = allLinks.filter((l) => byDoer(l.doer_bu));
+  const orders = allOrders.filter((o) => byDoer(o.doer_bu));
   const isKind = (id: string) => id.startsWith(STANDALONE_KEY_PREFIX);
   const byJob = summarizeJobPostActions(
     links.filter((l) => !isKind(l.job_id) && allowJob(l.job_id)),

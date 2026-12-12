@@ -9,8 +9,12 @@ async function readError(r: Response): Promise<never> {
 }
 
 /** `byKind` = กล่องลอยต่อประเภท (16 พ.ย. 2569 · มีแต่โพสต์เอง) */
-export async function fetchJobPostActions(): Promise<{ byJob: Record<string, JobPostActionsSummary>; byKind: Record<string, JobPostActionsSummary> }> {
-  const r = await apiFetch('/api/job-post-actions');
+export async function fetchJobPostActions(
+  /** นับตาม BU ของคนทำ (หน้าหลักแท็บการสั่งงาน · QA 12 ธ.ค. 2569 ข้อ 10) — `bu` null = ทุก BU ที่คนดูเห็น */
+  doer?: { bu: string | null },
+): Promise<{ byJob: Record<string, JobPostActionsSummary>; byKind: Record<string, JobPostActionsSummary> }> {
+  const q = doer ? `?${new URLSearchParams({ doer: '1', ...(doer.bu ? { bu: doer.bu } : {}) }).toString()}` : '';
+  const r = await apiFetch(`/api/job-post-actions${q}`);
   if (!r.ok) return readError(r);
   const d = (await r.json()) as { byJob: Record<string, JobPostActionsSummary>; byKind?: Record<string, JobPostActionsSummary> };
   return { byJob: d.byJob, byKind: d.byKind ?? {} };

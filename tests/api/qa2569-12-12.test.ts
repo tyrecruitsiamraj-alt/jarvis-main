@@ -133,3 +133,24 @@ describe('ข้อ 13 · webhook phone-box', () => {
     expect(h).not.toContain('for (const r of stale) duplicates.add(r);');
   });
 });
+
+describe('ข้อ 10 · แท็บการสั่งงานนับตาม BU ของคนสั่งทั้งแท็บ (เจ้าของเลือก 12 ธ.ค. 2569)', () => {
+  it('เส้นยอดรายใบขอรับ doer=1&bu= แล้วกรองตามแผนกของคนกด Gen/คนสั่ง', () => {
+    const h = src('api/_handlers/job-post-actions.ts');
+    expect(h).toContain("one(req.query?.doer) === '1'");
+    expect(h).toContain('listJobPostActions(allow, buSet)');
+    const l = src('api/_lib/jobPostActions.ts');
+    expect(l).toContain('upper(btrim(cu.department_code)) as doer_bu');
+    expect(l).toContain('upper(btrim(u.department_code)) as doer_bu');
+    expect(l).toContain('const byDoer = (bu: string | null) => doerBus === null || (bu !== null && doerBus.includes(bu));');
+  });
+  it('การ์ดรายใบขอใช้ยอดตาม BU ของคนสั่ง ไม่ตัดด้วยใบใน BU ของใบขอ', () => {
+    const t = src('src/components/home-standard/HsOrdersTab.tsx');
+    expect(t).toContain('fetchJobPostActions({ bu })');
+    expect(t).toContain('Object.entries(byJob.d)');
+    expect(t).not.toContain('.filter((r) => r.jobId && byJob[r.jobId])');
+  });
+  it('หน้าโพสต์ประกาศยังเรียกแบบเดิม (ไม่ส่ง doer = ทุกคน)', () => {
+    expect(src('src/lib/jobPostActionsApi.ts')).toContain("const q = doer ? `?${new URLSearchParams({ doer: '1'");
+  });
+});

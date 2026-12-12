@@ -1,5 +1,6 @@
 /**
  * GET /api/job-post-actions            → ยอด "ทำอะไรไปแล้ว" ทุกใบ (การ์ดหน้าโพสต์ประกาศ · เจ้าของ 13 พ.ย. 2569)
+ * GET /api/job-post-actions?doer=1&bu=<BU> → ยอดทุกใบ นับเฉพาะที่คนใน BU นั้นทำ (BU ของคนทำ · หน้าหลักแท็บการสั่งงาน)
  * GET /api/job-post-actions?job=<id>   → รายละเอียดใบเดียว (ป๊อป: Autopost รายกลุ่ม · ลิงก์โพสต์เอง · คำสั่ง Scrap)
  *   job=standalone:<ประเภท> = กล่องลอย (16 พ.ย. 2569 · มีแต่ลิงก์โพสต์เอง) · ยอดทุกใบคืน `byKind` ของกล่องลอยด้วย
  * GET /api/job-post-actions?days=1&from=&to=&bu= → โพสต์เองรายวัน (การ์ด 6 หน้าภาพรวม · BU แบบหน้าภาพรวม)
@@ -65,6 +66,11 @@ async function handler(req: AuthedReq, res: ApiRes) {
     const allow = (jobId: string) => jobId.startsWith(STANDALONE_KEY_PREFIX) || scoped === null || scoped.has(requestNoOf(jobId));
     res.setHeader?.('Cache-Control', 'no-store');
     const job = String(one(req.query?.job) ?? '').trim();
+    // doer=1&bu=XX = นับตาม BU ของคนทำ (หน้าหลักแท็บการสั่งงาน · QA 12 ธ.ค. 2569 ข้อ 10) · ไม่ส่ง = ทุกคนตามเดิม (หน้าโพสต์ประกาศ)
+    if (!job && one(req.query?.doer) === '1') {
+      const { buSet } = pickDashboardBuSet(await loadMatchingBuScope(req.user), one(req.query?.bu));
+      return res.status(200).json(await listJobPostActions(allow, buSet));
+    }
     if (!job) return res.status(200).json(await listJobPostActions(allow));
     if (job.length > 120) return sendError(res, 400, 'bad_request', 'job ไม่ถูกต้อง');
     if (!allow(job)) return sendError(res, 403, 'Forbidden', OUT_OF_SCOPE);
