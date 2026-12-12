@@ -286,11 +286,12 @@ export function parseLaneMatches(
 export async function matchRecruitLaneCandidatesForJob(
   jobId: string,
   job: Record<string, unknown>,
-  options?: { owner?: string; refresh?: boolean },
+  options?: { owner?: string; refresh?: boolean; cacheKey?: string },
 ): Promise<RecruitLaneMatchResult> {
+  const cacheKey = options?.cacheKey ?? jobId;
   const spec =
-    (!options?.refresh && getCachedCandidateSpec(jobId)) ||
-    (await analyzeCandidateSpecForJob(jobId, job, { refresh: options?.refresh }));
+    (!options?.refresh && getCachedCandidateSpec(cacheKey)) ||
+    (await analyzeCandidateSpecForJob(jobId, job, { refresh: options?.refresh, cacheKey }));
 
   const jobTitle = buildJobTitle(job) || spec.job_family_label || '';
   const terms = seedTerms(spec, jobTitle);

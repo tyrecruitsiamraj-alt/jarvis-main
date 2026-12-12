@@ -88,9 +88,12 @@ async function handler(req: AuthedReq, res: ApiRes) {
     // ส่ง AI โทร (send) ทำเฉพาะคำขอที่ได้ผลแล้วเท่านั้น · คำขอที่ตอบ 202 ไม่แตะคิว
     const owner = getQuery(req, 'owner') || undefined;
     const refresh = getQuery(req, 'refresh') === '1';
+    // กล่องลอย: jobId `standalone:<kind>` เหมือนกันทุก BU แต่ใบงานแทน = ประกาศล่าสุดใน BU ของคนกด
+    // ⇒ จำผลแยกตามเลขประกาศ ไม่งั้นคน BU อื่นได้ผลค้นของคนแรกไป 10 นาที (QA 12 ธ.ค. 2569 ข้อ 2)
+    const cacheKey = boxKind ? `${jobId}#${String((job as Record<string, unknown>).posting_id ?? '')}` : jobId;
     const search = laneSearch(
-      `${jobId}|${owner ?? ''}`,
-      () => matchRecruitLaneCandidatesForJob(jobId, job as Record<string, unknown>, { owner, refresh }),
+      `${cacheKey}|${owner ?? ''}`,
+      () => matchRecruitLaneCandidatesForJob(jobId, job as Record<string, unknown>, { owner, refresh, cacheKey }),
       { refresh },
     );
     const settled = await settleWithin(search, LANE_WAIT_MS);
@@ -102,7 +105,7 @@ async function handler(req: AuthedReq, res: ApiRes) {
 
     const dispatch =
       wantsSend
-        ? await enqueueLumosInterviewForRecruitLane(job as Record<string, unknown>, result)
+        ? await enqueueLumosInterviewForRecruitLane(job as Record<string, unknown>, result, { pace: true })
         : null;
 
     res.setHeader?.('Cache-Control', 'no-store');

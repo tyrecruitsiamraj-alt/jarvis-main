@@ -14,7 +14,7 @@ import { sendError, type ApiReq, type ApiRes } from '../_lib/http.js';
 import { readJsonBody } from '../_lib/body.js';
 import { dbTransaction } from '../_lib/postgres.js';
 import { tableInAppSchema } from '../_lib/schema.js';
-import { logError, logInfo } from '../_lib/logger.js';
+import { logError, logInfo, logWarn } from '../_lib/logger.js';
 import { withIntegrationKey } from '../_lib/integrationKeyAuth.js';
 import { mergeBackfill, orderIdOfRequestId, syncPhoneBoxOrderStatus } from '../_lib/phoneBoxTracking.js';
 import { parsePhoneBoxPost, PHONE_BOX_ACTIVE_STATUSES, type PhoneBoxTrackedPost } from '../../src/lib/phoneBoxPosts.js';
@@ -37,7 +37,7 @@ async function applyToOrder(
   orderId: string,
   items: Partial<PhoneBoxTrackedPost>[],
   nowIso: string,
-): Promise<{ found: boolean; changed: number; matchedReqs: Set<string>; duplicates: Set<string> }> {
+): Promise<{ found: boolean; changed: number; matchedReqs: Set<string>; duplicates: Set<string>; stale: Set<string> }> {
   return dbTransaction(async (client) => {
     await client.query(`set local lock_timeout = '3s'`);
     await client.query(`set local statement_timeout = '10s'`);
@@ -46,7 +46,7 @@ async function applyToOrder(
         where id = $1::uuid and job_snapshot->>'sent_via' = 'phone-box' for update`,
       [orderId],
     );
-    if (rows.length === 0) return { found: false, changed: 0, matchedReqs: new Set<string>(), duplicates: new Set<string>() };
+    if (rows.length === 0) return { found: false, changed: 0, matchedReqs: new Set<string>(), duplicates: new Set<string>(), stale: new Set<string>() };
     const posts = Array.isArray(rows[0].posts) ? rows[0].posts : [];
     // event_id เดิมของงานนั้น = ส่งซ้ำ ข้าม (ไม่เขียนทับด้วยข้อมูลเก่า)
     const lastEvent = new Map(posts.filter((p) => p.request_id).map((p) => [p.request_id as string, p.last_event_id ?? null] as const));
@@ -73,8 +73,9 @@ async function applyToOrder(
         [orderId, JSON.stringify(merged.posts)],
       );
     }
-    for (const r of stale) duplicates.add(r);
-    return { found: true, changed: merged.changed + merged.added, matchedReqs, duplicates };
+    // ผลที่มาช้ากว่าสถานะจบแล้ว ≠ event ซ้ำ — ตอบเหตุจริง + จด log (QA 12 ธ.ค. 2569 ข้อ 13 · เดิมรวมเป็น "duplicate event_id" เงียบ ๆ)
+    if (stale.size > 0) logWarn('phone-box.webhook.stale', { orderId, requests: [...stale], statuses: [...stale].map((r) => statusOf.get(r)) });
+    return { found: true, changed: merged.changed + merged.added, matchedReqs, duplicates, stale };
   });
 }
 
@@ -117,11 +118,18 @@ async function handler(req: ApiReq, res: ApiRes): Promise<void> {
       for (const it of items) {
         const matched = out.found && out.matchedReqs.has(it.request_id as string);
         const dup = out.duplicates.has(it.request_id as string);
+        const late = out.stale.has(it.request_id as string);
         results.push({
           request_id: it.request_id ?? null,
           matched,
-          changed: matched && !dup && out.changed > 0,
-          ...(dup ? { note: 'duplicate event_id' } : matched ? {} : { note: 'ไม่พบงานนี้ใน Jarvis' }),
+          changed: matched && !dup && !late && out.changed > 0,
+          ...(late
+            ? { note: 'stale: งานนี้จบแล้ว ไม่รับสถานะที่ยังไม่จบ' }
+            : dup
+              ? { note: 'duplicate event_id' }
+              : matched
+                ? {}
+                : { note: 'ไม่พบงานนี้ใน Jarvis' }),
         });
       }
     }

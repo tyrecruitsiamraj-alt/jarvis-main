@@ -15,6 +15,7 @@ import {
   requestNoFromJobRef,
   speakableBenefitLine,
 } from './siamrajJobBenefits.js';
+import { EMERGENCY_NO_PREFIX } from './emergencyRequests.js';
 import { publicSafeAddressParts } from '../../src/lib/publicJobPrivacy.js';
 import { averageBelowBase, incomeShownOf, spokenMonthlyIncome, type IncomeShown } from '../../src/lib/incomeShown.js';
 import { resignedMonthlyNetAverage } from '../../src/lib/resignedIncome.js';
@@ -137,7 +138,9 @@ async function loadFacts(jobId: string): Promise<ApplyJobFacts> {
    *    ใบล่วงหน้าที่ป๊อปโชว์ "ฐานเงินเดือน 18,000" ตกด่าน "ยังไม่ตั้งรายได้" ผู้สมัคร 8 คนไม่ถูกส่ง AI 2 สัปดาห์
    *    ERP ล้ม = throw ตามเดิม (ตัวส่งบอก "อ่านไม่ทัน" ไม่ใช่ "ไม่มีรายได้")
    */
-  const ref = parseJobRef(jobId);
+  // ใบฉุกเฉิน (`siamraj-pre:EMG-0001`) ทีมคีย์เอง ไม่มีใน ERP — ห้ามไปถาม ERP (ล่มเมื่อไรใบฉุกเฉินจะไม่ถูกส่ง AI · QA 12 ธ.ค. 2569 ข้อ 12)
+  const parsed = parseJobRef(jobId);
+  const ref = parsed && !parsed.no.startsWith(EMERGENCY_NO_PREFIX) ? parsed : null;
   if (ref) {
     const rates = (await (ref.prequest ? fetchPrequestBenefitRates : fetchJobBenefitRates)([ref.no])).get(ref.no) ?? [];
     if (rates.length > 0) {

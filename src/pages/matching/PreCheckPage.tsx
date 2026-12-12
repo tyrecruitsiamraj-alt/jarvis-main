@@ -10,6 +10,7 @@ import { MapPin, ClipboardCheck, Navigation, Users, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { normalizeAppDepartmentCode } from '@/lib/departmentCodes';
 import { TONE } from '@/lib/designTokens';
+import { MATCH_BLOCKED_PREFIX } from '@/lib/matchProximity';
 import { JOB_URGENCY_TONE } from '@/lib/jobUrgency';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { JobRequest, JOB_TYPE_LABELS, JOB_CATEGORY_LABELS, type ClientWorkplace } from '@/types';
@@ -1386,6 +1387,11 @@ const PreCheckPage: React.FC<{ embedded?: boolean }> = ({ embedded = false }) =>
                             </div>
                             {jobMatchLoadingId === jobDetail.id ? (
                               <MatchLoadingBar label="กำลังค้นหาผู้สมัครจาก iRecruit… (อาจใช้เวลา 1–3 นาที)" />
+                            ) : jobMatchErrorById[jobDetail.id]?.startsWith(MATCH_BLOCKED_PREFIX) ? (
+                              /* ใบขอ ERP ไม่ครบ = กติกาเจ้าของ 25–26 พ.ย. 2569 (ไม่เดา) — ลองใหม่ไม่ช่วย ต้องแก้ที่ ERP (QA 12 ธ.ค. 2569 ข้อ 9) */
+                              <p className={cn('rounded-xl border px-3 py-2 text-xs', TONE.warn.soft, TONE.warn.value)} data-testid="precheck-match-blocked">
+                                {jobMatchErrorById[jobDetail.id]} — ให้หน่วยงานแก้ใบขอใน ERP แล้วเปิดใบนี้ใหม่
+                              </p>
                             ) : jobMatchErrorById[jobDetail.id] ? (
                               <div className="space-y-2">
                                 <p className="text-xs text-destructive">

@@ -72,7 +72,7 @@ async function handler(req: AuthedReq, res: ApiRes) {
 
     const dispatch =
       wantsSend
-        ? await enqueueLumosInterviewForRecall(job as Record<string, unknown>, toSend)
+        ? await enqueueLumosInterviewForRecall(job as Record<string, unknown>, toSend, { pace: true })
         : null;
 
     res.setHeader?.('Cache-Control', 'no-store');

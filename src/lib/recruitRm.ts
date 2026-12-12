@@ -710,6 +710,17 @@ export function daysSinceApplied(createdAt: string | null | undefined, now: Date
 }
 
 /**
+ * ป้าย "ผ่านมาแล้วกี่วัน" — ครบ 24 ชม. = 1 วัน (`daysSinceApplied` · เจ้าของเคาะ 30 ก.ย. 2569) · ไม่มีวันที่ = null
+ * ไม่ถึง 24 ชม. แต่เป็นวันที่ของเมื่อวาน (เวลาไทย) = "ไม่ถึง 1 วัน" ไม่ใช่ "วันนี้" (QA 12 ธ.ค. 2569 ข้อ 7 · ป้ายเคยขัดกับวันที่ข้าง ๆ)
+ */
+export function appliedAgoText(createdAt: string | null | undefined, now: Date): string | null {
+  const d = daysSinceApplied(createdAt, now);
+  if (d === null) return null;
+  if (d > 0) return `${d.toLocaleString('th-TH')} วัน`;
+  return toYmdBangkok(new Date(createdAt as string)) === toYmdBangkok(now) ? 'วันนี้' : 'ไม่ถึง 1 วัน';
+}
+
+/**
  * กรอง + ค้นหา — pure จึงเทสต์ได้โดยไม่ต้องมี DOM
  *
  * ⚠️ ช่องค้นหาตาม HTML เดิมเขียนว่า "ค้นหาข้อมูลจาก ชื่อ นามสกุล เบอร์" จึงค้นแค่นั้น

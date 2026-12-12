@@ -2443,7 +2443,8 @@ const FollowPage: React.FC = () => {
               ดึงจาก iRecruit แล้วโหลดรายการใหม่ · หัวหน้างานขึ้นไป (server กันอีกชั้น) · คนอื่นหน้านี้รีเฟรชเองทุก 25 วิ */}
           {followView === 'replace' ? (
             canManageMasters ? (
-              <div className="order-2 flex shrink-0 items-center gap-3 md:order-3">
+              /* มือถือ: แถวนี้อยู่ใต้แท็บ ไม่ใช่เหนือแท็บ — เดิมกดแท็บแล้วแถวสวิตช์ AI โผล่ตรงที่แท็บเคยอยู่ นิ้วไปโดนสวิตช์ (QA 12 ธ.ค. 2569 ข้อ 8) */
+              <div className="order-4 flex min-w-0 basis-full flex-wrap items-center gap-3 md:order-3 md:basis-auto md:shrink-0">
                 {replaceStatusFailed ? (
                   <span className={cn('flex items-center gap-2 text-xs', TONE.danger.value)} data-testid="replace-ai-failed">
                     อ่านสถานะ AI ไม่ได้

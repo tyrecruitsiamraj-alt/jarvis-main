@@ -36,7 +36,7 @@ import {
   applicationUnitLabel,
   canHoldApplication,
   claimerOf,
-  daysSinceApplied,
+  appliedAgoText,
   rmKeptLine,
   splitApplicantName,
   type RmRowAction,
@@ -150,11 +150,9 @@ function BoxEnteredCell({ r, now }: { r: PublicApplication; now: Date }) {
   );
 }
 
-/** "ผ่านมาแล้วกี่วัน" — ครบ 24 ชม. = 1 วัน (`daysSinceApplied` · เจ้าของเคาะ 30 ก.ย. 2569) · ไม่มีวันที่ = ขีด */
+/** ป้ายผ่านมากี่วัน — ตัวคิดอยู่ `appliedAgoText` (recruitRm.ts) */
 function daysAppliedText(createdAt: string | null | undefined, now: Date): string {
-  const d = daysSinceApplied(createdAt, now);
-  if (d === null) return EM_DASH;
-  return d === 0 ? 'วันนี้' : `${d.toLocaleString('th-TH')} วัน`;
+  return appliedAgoText(createdAt, now) ?? EM_DASH;
 }
 
 /**

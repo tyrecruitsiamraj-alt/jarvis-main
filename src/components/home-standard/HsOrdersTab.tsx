@@ -22,6 +22,8 @@ import { formatYmdTh } from '@/lib/dateTh';
 import { friendlyErrorText } from '@/lib/friendlyError';
 import { dayBars, matchText, monthBars, monthsBack, ORDER_KINDS, orderByBu, orderDayValues, orderPeople, orderTotals, type OrderKind, type OrderPerson } from '@/lib/homeStandard';
 import { useNavigate } from 'react-router-dom';
+import { cn } from '@/lib/utils';
+import { TONE } from '@/lib/designTokens';
 import { HsCard, HsNum, HsStat, hsNum, MonthDayBars, PagedTable, ShareBars } from './HsParts';
 
 const TIME_TH = new Intl.DateTimeFormat('th-TH', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Bangkok' });
@@ -168,7 +170,16 @@ export default function HsOrdersTab({ range, bu, dataKey, stuck }: { range: { fr
 
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         {ORDER_KINDS.map((x) => (
-          <HsStat key={x.key} label={x.label} value={totals ? totals[x.key] : null} unit={x.unit} onOpen={() => setKind(x.key)} testId={`hs-order-${x.key}`} />
+          <HsStat
+            key={x.key}
+            label={x.label}
+            value={totals ? totals[x.key] : null}
+            unit={x.unit}
+            onOpen={() => setKind(x.key)}
+            testId={`hs-order-${x.key}`}
+            /* Autopost สั่งแล้วไม่ได้แปลว่าขึ้น — 1–12 ธ.ค. สั่ง 2,679 กลุ่ม ขึ้นจริง 35 ไม่มีใครเห็น (QA 12 ธ.ค. 2569 ข้อ 1) */
+            sub={x.key === 'autopost' ? <AutopostPostedLine base={base} /> : undefined}
+          />
         ))}
       </div>
 
@@ -333,5 +344,18 @@ export default function HsOrdersTab({ range, bu, dataKey, stuck }: { range: { fr
         />
       </HsCard>
     </div>
+  );
+}
+
+/** "ขึ้นจริง 35 จาก 2,679 กลุ่ม · ไม่สำเร็จ 1,390" — ขึ้นไม่ถึงครึ่งเป็นสีเตือน · ยังไม่โหลดจองบรรทัดไว้ (ของบนจอไม่ขยับ) */
+function AutopostPostedLine({ base }: { base: SoData | null }) {
+  if (!base) return <span data-testid="hs-order-autopost-posted">ขึ้นจริง — กลุ่ม</span>;
+  const posted = base.counts.posted ?? 0;
+  const failed = base.counts.failed ?? 0;
+  const low = base.total > 0 && posted * 2 < base.total;
+  return (
+    <span className={cn(low && TONE.warn.value)} data-testid="hs-order-autopost-posted">
+      ขึ้นจริง {hsNum(posted)} จาก {hsNum(base.total)} กลุ่ม{failed > 0 ? ` · ไม่สำเร็จ ${hsNum(failed)}` : ''}
+    </span>
   );
 }

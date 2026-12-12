@@ -283,7 +283,7 @@ describe('POST — นำเข้าตามกล่อง + ส่ง AI โ
     expect(enqueue).toHaveBeenCalledTimes(1);
     const [jobId, apps, opts] = enqueue.mock.calls[0] as unknown as [string, Array<Record<string, unknown>>, unknown];
     expect(jobId).toBe('J1');
-    expect(opts).toEqual({ autoPush: true });
+    expect(opts).toEqual({ autoPush: true, pace: true });
     expect(apps.map((a) => [a.id, a.job_id, a.created_by_name])).toEqual([
       ['new-1', 'J1', 'staff@example.com'],
       ['new-2', 'J1', 'staff@example.com'],

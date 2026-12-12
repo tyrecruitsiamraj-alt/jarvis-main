@@ -8,6 +8,7 @@ import { FieldSelect } from '@/components/shared/FieldSelect';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { useOptionalAuthUser } from '@/contexts/AuthContext';
 import { actorNameOf } from '@/lib/actorName';
+import { boxBuOptionsFor } from '@/lib/userBuPick';
 import { cn } from '@/lib/utils';
 import { DASH, TONE } from '@/lib/designTokens';
 import type { JobRequest } from '@/types';
@@ -122,7 +123,20 @@ export default function OrderPostButton({
     },
     [onPostTextSaved],
   );
-  const actor = actorNameOf(useOptionalAuthUser());
+  const authUser = useOptionalAuthUser();
+  const actor = actorNameOf(authUser);
+  /**
+   * BU ของ Scrap กล่องลอย = BU ที่กล่องมีประกาศเปิด ∩ BU ของบัญชี · ตัวเดียวใช้เลย · หลายตัวต้องเลือก ห้ามเดาให้
+   * (QA 12 ธ.ค. 2569 ข้อ 11 · server `BOX_SCRAP_PICK_BU`)
+   */
+  const scrapBuChoices = React.useMemo(() => {
+    if (!box) return [];
+    const mine = boxBuOptionsFor(authUser);
+    const open = box.postings.filter((p) => p.status === 'open').map((p) => (p.departmentCode ?? '').trim().toUpperCase());
+    return [...new Set(open)].filter((b) => b && mine.includes(b)).sort();
+  }, [box, authUser]);
+  const [scrapBuPicked, setScrapBuPicked] = React.useState('');
+  const scrapBu = scrapBuChoices.length === 1 ? scrapBuChoices[0] : scrapBuChoices.includes(scrapBuPicked) ? scrapBuPicked : null;
   const [latest, setLatest] = React.useState<JobPostingRequest[] | null>(null);
   const [loadError, setLoadError] = React.useState<string | null>(null);
   const [busy, setBusy] = React.useState(false);
@@ -188,7 +202,9 @@ export default function OrderPostButton({
   const scrapingView = scraping ? soStatusView(scraping) : null;
   const title = publicJobTitle(job);
   /** พื้นที่ของกล่อง = ประกาศเปิดล่าสุดที่มีจังหวัดหรือที่ทำงาน (กติกาเดียวกับ server `loadBoxJob`) */
-  const boxProvince = box ? boxScrapPlaceOf(box.postings) : null;
+  const boxProvince = box
+    ? boxScrapPlaceOf(scrapBu ? box.postings.filter((p) => (p.departmentCode ?? '').trim().toUpperCase() === scrapBu) : box.postings)
+    : null;
   const scrapMissing = box ? (boxProvince ? [] : ['จังหวัดหรือที่ทำงาน']) : soScrapMissing(job, title);
   const scrapeAccount = scrapeAccounts?.find((s) => s.id === scrapeId) ?? null;
   /** เพดานจำนวน = โควต้าที่เว็บนั้นเหลือวันนี้ (So Scraping ส่ง `platform_cap`/`platform_used_today`) · ไม่รู้ = ไม่จำกัด */
@@ -197,6 +213,7 @@ export default function OrderPostButton({
 
   /** สิ่งที่ยังสั่ง Scrap ไม่ได้ — บอกครบ ไม่ใช่ปุ่มเทาเฉย ๆ */
   const scrapProblems = [
+    ...(box && scrapBuChoices.length > 1 && !scrapBu ? ['เลือก BU'] : []),
     ...scrapMissing.map((m) => (box ? `ประกาศของกล่องไม่มี${m} — แก้ประกาศของกล่องก่อน` : `ใบขอขาด${m}`)),
     ...((scrapeAccounts?.length ?? 0) > 0 && !scrapeAccount ? ['เลือกบัญชี JobThai/JobBKK'] : []),
     ...(scrapeAccount && !soScrapeSelectable(scrapeAccount.status) ? [soScrapeChoice(scrapeAccount).label] : []),
@@ -221,6 +238,7 @@ export default function OrderPostButton({
         requestNo: job.request_no,
         reason: SO_SCRAP_REASON,
         requestType: 'scraping',
+        bu: box ? scrapBu : null,
         jobSnapshot: {
           // กล่อง: server แทนตำแหน่ง/จังหวัด/รายละเอียดด้วยของประกาศกล่อง — ใส่ไว้ให้ตรวจช่องครบแบบเดียวกับใบขอ
           ...(box ? { position: box.label, location: boxProvince ?? '', qty: target } : soScrapSnapshot(job, title)),
@@ -339,6 +357,23 @@ export default function OrderPostButton({
             <p className={cn('rounded-xl border px-3 py-2 text-sm', TONE.warn.soft)} data-testid="so-scrap-open-order">
               So Scraping กำลัง Scrap {box ? 'กล่องนี้' : 'ใบนี้'}อยู่ — รอให้เสร็จก่อนถึงสั่งใหม่ได้
             </p>
+          ) : null}
+
+          {box && scrapBuChoices.length > 1 ? (
+            <section className="space-y-1">
+              <p className="text-sm font-medium text-foreground">BU</p>
+              <FieldSelect
+                value={scrapBu ?? ''}
+                onChange={(v) => {
+                  setScrapBuPicked(v);
+                  setConfirmText(null);
+                }}
+                placeholder="เลือก BU"
+                ariaLabel="BU ของ Scrap"
+                testId="so-scrap-box-bu"
+                options={scrapBuChoices.map((b) => ({ value: b, label: b }))}
+              />
+            </section>
           ) : null}
 
           <section className="space-y-1">

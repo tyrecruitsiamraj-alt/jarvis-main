@@ -219,10 +219,12 @@ export function getCachedCandidateSpec(jobId: string): CandidateSpecAnalysis | n
 export async function analyzeCandidateSpecForJob(
   jobId: string,
   job: Record<string, unknown>,
-  options?: { refresh?: boolean },
+  options?: { refresh?: boolean; cacheKey?: string },
 ): Promise<CandidateSpecAnalysis> {
+  // กล่องลอย: jobId เดียวกันทุก BU แต่ใบงานแทนคนละประกาศ ⇒ ผู้เรียกส่ง cacheKey ที่มีเลขประกาศมา (QA 12 ธ.ค. 2569 ข้อ 2)
+  const cacheKey = options?.cacheKey ?? jobId;
   if (!options?.refresh) {
-    const cached = getCachedCandidateSpec(jobId);
+    const cached = getCachedCandidateSpec(cacheKey);
     if (cached) return cached;
   }
 
@@ -253,7 +255,7 @@ export async function analyzeCandidateSpecForJob(
         parseModelJson(content),
         (job.request_no as string) || null,
       );
-      specCache.set(jobId, { at: Date.now(), value: parsed });
+      specCache.set(cacheKey, { at: Date.now(), value: parsed });
       return parsed;
     } catch (e) {
       lastError = e;

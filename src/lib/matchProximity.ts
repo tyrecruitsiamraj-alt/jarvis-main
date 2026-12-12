@@ -117,9 +117,12 @@ export function matchBlockersOf(job: Record<string, unknown>): MatchBlocker[] {
   return out;
 }
 
+/** หัวข้อความของใบขอ ERP ไม่ครบ — จอใช้แยกจาก "ค้นหาล้ม" (ลองใหม่ไม่ช่วย · QA 12 ธ.ค. 2569) */
+export const MATCH_BLOCKED_PREFIX = 'ไม่จับคู่ · ขาดในใบขอ ERP';
+
 /** "ไม่จับคู่ · ขาด: จังหวัดของไซต์ · อายุ" — ว่าง = null */
 export function matchBlockedText(blockers: readonly MatchBlocker[] | null | undefined): string | null {
-  return blockers && blockers.length ? `ไม่จับคู่ · ขาดในใบขอ ERP: ${blockers.map((b) => MATCH_BLOCKER_LABEL[b]).join(' · ')}` : null;
+  return blockers && blockers.length ? `${MATCH_BLOCKED_PREFIX}: ${blockers.map((b) => MATCH_BLOCKER_LABEL[b]).join(' · ')}` : null;
 }
 
 /**

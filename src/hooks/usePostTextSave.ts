@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { toast } from 'sonner';
 import { saveUnitFieldOverridesPatch } from '@/lib/siamrajUnitRequestsApi';
 
 /**
@@ -38,7 +39,8 @@ export function usePostTextSaveOnLeave(
     () => () => {
       const pending = dirtyRef.current;
       if (!pending || savedRef.current === pending) return;
-      void flush(pending).catch(() => undefined);
+      // ฟอร์มปิดไปแล้ว ไม่มีที่ขึ้นข้อความล้ม — แจ้งด้วย toast ให้รู้ว่าข้อความที่แก้ไม่ได้บันทึก (QA 12 ธ.ค. 2569 ข้อ 14 · เดิมกลืนเงียบ)
+      void flush(pending).catch(() => toast.error('บันทึกข้อความโพสต์ไม่สำเร็จ — เปิดใหม่แล้วแก้อีกครั้ง'));
     },
     [flush],
   );

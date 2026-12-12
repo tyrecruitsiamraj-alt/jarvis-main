@@ -378,10 +378,11 @@ async function handler(req: AuthedReq, res: ApiRes) {
             created_by_name: staffName,
           };
         });
+      // ส่ง AI เป็นก้อน = เว้นช่องเวลาโทรแบบปุ่มส่ง AI (QA 12 ธ.ค. 2569 ข้อ 15 · เดิมยิงหมดทันที)
       try {
         const outcome =
           toSend.length > 0
-            ? await enqueueLumosInterviewForApplications(jobId, toSend, { autoPush: true })
+            ? await enqueueLumosInterviewForApplications(jobId, toSend, { autoPush: true, pace: true })
             : { queued: 0, duplicated: [], skipped: [] };
         ai = {
           queued: outcome.queued,

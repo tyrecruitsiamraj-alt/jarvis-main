@@ -277,7 +277,7 @@ async function dispatchSelected(req: AuthedReq, res: ApiRes) {
           position_name: c.position_name,
         })),
         priority,
-        { autoPush: true },
+        { autoPush: true, pace: true },
       ),
     );
   }

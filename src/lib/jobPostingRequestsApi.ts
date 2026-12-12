@@ -201,6 +201,8 @@ export async function createJobPostingRequest(input: {
   requestType?: JobPostingRequestType;
   /** ข้อมูลใบขอ (ตำแหน่ง/พื้นที่/รายได้ ฯลฯ) แนบให้ทีมคอนเทนต์ปลายทางเห็นครบโดยไม่ต้องต่อ MSSQL */
   jobSnapshot?: Record<string, unknown> | null;
+  /** BU ที่คนเลือก (Scrap กล่องลอยที่มีประกาศหลาย BU · QA 12 ธ.ค. 2569) */
+  bu?: string | null;
 }): Promise<JobPostingRequest> {
   const r = await apiFetch('/api/matching/job-postings', {
     method: 'POST',
@@ -210,6 +212,7 @@ export async function createJobPostingRequest(input: {
       reason: input.reason ?? null,
       request_type: input.requestType ?? 'content',
       job_snapshot: input.jobSnapshot ?? null,
+      ...(input.bu ? { bu: input.bu } : {}),
     }),
   });
   if (!r.ok) return readError(r, 'สร้างคำขอไม่สำเร็จ');

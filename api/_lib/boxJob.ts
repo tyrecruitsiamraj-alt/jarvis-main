@@ -35,6 +35,28 @@ export async function boxInScope(user: Viewer, kind: string): Promise<boolean> {
   return rows.length > 0;
 }
 
+/**
+ * BU ที่กล่องนี้มีประกาศเปิดอยู่ และผู้ใช้เห็น (เรียงตามตัวอักษร) — ใช้ตัดสินว่าต้องให้คนเลือก BU ก่อนสั่ง Scrap ไหม
+ * (QA 12 ธ.ค. 2569 ข้อ 11 · กติกา 24 พ.ย. 2569 "ค่าที่ตัดสินว่าข้อมูลเป็นของ BU ไหน ห้ามเลือกให้เอง")
+ */
+export async function boxOpenBus(user: Viewer, kind: string): Promise<string[]> {
+  const buSet = await viewerBuSet(user);
+  const { rows } = await dbQuery<{ bu: string }>(
+    `select distinct upper(btrim(department_code)) as bu from ${POSTINGS}
+      where job_id is null and standalone_kind = $1 and status = 'open' and coalesce(btrim(department_code), '') <> ''
+        and ($2::text[] is null or upper(btrim(department_code)) = any($2::text[]))
+      order by 1`,
+    [kind, buSet],
+  );
+  return rows.map((r) => r.bu);
+}
+
+/** เลขกล่อง `BOX-<BU>-<ประเภท>` อยู่ใน BU ที่ผู้ใช้เห็นไหม (ใบสั่ง Scrap เก่าของกล่อง ยกเลิก/สั่งเริ่มได้แม้ประกาศปิดไปแล้ว) */
+export async function boxRequestNoInScope(user: Viewer, bu: string): Promise<boolean> {
+  const buSet = await viewerBuSet(user);
+  return buSet === null || buSet.includes(bu.trim().toUpperCase());
+}
+
 export type BoxJob = Record<string, unknown> & {
   id: string;
   request_no: null;

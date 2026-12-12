@@ -45,7 +45,7 @@ import {
 } from '../../src/lib/callFollowupPolicy.js';
 import { UNREACHED_CALL_OUTCOMES } from '../../src/lib/callOutcomeBuckets.js';
 import { DROP_CALLBACK_MAX_ATTEMPTS, RESUME_SCRIPT_KEY } from './lumosInterviewOutcome.js';
-import { AI_CALLS_PER_PHONE_PER_DAY, aiCallsTodayByPhone, nextMorningBangkok } from './lumosDispatch.js';
+import { AI_CALLS_PER_PHONE_PER_DAY, aiCallsTodayByPhone, cappedCallAt } from './lumosDispatch.js';
 import { queueLane } from '../../src/lib/officeTeam.js';
 import {
   decideLumosPushRetry,
@@ -258,6 +258,19 @@ async function replanRetry(id: string, at: Date): Promise<void> {
     );
   } catch (e) {
     logError('lumos.pushRetry: นัดโทรซ้ำใหม่ไม่สำเร็จ', e, { queueId: id });
+  }
+}
+
+/** เลื่อนแถวที่ยังไม่ถึง Lumos (ติดเพดานวันละ 2 ครั้ง) — ตัวตาม push รอบหน้าเห็นว่ายังไม่ถึงเวลา */
+async function postponePush(id: string, at: Date): Promise<void> {
+  try {
+    await dbQuery(
+      `update ${queueTable} set next_attempt_at = $2::timestamptz, updated_at = now()
+        where id = $1::bigint and result is null`,
+      [id, at.toISOString()],
+    );
+  } catch (e) {
+    logError('lumos.pushRetry: เลื่อนสายที่ติดเพดานไม่สำเร็จ', e, { queueId: id });
   }
 }
 
@@ -496,6 +509,20 @@ export async function runLumosPushRetryOnce(
       await closeAiSide(row.id, 'push_skipped', 'เบอร์นี้มีเจ้าหน้าที่ถืออยู่');
       continue;
     }
+    // เพดานวันละ 2 ครั้งต่อเบอร์ ต้องเช็กตอนยิงจริงด้วย ไม่ใช่แค่ตอนเข้าคิว (QA 12 ธ.ค. 2569 ข้อ 4 · QA 5 ธ.ค. ข้อ 2)
+    // แถวที่เข้าคิวไว้หลายใบ/หลายวันแล้วมาถึงเวลาพร้อมกัน เคยยิงเกินเพดานได้ · ครบแล้ว = เลื่อนไป 09:00 วันถัดไป
+    if (row.channel === 'interview' && !row.person_ref.startsWith('follow-') && phone) {
+      const today = await aiCallsTodayByPhone([phone]).catch(() => null);
+      if (today === null) {
+        run.waiting += 1;
+        continue;
+      }
+      if ((today.get(phone) ?? 0) >= AI_CALLS_PER_PHONE_PER_DAY) {
+        run.waiting += 1;
+        await postponePush(row.id, await cappedCallAt(row.person_ref, now));
+        continue;
+      }
+    }
     const scheduledAt = bangkokIso(decision.scheduledAt);
     try {
       const r = await pushQueueRowsTracked(row.channel, [{ id: row.id, payload: row.payload }], (p) =>
@@ -608,12 +635,12 @@ export async function runLumosPushRetryOnce(
       run.waiting += 1;
       continue;
     }
-    // d2) เพดานวันละ 2 ครั้งต่อเบอร์ (สายสัมภาษณ์ · เจ้าของ 2 ธ.ค. 2569) — ครบแล้วเลื่อนเป็น 09:00 วันถัดไป · อ่านไม่ได้ = ส่งตามเดิม
+    // d2) เพดานวันละ 2 ครั้งต่อเบอร์ (สายสัมภาษณ์ · เจ้าของ 2 ธ.ค. 2569) — ครบแล้วเลื่อนเป็น 09:00 วันถัดไป หรือช่วงที่ผู้สมัครเลือก (`cappedCallAt`) · อ่านไม่ได้ = ส่งตามเดิม
     if (r.channel === 'interview' && !isFollow && phone) {
       const today = await aiCallsTodayByPhone([phone]).catch(() => new Map<string, number>());
       if ((today.get(phone) ?? 0) >= AI_CALLS_PER_PHONE_PER_DAY) {
         run.retriesReplanned += 1;
-        await replanRetry(r.id, nextMorningBangkok(now));
+        await replanRetry(r.id, await cappedCallAt(r.person_ref, now));
         continue;
       }
     }

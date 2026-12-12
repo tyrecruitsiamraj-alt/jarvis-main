@@ -13,6 +13,9 @@ vi.mock('@/lib/siamrajUnitRequestsApi', () => ({
   saveUnitFieldOverridesPatch: (key: string, patch: { post_text?: string | null }) => saveUnitFieldOverridesPatch(key, patch),
 }));
 
+const toastError = vi.fn();
+vi.mock('sonner', () => ({ toast: { error: (m: string) => toastError(m) } }));
+
 import { usePostTextSaveOnLeave } from './usePostTextSave';
 
 afterEach(() => {
@@ -44,6 +47,15 @@ describe('usePostTextSaveOnLeave', () => {
     unmount();
     expect(saveUnitFieldOverridesPatch).toHaveBeenCalledTimes(1);
     expect(onSaved).toHaveBeenCalledTimes(1);
+  });
+
+  it('บันทึกตอนปิดล้ม = ขึ้นแจ้งเตือน ไม่กลืนเงียบ (QA 12 ธ.ค. 2569 ข้อ 14)', async () => {
+    saveUnitFieldOverridesPatch.mockRejectedValueOnce(new Error('HTTP 500'));
+    const onSaved = vi.fn();
+    const { unmount } = renderHook(() => usePostTextSaveOnLeave('OPL6900001', { text: 'ข้อความทดสอบ' }, onSaved));
+    unmount();
+    await waitFor(() => expect(toastError).toHaveBeenCalledWith('บันทึกข้อความโพสต์ไม่สำเร็จ — เปิดใหม่แล้วแก้อีกครั้ง'));
+    expect(onSaved).not.toHaveBeenCalled();
   });
 
   it('ไม่มีคีย์ใบขอ (กล่องลอย) ไม่เขียนฐาน', () => {

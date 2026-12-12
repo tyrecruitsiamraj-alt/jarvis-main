@@ -30,6 +30,16 @@ import { callAtForPreference } from '../../src/lib/callTimePreference.js';
  */
 export async function appCallAtOf(ids: readonly string[], now: Date = new Date()): Promise<Map<string, string>> {
   const out = new Map<string, string>();
+  for (const [id, pref] of await appCallTimePrefOf(ids)) {
+    const at = callAtForPreference(pref, now);
+    if (at) out.set(id, at.toISOString());
+  }
+  return out;
+}
+
+/** ช่วงที่ผู้สมัครเลือก (`extra_answers.callTime`) ต่อใบ · ไม่ได้เลือก = ไม่มีในแผนที่ · อ่านไม่ได้ = แผนที่ว่าง */
+async function appCallTimePrefOf(ids: readonly string[]): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
   if (ids.length === 0) return out;
   try {
     const { rows } = await dbQuery<{ id: string; call_time: string | null }>(
@@ -37,14 +47,23 @@ export async function appCallAtOf(ids: readonly string[], now: Date = new Date()
         where id::text = any($1::text[]) and extra_answers ? 'callTime'`,
       [ids],
     );
-    for (const r of rows) {
-      const at = callAtForPreference(r.call_time, now);
-      if (at) out.set(r.id, at.toISOString());
-    }
+    for (const r of rows) if (r.call_time) out.set(r.id, r.call_time);
   } catch {
     /* ยังไม่มีช่อง/อ่านไม่ได้ = โทรตามปกติ */
   }
   return out;
+}
+
+/**
+ * ติดเพดานวันละ 2 ครั้งต่อเบอร์ → เลื่อนไปพรุ่งนี้ 09:00 **หรือช่วงที่ผู้สมัครเลือก** (เช้า/บ่าย/เย็น) ถ้า 09:00 อยู่นอกช่วง
+ * (QA 12 ธ.ค. 2569 ข้อ 15 · เดิม 09:00 เสมอ ผู้สมัครที่เลือก "บ่าย" ถูกโทรตอนเช้า) · ใช้ทั้งตัวเข้าคิวและตัวยิงซ้ำ
+ */
+export async function cappedCallAt(personRef: string, now: Date = new Date()): Promise<Date> {
+  const morning = nextMorningBangkok(now);
+  const m = /^app-(.+)$/.exec(personRef);
+  if (!m) return morning;
+  const pref = (await appCallTimePrefOf([m[1]])).get(m[1]);
+  return callAtForPreference(pref, morning) ?? morning;
 }
 import { AI_BLOCK_REASON } from '../../src/lib/aiBlockReasons.js';
 import { spokenScriptProblem } from './spokenScriptCheck.js';
@@ -63,6 +82,7 @@ import { listHeldPhones } from './candidateCallHolds.js';
 import {
   fetchJobBenefitRates,
   monthlyGuaranteedIncome,
+  parseJobRef,
   requestNoFromJobRef,
   speakableBenefitLine,
 } from './siamrajJobBenefits.js';
@@ -139,6 +159,17 @@ const str = (v: unknown): string => (typeof v === 'string' ? v.trim() : '');
  * ใส่ `admin_phone` ให้ทุก item ในคิวสัมภาษณ์ — เรียกครั้งเดียวต่อใบขอ (ไม่ใช่ต่อผู้สมัคร)
  * เพราะเบอร์ผู้รับผิดชอบเป็นค่าเดียวกันทั้งใบ — กันยิง DB ซ้ำต่อคน
  */
+/**
+ * คีย์ของตารางเจ้าหน้าที่ประจำใบ (`siamraj_unit_assignments`) จาก job ref — กติกาเดียวกับ `unitRequestNoteKey`
+ * ใบจริง = เลขเปล่า · ใบล่วงหน้า = id เต็ม (เลขชนใบจริง 64%) · เดิมใช้ `requestNoFromJobRef` ที่รับแค่ใบจริง
+ * ใบล่วงหน้าจึงได้เบอร์หัวหน้าสุ่มแทนคนประจำใบ (QA 12 ธ.ค. 2569 ข้อ 12)
+ */
+export function assignmentKeyOfJobRef(jobRef: string): string | null {
+  const ref = parseJobRef(jobRef);
+  if (!ref) return null;
+  return ref.prequest ? jobRef.trim() : ref.no;
+}
+
 async function attachInterviewAdminPhone(
   items: Array<{ payload: LumosInterviewPayload }>,
   requestNo: string | null,
@@ -511,7 +542,7 @@ export async function enqueueLumosInterviewForApplications(
     // ใบสมัครไม่มี tier จาก AI แมท — null = MATCH_RANK_UNKNOWN (เท่าเหลือง) ตอนเสิร์ฟ · ใบที่ย้ายมา = สายเสนองาน (ติดกติกา 30 วัน)
     items.push({ personRef: `app-${app.id}`, payload, matchRank: opts?.offerIds?.has(app.id) ? MATCH_RANK_UNKNOWN : null, scheduledFor: callAt.get(app.id) ?? null });
   }
-  await attachInterviewAdminPhone(items, requestNoFromJobRef(jobId));
+  await attachInterviewAdminPhone(items, assignmentKeyOfJobRef(jobId));
   const { added, held, suppressed, declined, guarded, employed, matchBusy, suppressedWhy, badScript, pace } = await insertQueueItems('interview', jobId, items, {
     reviveFinished: opts?.reviveFinished === true,
     pace: opts?.pace === true,
@@ -921,7 +952,7 @@ export async function aiCallsTodayByPhone(phones: readonly string[]): Promise<Ma
 /**
  * สายสัมภาษณ์ที่ยังรอโทร (ไม่รวมงานติดตาม) ณ ตอนนี้ — ใช้คิดเวลาโทรเสร็จตอนกดส่ง AI เป็นก้อน (`src/lib/aiCallPacing.ts` · 9 ธ.ค. 2569)
  * `today` = ส่งแล้วยังไม่มีผล + รอส่งก่อน 19:00 ของวัน `startAt` · `next` = เลื่อนไปวันรุ่งขึ้น 09:00 เป็นต้นไปแล้ว
- * นับเฉพาะแถวที่ขยับใน 20 ชม. ล่าสุด — แถวค้างเก่าที่ Lumos ไม่เคยตอบไม่ทำให้ทั้งวันเต็ม
+ * นับแถวที่ขยับใน 20 ชม. ล่าสุด + แถวที่ตั้งเวลาโทรไว้ข้างหน้า — แถวค้างเก่าที่ Lumos ไม่เคยตอบไม่ทำให้ทั้งวันเต็ม
  */
 export async function aiCallBacklog(startAt: Date): Promise<{ today: number; next: number }> {
   const { rows } = await dbQuery<{ today: number; next: number }>(
@@ -930,7 +961,10 @@ export async function aiCallBacklog(startAt: Date): Promise<{ today: number; nex
        from ${queueTable} q
       where q.channel = 'interview' and q.job_ref <> 'follow'
         and q.status in ('pending', 'delivered') and q.result is null
-        and greatest(q.created_at, q.updated_at, coalesce(q.push_accepted_at, q.created_at)) >= now() - interval '20 hours'`,
+        -- แถวที่ตั้งเวลาโทรไว้ข้างหน้า (เลื่อนข้ามวัน/ติดเพดาน) นับเสมอ ไม่ว่าจะเข้าคิวมานานแค่ไหน
+        -- เดิมหลุดจากยอดหลัง 20 ชม. เพราะตอนเลื่อนไม่แตะ updated_at ⇒ เวลาโทรเสร็จที่โชว์เร็วกว่าจริง (QA 12 ธ.ค. 2569 ข้อ 5)
+        and (q.next_attempt_at > now()
+             or greatest(q.created_at, q.updated_at, coalesce(q.push_accepted_at, q.created_at)) >= now() - interval '20 hours')`,
     [bangkokAt(startAt, AI_CALL_DAY_END_HOUR).toISOString(), bangkokAt(startAt, AI_CALL_NEXT_DAY_HOUR, 1).toISOString()],
   );
   return { today: Number(rows[0]?.today) || 0, next: Number(rows[0]?.next) || 0 };
@@ -1070,7 +1104,6 @@ async function insertQueueItems(
       callsToday = new Map();
     }
   }
-  const nextMorning = nextMorningBangkok().toISOString();
 
   let nextAttemptAt: string | null = null;
   try {
@@ -1083,17 +1116,18 @@ async function insertQueueItems(
     nextAttemptAt = null;
   }
 
-  // กดส่งเป็นก้อน → ช่องเวลาโทรทีละสาย (เจ้าของ 9 ธ.ค. 2569) · อ่านคิวไม่ได้ = ส่งแบบเดิม (ช่วงห้ามโทรยังกันอยู่ที่ตัวส่ง)
+  // กดส่งเป็นก้อน → ช่องเวลาโทรทีละสาย (เจ้าของ 9 ธ.ค. 2569)
+  // อ่านคิวไม่ได้ = ยังเว้นช่องเวลาของก้อนนี้เอง (นับคิวเดิมเป็น 0) ไม่ยิงทั้งก้อนพร้อมกัน (QA 12 ธ.ค. 2569 ข้อ 6 · ล้มต้องไปทางช้า)
   let pace: AiCallPace | null = null;
   if (insertOpts?.pace && channel === 'interview' && jobRef !== 'follow') {
+    const now = new Date();
+    const startAt = nextAttemptAt ? new Date(nextAttemptAt) : now;
     try {
-      const now = new Date();
-      const startAt = nextAttemptAt ? new Date(nextAttemptAt) : now;
       const backlog = await aiCallBacklog(startAt);
       pace = { now, startAt, backlogToday: backlog.today, backlogNext: backlog.next };
     } catch (e) {
-      logWarn('lumos.queue.pace: อ่านคิวที่รอโทรไม่ได้ — ส่งโดยไม่คิดเวลาโทรเสร็จ', { jobRef, error: errorSummaryText(e) });
-      pace = null;
+      logWarn('lumos.queue.pace: อ่านคิวที่รอโทรไม่ได้ — เว้นช่องเวลาเฉพาะก้อนนี้', { jobRef, error: errorSummaryText(e) });
+      pace = { now, startAt, backlogToday: 0, backlogNext: 0 };
     }
   }
   /** สายของก้อนนี้ที่เข้าคิวแล้วกี่สาย = ลำดับของสายถัดไป (ตามลำดับที่กด) */
@@ -1151,7 +1185,8 @@ async function insertQueueItems(
     // ของรายการ (Follow ตั้งตาราง: วันอนาคตต้องรอถึงวันนั้นก่อนเสิร์ฟ ไม่งั้น bump มาโทรวันนี้)
     let itemNextAttempt = nextAttemptAt;
     if (phone && (callsToday.get(phone) ?? 0) >= AI_CALLS_PER_PHONE_PER_DAY) {
-      itemNextAttempt = !itemNextAttempt || nextMorning > itemNextAttempt ? nextMorning : itemNextAttempt;
+      const capAt = (await cappedCallAt(item.personRef)).toISOString();
+      itemNextAttempt = !itemNextAttempt || capAt > itemNextAttempt ? capAt : itemNextAttempt;
     } else if (phone && channel === 'interview' && jobRef !== 'follow' && !item.scheduledFor) {
       // เบอร์เดียวกันหลายใบขอในรอบเดียวกัน — นับสายที่กำลังจะโทรวันนี้ด้วย (QA 5 ธ.ค. 2569 · เดิมนับครั้งเดียวก่อนวน เกินเพดานได้)
       callsToday.set(phone, (callsToday.get(phone) ?? 0) + 1);
@@ -1366,7 +1401,8 @@ export async function enqueueLumosInterviewForSelected(
     tier?: string | null;
   }>,
   priority?: 'high' | 'medium' | 'low',
-  opts?: { autoPush?: boolean },
+  /** `pace` = คนกดส่งเป็นก้อน (QA 12 ธ.ค. 2569 ข้อ 15) — ตัวส่งอัตโนมัติห้ามส่ง (ข้อเคาะ 9 ธ.ค.) */
+  opts?: { autoPush?: boolean; pace?: boolean },
 ): Promise<LumosDispatchOutcome> {
   // บทฉบับแก้จากหน้าตั้งค่า — โหลดก่อนประกอบบทเสมอ (ล้มก็ใช้บทเดิม ไม่ทำให้สายล้ม)
   await ensureCallScriptsFresh();
@@ -1380,8 +1416,8 @@ export async function enqueueLumosInterviewForSelected(
     }
     items.push({ personRef: `ir-${m.id}`, payload, matchRank: matchRankFromTier(m.tier) });
   }
-  await attachInterviewAdminPhone(items, result.request_no || requestNoFromJobRef(result.jobId));
-  const { added, held, suppressed, declined, guarded, employed, matchBusy, suppressedWhy, badScript } = await insertQueueItems('interview', result.jobId, items);
+  await attachInterviewAdminPhone(items, assignmentKeyOfJobRef(result.jobId) ?? result.request_no ?? null);
+  const { added, held, suppressed, declined, guarded, employed, matchBusy, suppressedWhy, badScript } = await insertQueueItems('interview', result.jobId, items, { pace: opts?.pace === true });
   const addedSet = new Set(added);
   const heldSet = new Set(held);
   /**
@@ -1578,6 +1614,8 @@ export type RecruitLaneDispatchOutcome = LumosDispatchOutcome & {
 export async function enqueueLumosInterviewForRecruitLane(
   job: Record<string, unknown>,
   result: { jobId: string; job_family_label: string | null; matches: RecruitLaneDispatchInput[] },
+  /** `pace` = คนกดส่งเป็นก้อน (QA 12 ธ.ค. 2569 ข้อ 15) — ตัวส่งอัตโนมัติห้ามส่ง (ข้อเคาะ 9 ธ.ค.) */
+  humanOpts?: { pace?: boolean },
 ): Promise<RecruitLaneDispatchOutcome> {
   // บทฉบับแก้จากหน้าตั้งค่า — โหลดก่อนประกอบบทเสมอ (ล้มก็ใช้บทเดิม ไม่ทำให้สายล้ม)
   await ensureCallScriptsFresh();
@@ -1647,8 +1685,8 @@ export async function enqueueLumosInterviewForRecruitLane(
       items.push({ personRef: m.ref, payload, matchRank: matchRankFromTier(m.tier) });
     }
 
-    await attachInterviewAdminPhone(items, requestNoFromJobRef(result.jobId));
-    const { added, held, suppressed, declined, guarded, employed, matchBusy, suppressedWhy, badScript } = await insertQueueItems('interview', result.jobId, items);
+    await attachInterviewAdminPhone(items, assignmentKeyOfJobRef(result.jobId));
+    const { added, held, suppressed, declined, guarded, employed, matchBusy, suppressedWhy, badScript } = await insertQueueItems('interview', result.jobId, items, { pace: humanOpts?.pace === true });
     const addedSet = new Set(added);
     const heldSet = new Set(held);
   /**
@@ -1720,6 +1758,8 @@ export async function enqueueLumosInterviewForRecruitLane(
 export async function enqueueLumosInterviewForRecall(
   job: Record<string, unknown>,
   result: { jobId: string; job_family_label: string | null; matches: RecruitLaneDispatchInput[] },
+  /** `pace` = คนกดส่งเป็นก้อน (QA 12 ธ.ค. 2569 ข้อ 15) — ตัวส่งอัตโนมัติห้ามส่ง (ข้อเคาะ 9 ธ.ค.) */
+  humanOpts?: { pace?: boolean },
 ): Promise<RecruitLaneDispatchOutcome> {
   // บทฉบับแก้จากหน้าตั้งค่า — โหลดก่อนประกอบบทเสมอ (ล้มก็ใช้บทเดิม ไม่ทำให้สายล้ม)
   await ensureCallScriptsFresh();
@@ -1769,8 +1809,8 @@ export async function enqueueLumosInterviewForRecall(
       items.push({ personRef: m.ref, payload, matchRank: matchRankFromTier(m.tier) });
     }
 
-    await attachInterviewAdminPhone(items, requestNoFromJobRef(result.jobId));
-    const { added, held, suppressed, declined, guarded, employed, matchBusy, suppressedWhy, badScript } = await insertQueueItems('interview', result.jobId, items);
+    await attachInterviewAdminPhone(items, assignmentKeyOfJobRef(result.jobId));
+    const { added, held, suppressed, declined, guarded, employed, matchBusy, suppressedWhy, badScript } = await insertQueueItems('interview', result.jobId, items, { pace: humanOpts?.pace === true });
     const addedSet = new Set(added);
     const heldSet = new Set(held);
   /**

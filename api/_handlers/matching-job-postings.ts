@@ -24,8 +24,8 @@ import { isSiamrajRequestInScope, loadScopedRequestNoSet } from '../_lib/siamraj
 import { listSoGroups } from '../_lib/soScrapingGroups.js';
 import { fetchSoOptions, fetchSoRunMessage, fetchSoStatusOf, SoOptionsError, startSoRequest } from '../_lib/soScrapingOptions.js';
 import { dbQuery } from '../_lib/postgres.js';
-import { BOX_PREFIX, boxInScope, boxKindOf, boxScrapSnapshot, loadBoxJob } from '../_lib/boxJob.js';
-import { boxRequestNo } from '../../src/lib/boxRequestNo.js';
+import { BOX_PREFIX, boxInScope, boxKindOf, boxOpenBus, boxRequestNoInScope, boxScrapSnapshot, loadBoxJob } from '../_lib/boxJob.js';
+import { boxRequestNo, parseBoxRequestNo } from '../../src/lib/boxRequestNo.js';
 import { tableInAppSchema } from '../_lib/schema.js';
 
 const POSTINGS = tableInAppSchema('recruit_postings');
@@ -37,9 +37,14 @@ const REQUESTS = tableInAppSchema('job_posting_requests');
  * (So Scraping หยิบงานด้วยเลขใบขอ · งาน phone-box เป็น in_progress So Scraping ไม่หยิบ) · สิทธิ์ = มีประกาศเปิดของกล่องใน BU ของคนสั่ง
  */
 export const BOX_AUTOPOST_ONLY_PHONE_BOX = 'กล่องลอยสั่งได้เฉพาะ Scrap และ Autopost ผ่านบัญชีที่ส่งทาง phone-box';
+export const BOX_SCRAP_PICK_BU = 'กล่องนี้มีประกาศหลาย BU — เลือก BU ก่อนสั่ง Scrap';
 export const BOX_NO_OPEN_POSTING = 'กล่องนี้ไม่มีประกาศที่เปิดอยู่ใน BU ของคุณ — กด Gen link ของกล่องก่อน';
 /** ใบขอ = สิทธิ์ตาม BU ของใบ · กล่องลอย = มีประกาศเปิดอยู่ใน BU ที่เห็น (`boxJob.ts`) */
 async function jobInScope(user: AuthedReq['user'], jobId: string): Promise<boolean> {
+  // ใบสั่ง Scrap ของกล่องเก็บเลข `BOX-<BU>-<ประเภท>` แทนเลขใบขอ — เดิมส่งไปถาม ERP แล้วได้ 403 ทุกครั้ง
+  // (บัญชีที่ล็อก BU ยกเลิก/สั่งเริ่ม/ดูเหตุรอคิวไม่ได้ · QA 12 ธ.ค. 2569 ข้อ 3)
+  const boxNo = parseBoxRequestNo(jobId);
+  if (boxNo) return boxRequestNoInScope(user, boxNo.bu);
   if (!jobId.startsWith(BOX_PREFIX)) return isSiamrajRequestInScope(user, jobId);
   const kind = boxKindOf(jobId);
   return kind ? boxInScope(user, kind) : false;
@@ -333,7 +338,12 @@ async function handler(req: AuthedReq, res: ApiRes) {
        * ตำแหน่ง/จังหวัด/รายละเอียดจากประกาศล่าสุดของกล่อง (`boxScrapSnapshot`) · So Scraping หยิบด้วยเลขนี้แบบใบขอ
        */
       const boxKind = isBox && requestType === 'scraping' ? boxKindOf(jobId) : null;
-      const boxJob = boxKind ? await loadBoxJob(req.user, boxKind) : null;
+      // BU ของใบสั่ง = BU ที่คนเลือกบนจอ · กล่องมีประกาศเปิดหลาย BU แล้วไม่ได้เลือก = ไม่เดาให้ (QA 12 ธ.ค. 2569 ข้อ 11)
+      const pickedBu = (getString(body.bu) ?? '').trim().toUpperCase() || null;
+      if (boxKind && !pickedBu && (await boxOpenBus(req.user, boxKind)).length > 1) {
+        return sendError(res, 400, 'Bad request', BOX_SCRAP_PICK_BU);
+      }
+      const boxJob = boxKind ? await loadBoxJob(req.user, boxKind, pickedBu) : null;
       if (isBox && requestType === 'scraping' && !boxJob) return sendError(res, 404, 'Not found', BOX_NO_OPEN_POSTING);
       const boxScrapNo = boxJob ? boxRequestNo(boxJob.department_code, boxJob.standalone_kind) : null;
       if (boxJob && !boxScrapNo) return sendError(res, 400, 'Bad request', 'ประกาศของกล่องนี้ยังไม่มี BU — ย้าย BU ของประกาศก่อน');
