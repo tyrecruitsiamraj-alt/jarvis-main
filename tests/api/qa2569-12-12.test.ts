@@ -226,3 +226,19 @@ describe('ข้อ 22 · รายการกล่องปิดแล้ว
     expect(s).toContain('movedPositions = drill.rows.reduce((n, r) => n + r.positions, 0) - kept;');
   });
 });
+
+describe('ข้อ 16–17 · ช่องทางและ Gen link ตรงกันระหว่างหน้าหลักกับภาพรวม', () => {
+  it('บอท LINE ที่ไม่มีป้ายช่องทาง = Tiktok · Tiktok Live ทั้งสองหน้า (เจ้าของ 9 พ.ย. ยืนยันซ้ำ 12 ธ.ค. 2569)', async () => {
+    const home = await import('@/lib/homeOverviewFunnel');
+    const ov = await import('@/lib/channelFunnel');
+    const f = { channelLabel: null, referralSource: 'line_oa', sourceChannel: null } as never;
+    expect(home.funnelChannelOf(f)).toBe('Tiktok');
+    expect(ov.funnelChannelOf(f)).toBe('Tiktok Live');
+    expect(ov.funnelPlaceOf(f).group).toBe('tiktok');
+  });
+  it('ภาพรวมดึงลิงก์ในกล่องลอยด้วย · ตารางลิงก์ขึ้น "ประกาศลอย"', () => {
+    const api = src('api/_lib/jobPostActions.ts');
+    expect(api).toContain("where (p.job_id is not null or p.standalone_kind is not null)");
+    expect(src('src/components/dashboard-trends/topics/SelfLinksPanel.tsx')).toContain("r.jobId.startsWith(STANDALONE_JOB_PREFIX)");
+  });
+});

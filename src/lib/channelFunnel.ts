@@ -12,6 +12,7 @@
  */
 import type { RecruitAppFact } from '@/lib/recruitOverviewTypes';
 import { mainChannelOf } from '@/lib/channelPlacement';
+import { LINE_BOT_CHANNEL_LABEL } from '@/lib/referralChannel';
 import { buildRecruitJourney, isFromIrecruit } from '@/lib/recruitJourney';
 import { REFERRAL_SOURCE_LABEL, type ApplicationReferralSource } from '@/lib/publicApplicationsApi';
 
@@ -28,6 +29,8 @@ export function funnelChannelOf(f: Pick<RecruitAppFact, 'channelLabel' | 'referr
   const label = f.channelLabel?.trim();
   if (label) return mainChannelOf(label, null);
   const src = f.referralSource as ApplicationReferralSource | null;
+  // บอท LINE So Work ที่ไม่มีป้าย = Tiktok · Tiktok Live (เจ้าของ 9 พ.ย. 2569 · ยืนยันซ้ำ QA 12 ธ.ค. 2569 · เดิมกลายเป็น LINE OA → Webjob)
+  if (src === 'line_oa') return mainChannelOf(LINE_BOT_CHANNEL_LABEL, null);
   // ป้ายจากช่อง "ทราบข่าวจาก" ผ่านตัวตั้งชื่อเดียวกัน — ชื่อตรงกับช่องทางหลัก/รอง ("TikTok" → "Tiktok" · 30 ต.ค. 2569)
   const picked = src ? REFERRAL_SOURCE_LABEL[src] : null;
   return picked ? mainChannelOf(picked, null) : 'ไม่ระบุ';

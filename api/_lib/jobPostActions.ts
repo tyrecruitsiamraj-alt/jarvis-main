@@ -202,14 +202,15 @@ export async function recordManualPost(linkId: string, by: { id: string | null; 
 /** โพสต์เองรายลิงก์ของลิงก์ที่สร้างในช่วง (ภาพรวม 16 พ.ย. 2569) — BU แบบเดียวกับรายวัน · อ่านอย่างเดียว */
 export async function loadManualLinks(opts: { from: string; to: string; buSet: BuSet }): Promise<ManualLinkRow[]> {
   const { rows } = await dbQuery<ManualLinkInput>(
-    `select l.id::text as link_id, p.job_id, l.note, l.created_at, l.channel_label,
+    `select l.id::text as link_id, coalesce(p.job_id, '${STANDALONE_KEY_PREFIX}' || p.standalone_kind) as job_id, l.note, l.created_at, l.channel_label,
        (select max(x.post_url) from ${POSTS} x where x.link_id = l.id) as post_url,
        coalesce(l.hit_count, 0)::int as hit_count,
        (select count(*) from ${APPS} a where a.link_id = l.id)::int as applicants,
        ${linkOwnerSql('l.id', 'p.id')} as created_by_name
      from ${LINKS} l join ${POSTINGS} p on p.id = l.posting_id
      left join ${MAP} bm on bm.job_id = p.job_id
-     where p.job_id is not null
+     -- กล่องลอยนับด้วย (QA 12 ธ.ค. 2569 ข้อ 17 เจ้าของ "นับด้วย" — หน้าหลักนับอยู่แล้ว เดิมภาพรวมขาด 42) · BU = BU ของประกาศ
+     where (p.job_id is not null or p.standalone_kind is not null)
        and l.created_at >= ($1::date)::timestamp at time zone 'Asia/Bangkok'
        and l.created_at < ($2::date + 1)::timestamp at time zone 'Asia/Bangkok'
        and ${buMatchSql(linkBuSql, '$3')}`,

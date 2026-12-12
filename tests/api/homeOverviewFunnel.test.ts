@@ -26,7 +26,7 @@ describe('ช่องทางของใบ', () => {
       [null, 'tiktok', 'Tiktok'],
       [null, null, 'Webjob'],
       [null, 'other', 'Webjob'],
-      [null, 'line_oa', 'อื่น ๆ'],
+      [null, 'line_oa', 'Tiktok'], // บอท LINE = Tiktok Live (เจ้าของ 9 พ.ย. 2569 ยืนยันซ้ำ QA 12 ธ.ค.)
       ['LINE OA', null, 'อื่น ๆ'],
       ['Webjob · เว็บสมัครงาน So Recruit', null, 'Webjob'],
       // QA 12 ธ.ค. 2569 ข้อ 16 — ใบ Scrap ไปตามเว็บที่ตามหลัง เหมือนหน้าภาพรวม

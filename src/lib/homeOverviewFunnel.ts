@@ -48,7 +48,8 @@ export function funnelChannelOf(f: Pick<RecruitAppFact, 'channelLabel' | 'referr
   if (r === 'facebook') return 'Facebook';
   if (r === 'tiktok') return 'Tiktok';
   if (r === 'flyer') return 'Offline';
-  if (r === 'line_oa') return FOUR_MAIN_OTHER;
+  // บอท LINE So Work = Tiktok · Tiktok Live (เจ้าของ 9 พ.ย. 2569 · ยืนยันซ้ำ QA 12 ธ.ค. 2569 · เดิมไป อื่น ๆ)
+  if (r === 'line_oa') return 'Tiktok';
   return 'Webjob';
 }
 

@@ -8,6 +8,8 @@ import { formatTrendNumber as fmt } from '@/lib/trends/format';
 import { formatYmdTh } from '@/lib/dateTh';
 import { requestNoOf } from '@/lib/jobKeyIndex';
 import type { ManualLinkRow } from '@/lib/jobPostActions';
+/** ลิงก์ในกล่องลอย (ไม่ผูกใบขอ) — server ส่ง job_id = `standalone:<ประเภท>` */
+const STANDALONE_JOB_PREFIX = 'standalone:';
 import { linkTotalsOf, linkTreeChildren } from '@/lib/recruitTopics';
 
 type LinkFilter = 'all' | 'posted' | 'gen';
@@ -186,7 +188,9 @@ export default function SelfLinksPanel({ rows, onOpenRequest }: { rows: readonly
                     <TableCell>{r.posted ? 'โพสต์' : 'Gen link'}</TableCell>
                     <TableCell>{r.by}</TableCell>
                     <TableCell>
-                      {onOpenRequest ? (
+                      {r.jobId.startsWith(STANDALONE_JOB_PREFIX) ? (
+                        'ประกาศลอย'
+                      ) : onOpenRequest ? (
                         <Button type="button" variant="link" size="sm" className="h-auto p-0" onClick={() => onOpenRequest(r.jobId)}>
                           {requestNoOf(r.jobId)}
                         </Button>
