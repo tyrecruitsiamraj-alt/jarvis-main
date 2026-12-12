@@ -29,7 +29,7 @@ import {
   type StaffPersonSub,
   type StaffRosterRow,
 } from '../../src/lib/staffActivity.js';
-import { scrapOutcomeOf, type ScrapOutcome } from '../../src/lib/jobPostActions.js';
+import { manualLinkSql, scrapOutcomeOf, type ScrapOutcome } from '../../src/lib/jobPostActions.js';
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const UUID = /^[0-9a-f-]{36}$/i;
@@ -54,7 +54,9 @@ export const LINK_OWNER = 'coalesce(l.created_by_user_id, l.responsible_user_id)
 const EVENTS: Record<StaffActivityKind, string> = {
   autopost: `select o.requested_by_user_id as user_id, ${bkk('o.created_at')} as day from ${ORDERS} o where o.request_type = 'content' and ${bkk('o.created_at')} between $1::date and $2::date`,
   scrap: `select o.requested_by_user_id, ${bkk('o.created_at')} from ${ORDERS} o where o.request_type = 'scraping' and ${bkk('o.created_at')} between $1::date and $2::date`,
-  links: `select ${LINK_OWNER}, ${bkk('l.created_at')} from ${LINKS} l where ${bkk('l.created_at')} between $1::date and $2::date`,
+  // Gen link = ลิงก์โพสต์เอง ไม่นับลิงก์ที่ระบบสร้างตอนสั่ง Autopost (`manualLinkSql` · QA 12 ธ.ค. 2569 ข้อ 17 · ชุดเดียวกับภาพรวม)
+  links: `select ${LINK_OWNER}, ${bkk('l.created_at')} from ${LINKS} l join ${POSTINGS} p on p.id = l.posting_id
+     where ${bkk('l.created_at')} between $1::date and $2::date and ${manualLinkSql('l', 'p', ORDERS)}`,
   manualPosted: `select p.posted_by_user_id, p.day from ${LINK_POSTS} p where p.day between $1::date and $2::date`,
   contacts: `select c.created_by, ${bkk('c.created_at')} from ${CONTACTS} c where ${bkk('c.created_at')} between $1::date and $2::date`,
   appts: `select c.created_by, ${bkk('c.created_at')} from ${CONTACTS} c where c.appointment_at is not null and ${bkk('c.created_at')} between $1::date and $2::date`,
@@ -109,7 +111,7 @@ const DETAIL: Record<StaffActivityKind, string> = {
      where o.request_type = 'scraping' and o.requested_by_user_id = $3 and ${bkk('o.created_at')} between $1::date and $2::date order by o.created_at desc`,
   links: `select to_char(${bkk('l.created_at')}, 'YYYY-MM-DD'), coalesce(split_part(p.job_id, ':', 2), p.standalone_kind, '—'), coalesce(l.channel_label, l.code), null::text,
        nullif(split_part(p.job_id, ':', 2), ''), l.created_at, ${JOB_KEY} from ${LINKS} l join ${POSTINGS} p on p.id = l.posting_id
-     where ${LINK_OWNER} = $3 and ${bkk('l.created_at')} between $1::date and $2::date order by l.created_at desc`,
+     where ${LINK_OWNER} = $3 and ${bkk('l.created_at')} between $1::date and $2::date and ${manualLinkSql('l', 'p', ORDERS)} order by l.created_at desc`,
   manualPosted: `select to_char(x.day, 'YYYY-MM-DD'), coalesce(split_part(p.job_id, ':', 2), p.standalone_kind, '—'), coalesce(l.channel_label, l.code), null::text,
        nullif(split_part(p.job_id, ':', 2), ''), x.created_at, ${JOB_KEY} from ${LINK_POSTS} x join ${LINKS} l on l.id = x.link_id join ${POSTINGS} p on p.id = l.posting_id
      where x.posted_by_user_id = $3 and x.day between $1::date and $2::date order by x.day desc, x.created_at desc`,
@@ -141,7 +143,7 @@ async function loadFeed(from: string, to: string, buSet: readonly string[] | nul
        select l.created_at, 'สร้างลิงก์โพสต์เอง', ${who('u', 'l.created_by_name')}, coalesce(nullif(split_part(p.job_id, ':', 2), ''), p.standalone_kind), coalesce(l.channel_label, l.code),
               null, nullif(split_part(p.job_id, ':', 2), ''), u.department_code
          from ${LINKS} l join ${POSTINGS} p on p.id = l.posting_id join ${USERS} u on u.id = ${LINK_OWNER}
-        where ${bkk('l.created_at')} between $1::date and $2::date
+        where ${bkk('l.created_at')} between $1::date and $2::date and ${manualLinkSql('l', 'p', ORDERS)}
        union all
        select c.created_at,
               case when not c.ok then 'ติดต่อไม่ได้' when c.appointment_at is not null then 'นัดได้' when c.reason_label is not null then 'นัดหมายไม่สำเร็จ' else 'ติดต่อได้' end,
@@ -183,7 +185,8 @@ export function personDaySql(): Record<'counts' | 'chans' | 'results' | 'jobs', 
     counts: `with ev(kind, user_id, day) as (${union})
        select to_char(ev.day, 'YYYY-MM-DD') as day, ev.kind, count(*)::int as n from ev where ev.user_id = $3::uuid group by 1, 2`,
     chans: `select 'links'::text as kind, ${CHANNEL_SQL} as label, count(*)::int as n, null::int as extra
-         from ${LINKS} l where ${LINK_OWNER} = $2::uuid and ${bkk('l.created_at')} = $1::date group by 2
+         from ${LINKS} l join ${POSTINGS} p on p.id = l.posting_id
+        where ${LINK_OWNER} = $2::uuid and ${bkk('l.created_at')} = $1::date and ${manualLinkSql('l', 'p', ORDERS)} group by 2
        union all
        select 'manualPosted', ${CHANNEL_SQL}, count(*)::int, null
          from ${LINK_POSTS} x join ${LINKS} l on l.id = x.link_id where x.posted_by_user_id = $2::uuid and x.day = $1::date group by 2
@@ -207,8 +210,8 @@ export function personDaySql(): Record<'counts' | 'chans' | 'results' | 'jobs', 
          select coalesce(o.job_id, o.request_no, '—'), case when o.request_type = 'scraping' then 'scrap' else 'autopost' end, 1
            from ${ORDERS} o where o.requested_by_user_id = $2::uuid and ${bkk('o.created_at')} = $1::date
          union all
-         select ${JOB_KEY}, 'links', 1 from ${LINKS} l left join ${POSTINGS} p on p.id = l.posting_id
-          where ${LINK_OWNER} = $2::uuid and ${bkk('l.created_at')} = $1::date
+         select ${JOB_KEY}, 'links', 1 from ${LINKS} l join ${POSTINGS} p on p.id = l.posting_id
+          where ${LINK_OWNER} = $2::uuid and ${bkk('l.created_at')} = $1::date and ${manualLinkSql('l', 'p', ORDERS)}
          union all
          select ${JOB_KEY}, 'manualPosted', 1 from ${LINK_POSTS} x join ${LINKS} l on l.id = x.link_id left join ${POSTINGS} p on p.id = l.posting_id
           where x.posted_by_user_id = $2::uuid and x.day = $1::date

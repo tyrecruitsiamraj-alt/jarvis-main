@@ -85,6 +85,9 @@ const PAGE = {
   requests: { label: 'ใบขอ', to: '/jobs/list' },
   board: { label: 'งานสรรหา › โพสต์ประกาศ', to: '/jobs/board' },
   applicants: { label: 'งานสรรหา › ผู้สมัคร', to: '/jobs/board?view=list' },
+  // รายชื่อทั้งหมดของช่วง = ภาพรวมงานสรรหา (ชุดเดียวกับหน้าหลัก) · หน้าผู้สมัครเห็นแค่คนที่ยังรอจัดการ ไม่รวม Scrap/คนที่มีคนเก็บไป
+  // (QA 12 ธ.ค. 2569 ข้อ 18 · เดิมกด 2,495 ไปเจอ 125/889)
+  overview: { label: 'งานสรรหา › ภาพรวม', to: '/jobs/board?view=dashboard' },
   contact: { label: 'งานสรรหา › การติดต่อ', to: '/jobs/board?view=contact' },
   appointments: { label: 'งานสรรหา › ติดตามนัดหมาย', to: '/jobs/board?view=appointments' },
   follow: { label: 'ติดตาม', to: '/follow' },
@@ -93,7 +96,7 @@ const PAGE = {
 
 /** ขั้นของเส้นผู้สมัคร → หน้าเต็ม */
 const STEP_PAGE: Record<FunnelStep['key'], (typeof PAGE)[keyof typeof PAGE]> = {
-  applied: PAGE.applicants,
+  applied: PAGE.overview,
   ai: PAGE.applicants,
   interested: PAGE.applicants,
   staff: PAGE.contact,

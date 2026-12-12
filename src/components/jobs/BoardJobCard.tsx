@@ -196,7 +196,7 @@ const BoardJobCard: React.FC<BoardJobCardProps> = ({ job, readiness, applicants,
       {/* ── ทำอะไรไปแล้ว: Autopost · โพสต์เอง · Scrap (เจ้าของ 13 พ.ย. 2569) — ตรึงก้นการ์ดเหนือผู้สมัคร ทุกใบอยู่ระดับเดียวกัน ── */}
       <div className="mt-auto space-y-2 border-t border-border/70 pt-2">
         {onActions ? (
-          <BoardCardActions actions={actions ?? null} postGroups={postGroups?.mine ?? null} so={so ?? null} onOpen={(tab) => onActions(job, tab)} />
+          <BoardCardActions actions={actions ?? null} postGroups={postGroups?.mine ?? null} groupsPending={!postGroups} so={so ?? null} onOpen={(tab) => onActions(job, tab)} />
         ) : null}
         <div className="min-w-0">
           {applicants === null ? (

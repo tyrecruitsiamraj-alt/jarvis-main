@@ -64,7 +64,10 @@ export default function BoardCardActions({
   onOpen,
   manualOnly = false,
   boxMode = false,
+  groupsPending = false,
 }: {
+  /** ผลรายกลุ่มของ So Scraping ยังโหลดไม่มา/อ่านไม่ได้ = ขึ้นขีด ไม่ขึ้น 0/0/0 ข้างคำว่าไม่สำเร็จ (QA 12 ธ.ค. 2569 ข้อ 25) */
+  groupsPending?: boolean;
   /** กล่องโพสต์เองกล่องเดียว (ไม่มี Autopost/Scrap) */
   manualOnly?: boolean;
   /** กล่องลอย (8 ธ.ค. 2569 สั่ง Autopost ผ่าน phone-box ได้แล้ว · 9 ธ.ค. สั่ง Scrap ด้วยเลขกล่องได้) — Autopost + โพสต์เอง + Scrap */
@@ -98,9 +101,9 @@ export default function BoardCardActions({
       >
         <Cells
           cells={[
-            { label: 'เผยแพร่แล้ว', value: b ? b.posted : dash ? null : 0, tone: 'success' },
-            { label: 'รอ', value: b ? b.waiting : dash ? null : 0, tone: 'warn' },
-            { label: 'ไม่สำเร็จ', value: b ? b.failed : dash ? null : 0, tone: 'danger' },
+            { label: 'เผยแพร่แล้ว', value: b ? b.posted : dash || groupsPending ? null : 0, tone: 'success' },
+            { label: 'รอ', value: b ? b.waiting : dash || groupsPending ? null : 0, tone: 'warn' },
+            { label: 'ไม่สำเร็จ', value: b ? b.failed : dash || groupsPending ? null : 0, tone: 'danger' },
           ]}
         />
         {contentWhy ? (

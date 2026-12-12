@@ -40,6 +40,9 @@ const GROUP_CHANNEL: Record<FunnelGroupKey, FunnelChannel> = {
 export function funnelChannelOf(f: Pick<RecruitAppFact, 'channelLabel' | 'referralSource' | 'sourceChannel'>): FunnelChannel {
   const parts = (f.channelLabel ?? '').split(' · ').map((p) => p.trim()).filter(Boolean);
   if (parts.length && /^irecruit$/i.test(parts[0])) return GROUP_CHANNEL[funnelPlaceOf(f).group];
+  // ใบจาก Scrap ("Scrap · JobThai" · "Scrap · JobBKK") = ช่องทางคือเว็บที่ตามหลัง — แบบเดียวกับหน้าภาพรวม
+  // (QA 12 ธ.ค. 2569 ข้อ 16 · เดิมหัว "Scrap" ไม่ใช่ช่องทางหลัก ใบ Scrap 1,260 ใบไปอยู่ "อื่น ๆ" บนหน้าหลัก แต่ภาพรวมนับเป็น Webjob)
+  if (parts.length > 1 && /^scrap$/i.test(parts[0])) return fourMainOf(parts.slice(1).join(' · '));
   if (parts.length) return fourMainOf(parts[0]);
   const r = (f.referralSource ?? '').trim();
   if (r === 'facebook') return 'Facebook';

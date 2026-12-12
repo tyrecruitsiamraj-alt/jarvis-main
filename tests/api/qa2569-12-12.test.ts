@@ -154,3 +154,25 @@ describe('ข้อ 10 · แท็บการสั่งงานนับต
     expect(src('src/lib/jobPostActionsApi.ts')).toContain("const q = doer ? `?${new URLSearchParams({ doer: '1'");
   });
 });
+
+describe('ข้อ 16 — ใบ Scrap บนหน้าหลักไปตามเว็บที่ตามหลัง (ตรงกับภาพรวม)', () => {
+  it('หน้าหลักมีกติกา Scrap ในตัวแยกช่องทาง', () => {
+    expect(src('src/lib/homeOverviewFunnel.ts')).toMatch(/\^scrap\$/);
+  });
+});
+
+describe('ข้อ 17 — Gen link นับเฉพาะลิงก์โพสต์เอง ชุดเดียวกับภาพรวม', () => {
+  it('SQL ตัดลิงก์ที่ระบบสร้างตอนสั่ง Autopost ด้วยช่วงเวลาเดียวกับ jobPostLinkOrigin', async () => {
+    const { manualLinkSql } = await import('../../src/lib/jobPostActions');
+    const sql = manualLinkSql('l', 'p', 'orders_t');
+    expect(sql).toContain("= 'Autopost' then false");
+    expect(sql).toContain("= 'โพสต์เอง' then true");
+    expect(sql).toContain("interval '300 seconds'");
+    expect(sql).toContain("interval '60 seconds'");
+    expect(sql).toContain('from orders_t ao');
+  });
+  it('งานรายคนใช้กติกานี้ทุกจุดที่นับ Gen link (ยอดรวม · รายการ · รายวัน · รายใบ · ความเคลื่อนไหว)', () => {
+    const s = src('api/_handlers/staff-activity.ts');
+    expect(s.match(/manualLinkSql\('l', 'p', ORDERS\)/g)?.length).toBe(5);
+  });
+});

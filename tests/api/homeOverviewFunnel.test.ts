@@ -29,6 +29,9 @@ describe('ช่องทางของใบ', () => {
       [null, 'line_oa', 'อื่น ๆ'],
       ['LINE OA', null, 'อื่น ๆ'],
       ['Webjob · เว็บสมัครงาน So Recruit', null, 'Webjob'],
+      // QA 12 ธ.ค. 2569 ข้อ 16 — ใบ Scrap ไปตามเว็บที่ตามหลัง เหมือนหน้าภาพรวม
+      ['Scrap · JobThai', null, 'Webjob'],
+      ['Scrap · JobBKK', null, 'Webjob'],
     ];
     for (const [label, ref, want] of cases) expect(funnelChannelOf({ channelLabel: label, referralSource: ref }), `${label}|${ref}`).toBe(want);
     expect(FUNNEL_CHANNELS).not.toContain('ไม่ระบุ');

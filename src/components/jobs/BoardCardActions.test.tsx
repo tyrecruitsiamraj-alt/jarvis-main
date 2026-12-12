@@ -22,6 +22,12 @@ describe('BoardCardActions', () => {
     expect(boxes[2].textContent).toContain('0สำเร็จ');
     expect(boxes[2].textContent).toContain('0ไม่สำเร็จ');
   });
+  it('ผลรายกลุ่มยังไม่มา: Autopost ขึ้นขีด ไม่ขึ้น 0/0/0 (QA 12 ธ.ค. 2569 ข้อ 25)', () => {
+    render(<BoardCardActions actions={structuredClone(EMPTY_JOB_POST_ACTIONS)} postGroups={null} groupsPending so={[]} onOpen={() => {}} />);
+    const box = screen.getByTestId('board-action-autopost');
+    expect(box.textContent).not.toContain('0เผยแพร่แล้ว');
+    expect(box.textContent).not.toContain('0ไม่สำเร็จ');
+  });
   it('Scrap: สำเร็จ + รอ + ไม่สำเร็จ + ยกเลิก = ที่สั่ง · บรรทัดล่างบอกเหตุของคำสั่งล่าสุด', async () => {
     const { summarizeJobPostActions } = await import('@/lib/jobPostActions');
     const o = (status: string, at: string) => ({ job_id: 'siamraj-sql:OPL6910061', request_type: 'scraping' as const, status, created_at: at, updated_at: at });

@@ -26,6 +26,23 @@ export function jobPostLinkOrigin(link: { note: string | null; created_at: strin
   return autopostOrderTimes.some((o) => t >= o - AUTOPOST_LINK_BEFORE_MS && t <= o + AUTOPOST_LINK_AFTER_MS) ? 'autopost' : 'manual';
 }
 
+/**
+ * SQL ของกติกาเดียวกับ `jobPostLinkOrigin` = ลิงก์นี้เป็นโพสต์เอง (ไม่ใช่ลิงก์ที่ระบบสร้างตอนสั่ง Autopost)
+ * ใช้ในงานรายคน (หน้าหลักแท็บการสั่งงาน) ให้ Gen link นับชุดเดียวกับภาพรวม (`manualLinkRows`)
+ * (QA 12 ธ.ค. 2569 ข้อ 17 · เดิมหน้าหลักนับลิงก์ของ Autopost ด้วย ได้ 2,343 ภาพรวม 1,314)
+ * `l` = ตารางลิงก์ · `p` = ตารางประกาศ · `orders` = ชื่อตารางคำสั่ง
+ */
+export function manualLinkSql(l: string, p: string, orders: string): string {
+  const before = AUTOPOST_LINK_BEFORE_MS / 1000;
+  const after = AUTOPOST_LINK_AFTER_MS / 1000;
+  return `(case when btrim(coalesce(${l}.note, '')) = 'Autopost' then false
+             when btrim(coalesce(${l}.note, '')) = 'โพสต์เอง' then true
+             else not exists (select 1 from ${orders} ao
+                               where ao.request_type = 'content'
+                                 and ao.job_id = coalesce(${p}.job_id, 'standalone:' || ${p}.standalone_kind)
+                                 and ${l}.created_at between ao.created_at - interval '${before} seconds' and ao.created_at + interval '${after} seconds') end)`;
+}
+
 export type JobPostLinkTotals = { links: number; clicks: number; applicants: number };
 /**
  * Scrap ต่อใบ — นับคำสั่งแยกผล (เจ้าของ 20 พ.ย. 2569 "ทำไมไม่แจ้งเป็นตัวเลขเหมือนกับอันอื่นๆ")
